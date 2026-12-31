@@ -8,8 +8,9 @@ const toast = useToast();
 const confirm = useOverlay().create(ConfirmDelete);
 
 const { data: status } = useFetch("/api/status", { key: "status" });
-const { data: workspaces, refresh, error } = await useFetch("/api/workspaces", { key: "workspaces", getCachedData: () => undefined });
+const { data: workspaces, refresh, error } = await useFetch("/api/workspaces", { key: "workspaces" });
 const workspace = computed(() => workspaces.value?.find((item) => item.id === id));
+if (!workspace.value) await refresh(); // The list can be from before this workspace was created.
 if (!workspace.value) throw createError({ statusCode: error.value?.status ?? 404, statusMessage: error.value ? errorText(error.value) : "Workspace not found", fatal: true });
 useHead({ title: () => workspace.value?.name ?? "Workspace" });
 
@@ -33,7 +34,8 @@ async function attempt(title: string, action: () => Promise<unknown>) {
     return false;
   }
 }
-const reload = () => Promise.all([refresh(), refreshTemplates()]);
+const usage = useTemplateRef("usage");
+const reload = () => Promise.all([refresh(), refreshTemplates(), usage.value?.refresh()]);
 
 // ---- Building -----------------------------------------------------------------------------------------------
 const building = ref<string | null>(null);
@@ -104,6 +106,8 @@ const formatSize = (bytes: number) => (bytes < 1024 * 1024 ? `${Math.ceil(bytes 
       <p v-if="workspace.description" class="text-muted">{{ workspace.description }}</p>
     </header>
     <WorkspaceForm v-model:open="isEditing" :workspace="workspace" @saved="(_, arePackagesChanged) => changed(arePackagesChanged)" />
+
+    <WorkspaceUsage ref="usage" :workspace-id="id" />
 
     <DefinitionList :workspace-id="id" />
 

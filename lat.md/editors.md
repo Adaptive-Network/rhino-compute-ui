@@ -1,12 +1,14 @@
 # Editors
 
-Every NodePen version is built from a pinned commit into static files, and runs in an iframe that exchanges messages with the app.
+Every NodePen version is built from a release or a pinned commit into static files, and runs in an iframe that exchanges messages with the app.
 
 An iframe keeps versions apart: each brings its own framework, store and global styles, and Vue and React builds can't affect each other or Nuxt UI.
 
 ## Versions
 
-[[editors/versions.json]] lists the versions by commit. [[scripts/build-editors.mjs]] builds each into `public/editors/<id>`, and caches the result by commit, host and protocol.
+[[editors/versions.json]] lists the versions, each by a NodePen release or by a commit for work that isn't released. [[scripts/build-editors.mjs]] builds each into `public/editors/<id>`, and caches the result by source, host and protocol.
+
+Releases are packages on GitHub Packages, which needs a token even to read. With `NODE_AUTH_TOKEN` they are installed from there. Without it the build packs the same packages from the release's Git tag, so a new clone works without an account.
 
 A version is `vue` (the Nuxt layer) or `react` (the package). Its host page in `editors/host-vue` or `editors/host-react` turns the version's props and events into the protocol, so differences between versions stay there.
 

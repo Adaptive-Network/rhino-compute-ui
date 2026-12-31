@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { PluginError, toYak } from "../../../compute/plugin";
-import { readPlugin } from "../../../compute/store";
+import { pluginPath, putFile } from "../../../compute/files";
+import { joinParts } from "../../../compute/store";
 
 /** Checks the file. One that can't be used is deleted right away. */
 export default defineEventHandler(async (event) => {
@@ -9,7 +10,7 @@ export default defineEventHandler(async (event) => {
   const db = await useDb();
   const [plugin] = await db.select().from(tables.plugins).where(eq(tables.plugins.id, id));
   if (!plugin) throw notFound("Upload");
-  const content = await readPlugin(id);
+  const content = await joinParts(id);
   try {
     if (content.length !== plugin.size) throw new PluginError("The upload isn't complete. Try again");
     toYak(plugin.fileName, content, id);
@@ -17,6 +18,8 @@ export default defineEventHandler(async (event) => {
     await db.delete(tables.plugins).where(eq(tables.plugins.id, id));
     throw error instanceof PluginError ? invalid(error.message) : error;
   }
+  await putFile(pluginPath(plugin.workspaceId, id), content);
   await db.update(tables.plugins).set({ sha256: createHash("sha256").update(content).digest("hex") }).where(eq(tables.plugins.id, id));
+  await db.delete(tables.pluginParts).where(eq(tables.pluginParts.pluginId, id));
   return { id };
 });

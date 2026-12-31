@@ -13,12 +13,15 @@ beforeAll(() => {
 afterEach(() => vi.unstubAllEnvs());
 
 describe("snapshot names", () => {
-  // @lat: [[tests#Tests#Snapshots#Names follow the packages]]
-  it("depends on the packages and not on their order", () => {
+  // @lat: [[tests#Tests#Snapshots#Names follow the contents]]
+  it("depends on the workspace, its packages and its plugins, and not on their order", () => {
     const [a, b] = [{ name: "Pufferfish", version: "3.0.0" }, { name: "LunchBox", version: "1.2.3" }];
-    expect(imageName("v", [a, b])).toBe(imageName("v", [b, a]));
-    expect(imageName("v", [a])).not.toBe(imageName("v", [{ ...a, version: "3.0.1" }]));
-    expect(imageName("v", [])).toBe(baseName("v"));
+    const name = (packages: (typeof a)[], id = "mine", sha256s: string[] = []) => imageName("v", { id, packages, plugins: sha256s.map((sha256) => ({ sha256 })) });
+    expect(name([a, b])).toBe(name([b, a]));
+    expect(name([a])).not.toBe(name([{ ...a, version: "3.0.1" }]));
+    expect(name([a])).not.toBe(name([a], "mine", ["abc"]));
+    expect(name([a])).not.toBe(name([a], "other"));
+    expect(name([])).toBe(baseName("v"));
   });
 });
 
@@ -29,40 +32,40 @@ describe("building snapshots", () => {
   // @lat: [[tests#Tests#Snapshots#Only one run builds]]
   it("lets one run build while others wait, until it is ready", async () => {
     const [first, second] = [randomUUID(), randomUUID()];
-    expect(await claimImage("one", first, gone)).toBe("mine");
-    expect(await claimImage("one", second, gone)).toBe("busy");
-    expect(await claimImage("one", first, gone)).toBe("mine"); // A retried step still owns it.
+    expect(await claimImage("one", first, null, gone)).toBe("mine");
+    expect(await claimImage("one", second, null, gone)).toBe("busy");
+    expect(await claimImage("one", first, null, gone)).toBe("mine"); // A retried step still owns it.
     await markReady("one", first);
-    expect(await claimImage("one", second, exists)).toBe("ready");
+    expect(await claimImage("one", second, null, exists)).toBe("ready");
   });
 
   // @lat: [[tests#Tests#Snapshots#Lost snapshots are rebuilt]]
   it("builds again when the snapshot is gone or its builder died", async () => {
     const [first, second, third] = [randomUUID(), randomUUID(), randomUUID()];
-    await claimImage("two", first, gone);
+    await claimImage("two", first, null, gone);
     await markReady("two", first);
-    expect(await claimImage("two", second, gone)).toBe("mine");
+    expect(await claimImage("two", second, null, gone)).toBe("mine");
     await (await useDb()).update(images).set({ startedAt: new Date(Date.now() - 2 * 3600_000) });
-    expect(await claimImage("two", third, gone)).toBe("mine");
+    expect(await claimImage("two", third, null, gone)).toBe("mine");
   });
 
   // @lat: [[tests#Tests#Snapshots#Failed builds are cleaned up]]
   it("deletes what a failed run was building, and nothing that is ready", async () => {
     const run = randomUUID();
-    await claimImage("done", run, gone);
+    await claimImage("done", run, null, gone);
     await markReady("done", run);
-    await claimImage("half", run, gone);
+    await claimImage("half", run, null, gone);
     const removed: string[] = [];
     await releaseImages(run, async (name) => removed.push(name));
     expect(removed).toEqual(["half"]);
-    expect(await claimImage("half", randomUUID(), gone)).toBe("mine");
+    expect(await claimImage("half", randomUUID(), null, gone)).toBe("mine");
   });
 });
 
 // @lat: [[tests#Tests#Runs#Cancelled runs stay cancelled]]
 it("doesn't let a late result change a cancelled run", async () => {
   const db = await useDb();
-  const [run] = await db.insert(runs).values({ kind: "solve", workspaceId: "gh1-starter", status: "cancelled" }).returning();
+  const [run] = await db.insert(runs).values({ kind: "solve", workspaceId: "default", status: "cancelled" }).returning();
   await finishRun(run!.id, { status: "succeeded" });
   expect((await db.select().from(runs)).map((row) => row.status)).toEqual(["cancelled"]);
 });

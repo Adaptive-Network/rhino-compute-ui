@@ -9,6 +9,13 @@ CREATE TABLE "definitions" (
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
 );
 --> statement-breakpoint
+CREATE TABLE "files" (
+	"path" text PRIMARY KEY NOT NULL,
+	"content" "bytea" NOT NULL,
+	"size" integer NOT NULL,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL
+);
+--> statement-breakpoint
 CREATE TABLE "images" (
 	"name" text PRIMARY KEY NOT NULL,
 	"run_id" uuid NOT NULL,
@@ -42,12 +49,21 @@ CREATE TABLE "runs" (
 	"workspace_id" text NOT NULL,
 	"document" jsonb,
 	"revision" integer,
-	"output" jsonb,
-	"ghx" text,
+	"has_output" boolean DEFAULT false NOT NULL,
+	"has_ghx" boolean DEFAULT false NOT NULL,
 	"timings" jsonb,
 	"error" text,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"finished_at" timestamp with time zone
+);
+--> statement-breakpoint
+CREATE TABLE "sandboxes" (
+	"name" text NOT NULL,
+	"created_at" timestamp with time zone NOT NULL,
+	"workspace_id" text NOT NULL,
+	"duration_ms" integer,
+	"is_final" boolean DEFAULT false NOT NULL,
+	CONSTRAINT "sandboxes_name_created_at_pk" PRIMARY KEY("name","created_at")
 );
 --> statement-breakpoint
 CREATE TABLE "workspaces" (
@@ -71,5 +87,7 @@ ALTER TABLE "plugin_parts" ADD CONSTRAINT "plugin_parts_plugin_id_plugins_id_fk"
 ALTER TABLE "plugins" ADD CONSTRAINT "plugins_workspace_id_workspaces_id_fk" FOREIGN KEY ("workspace_id") REFERENCES "public"."workspaces"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "runs" ADD CONSTRAINT "runs_definition_id_definitions_id_fk" FOREIGN KEY ("definition_id") REFERENCES "public"."definitions"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "runs" ADD CONSTRAINT "runs_workspace_id_workspaces_id_fk" FOREIGN KEY ("workspace_id") REFERENCES "public"."workspaces"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "sandboxes" ADD CONSTRAINT "sandboxes_workspace_id_workspaces_id_fk" FOREIGN KEY ("workspace_id") REFERENCES "public"."workspaces"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 CREATE INDEX "runs_definition_id_created_at_index" ON "runs" USING btree ("definition_id","created_at");--> statement-breakpoint
-CREATE INDEX "runs_created_at_index" ON "runs" USING btree ("created_at");
+CREATE INDEX "runs_created_at_index" ON "runs" USING btree ("created_at");--> statement-breakpoint
+CREATE INDEX "sandboxes_workspace_id_created_at_index" ON "sandboxes" USING btree ("workspace_id","created_at");

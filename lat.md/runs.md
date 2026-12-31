@@ -20,9 +20,9 @@ With `LOCAL_COMPUTE_URL`, the same .NET program runs on this machine against tha
 
 ## Snapshots
 
-Installing Rhino takes minutes, so runs start from snapshots: one base, and one more for each combination of Yak packages.
+Installing Rhino takes minutes, so runs start from snapshots: one base, and one for each workspace with plugins.
 
-Names contain a hash of `vm/` and of the packages ([[server/compute/policy.ts#imageName]]), so a change leads to a new snapshot without a version number, and node sets with the same packages share one.
+Names contain a hash of `vm/`, the packages and the uploaded files ([[server/compute/policy.ts#imageName]]), so a change leads to a new snapshot without a version number. A successful build deletes the workspace's older snapshots.
 
 ### One builder at a time
 

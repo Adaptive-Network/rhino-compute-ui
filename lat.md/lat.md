@@ -2,7 +2,7 @@ This directory defines the high-level concepts, business logic, and architecture
 
 - [[architecture]] — Goals, components and the decisions behind the design
 - [[editors]] — How several NodePen versions run in one app
-- [[node-sets]] — Component templates and the packages behind them
+- [[workspaces]] — Plugins, their components and snapshots, and usage
 - [[storage]] — What is stored, where, and how saving works
 - [[runs]] — What happens from Run to results on the canvas
 - [[tests]] — What is covered by automated tests, and what is not

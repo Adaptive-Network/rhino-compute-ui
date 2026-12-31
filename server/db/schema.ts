@@ -1,6 +1,6 @@
 import { boolean, customType, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uuid } from "drizzle-orm/pg-core";
 import type { LibraryTemplate, NodePenDocument, NodeTemplate } from "../../shared/editor-protocol.ts";
-import type { ComponentFilter, Package, RunKind, RunStatus, RunTimings, SolveOutput } from "../../shared/runs.ts";
+import type { ComponentFilter, Package, RunKind, RunStatus, RunTimings } from "../../shared/runs.ts";
 
 const createdAt = timestamp({ withTimezone: true }).notNull().defaultNow();
 const updatedAt = timestamp({ withTimezone: true }).notNull().defaultNow();
@@ -41,7 +41,7 @@ export const plugins = pgTable("plugins", {
   createdAt,
 });
 
-/** In parts, because Vercel takes at most 4.5 MB in one request. */
+/** An upload that is still arriving: in parts, because Vercel takes at most 4.5 MB in one request. */
 export const pluginParts = pgTable("plugin_parts", {
   pluginId: uuid().notNull().references(() => plugins.id, { onDelete: "cascade" }),
   index: integer().notNull(),
@@ -72,8 +72,9 @@ export const runs = pgTable("runs", {
   /** What was run, because the definition may change meanwhile. */
   document: jsonb().$type<NodePenDocument>(),
   revision: integer(),
-  output: jsonb().$type<SolveOutput>(),
-  ghx: text(),
+  /** Whether there is an output.json and a definition.ghx for this run. See server/compute/files.ts. */
+  hasOutput: boolean().notNull().default(false),
+  hasGhx: boolean().notNull().default(false),
   timings: jsonb().$type<RunTimings>(),
   error: text(),
   createdAt,
@@ -89,3 +90,21 @@ export const images = pgTable("images", {
   startedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   readyAt: timestamp({ withTimezone: true }),
 });
+
+/** Stands in for a blob store while there is none. */
+export const files = pgTable("files", {
+  path: text().primaryKey(),
+  content: bytes().notNull(),
+  size: integer().notNull(),
+  createdAt,
+});
+
+/** A copy of what Vercel reports, which it only keeps for 14 days. A name is used again when a snapshot is rebuilt. */
+export const sandboxes = pgTable("sandboxes", {
+  name: text().notNull(),
+  createdAt: timestamp({ withTimezone: true }).notNull(),
+  workspaceId: text().notNull().references(() => workspaces.id, { onDelete: "cascade" }),
+  durationMs: integer(),
+  /** It has stopped, so its duration won't change any more. */
+  isFinal: boolean().notNull().default(false),
+}, (table) => [primaryKey({ columns: [table.name, table.createdAt] }), index().on(table.workspaceId, table.createdAt)]);

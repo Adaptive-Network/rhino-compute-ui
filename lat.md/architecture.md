@@ -2,7 +2,7 @@
 
 One Nuxt app holds the editors, the store and the API. Each run gets its own Vercel Sandbox with Rhino.Compute, which the app drives from outside.
 
-A definition refers to an editor version ([[editors]]) and a node set ([[node-sets]]). Pressing Run stores a copy of it as a run ([[runs]]) and starts a durable workflow.
+A definition refers to an editor version ([[editors]]) and a workspace ([[workspaces]]). Pressing Run stores a copy of it as a run ([[runs]]) and starts a durable workflow.
 
 ## Same techniques as Compute-Container-Test
 

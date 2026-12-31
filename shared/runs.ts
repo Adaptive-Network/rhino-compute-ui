@@ -46,3 +46,14 @@ export type SolveOutput = {
   solveMs?: number;
   meshMs?: number;
 };
+
+export type WorkspaceUsage = {
+  /** `local`: runs on a Compute of your own, so the counts are the app's and not Vercel's. */
+  source: "vercel" | "local";
+  /** False when Vercel didn't answer. The sandbox numbers are then from the last time it did. */
+  isCurrent: boolean;
+  sandboxRuns: number;
+  averageMs: number | null;
+  definitions: number;
+  storageBytes: number;
+};

@@ -1,11 +1,12 @@
 // What workflow steps read and write in the database.
 import { and, asc, eq, isNotNull, isNull, lt, ne, or, sql } from "drizzle-orm";
 import type { LibraryTemplate } from "../../shared/editor-protocol.ts";
-import type { RunTimings, SolveOutput } from "../../shared/runs.ts";
+import type { RunTimings } from "../../shared/runs.ts";
 import { visibleTemplates } from "../../shared/templates.ts";
 import { useDb } from "../db/index.ts";
 import { images, pluginParts, plugins, runs, workspaces } from "../db/schema.ts";
 import { defaultTemplates } from "../db/seed.ts";
+import { pluginPath, readFile } from "./files.ts";
 import { findSnapshot, removeSandbox } from "./sandbox.ts";
 
 /** Longer than any build may take, so an older lock is from a run that died. */
@@ -25,7 +26,14 @@ export async function loadPlugins(workspaceId: string) {
     .where(and(eq(plugins.workspaceId, workspaceId), isNotNull(plugins.sha256))).orderBy(asc(plugins.createdAt));
 }
 
-export async function readPlugin(id: string) {
+export async function readPlugin(workspaceId: string, id: string) {
+  const content = await readFile(pluginPath(workspaceId, id));
+  if (!content) throw new Error("A plugin's file is gone. Delete it from the workspace and upload it again.");
+  return content;
+}
+
+/** Puts an upload together. */
+export async function joinParts(id: string) {
   const db = await useDb();
   const parts = await db.select({ content: pluginParts.content }).from(pluginParts).where(eq(pluginParts.pluginId, id)).orderBy(asc(pluginParts.index));
   return Buffer.concat(parts.map((part) => part.content));
@@ -58,7 +66,7 @@ export async function removeOldImages(workspaceId: string, current?: string, rem
 }
 
 /** Only a running run can finish, so a cancelled one stays cancelled. */
-export async function finishRun(runId: string, values: { status: "succeeded" | "failed"; error?: string; output?: SolveOutput; ghx?: string | null; timings?: RunTimings }) {
+export async function finishRun(runId: string, values: { status: "succeeded" | "failed"; error?: string; hasOutput?: boolean; hasGhx?: boolean; timings?: RunTimings }) {
   const db = await useDb();
   await db.update(runs).set({ ...values, finishedAt: new Date() }).where(and(eq(runs.id, runId), eq(runs.status, "running")));
 }

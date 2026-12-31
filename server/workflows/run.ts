@@ -10,18 +10,20 @@ import { toYak } from "../compute/plugin.ts";
 import * as sandbox from "../compute/sandbox.ts";
 import { claimImage, finishRun, loadPlugins, loadRun, markReady, readPlugin, releaseImages, removeOldImages, saveLibrary, templatesOf } from "../compute/store.ts";
 import { computeTarget } from "../compute/target.ts";
+import { putFile, runPath } from "../compute/files.ts";
+import { syncSandboxes } from "../compute/usage.ts";
 import { vmVersion } from "../compute/vm-assets.gen.ts";
 
 type LogSource = Extract<RunEvent, { type: "Log" }>["source"];
 type Log = { path: string; source: LogSource; offset: number };
-type Plugin = { id: string; fileName: string };
+type Plugin = { id: string; workspaceId: string; fileName: string };
 type Plan = { target: "vercel" | "local"; workspaceId: string; packages: Package[]; plugins: Plugin[]; base: string; image: string; box: string };
 
 // @lat: [[runs#Runs#Solve]]
 export async function solveDefinition(runId: string) {
   "use workflow";
   const startedAt = Date.now();
-  let box: string | null = null;
+  let box: { name: string; workspaceId: string } | null = null;
   try {
     const plan = await planStep(runId);
     if (plan.target === "local") {
@@ -29,20 +31,21 @@ export async function solveDefinition(runId: string) {
       return;
     }
     await ensureImage(runId, plan);
-    box = plan.box;
-    await createRunStep(box, plan.image);
+    const { box: name, workspaceId } = plan;
+    box = { name, workspaceId };
+    await createRunStep(name, plan.image, workspaceId);
     const sandboxMs = Date.now() - startedAt;
-    const rhinoMs = await startComputeStep(box);
-    const command = await startSolveStep(box, runId);
-    await follow(box, command, [
+    const rhinoMs = await startComputeStep(name);
+    const command = await startSolveStep(name, runId);
+    await follow(name, command, [
       { path: sandbox.LOGS.compute, source: "compute", offset: 0 },
       { path: sandbox.LOGS.solve, source: "solve", offset: 0 },
     ]);
-    await collectStep(box, runId, startedAt, { sandboxMs, rhinoMs });
+    await collectStep(name, runId, startedAt, { sandboxMs, rhinoMs });
   } catch (error) {
     await failStep(runId, messageOf(error), startedAt);
   } finally {
-    if (box) await stopRunStep(box);
+    if (box) await stopRunStep(box.name, box.workspaceId);
     await closeStep();
   }
 }
@@ -52,7 +55,7 @@ export async function solveDefinition(runId: string) {
 export async function buildWorkspace(runId: string) {
   "use workflow";
   const startedAt = Date.now();
-  let box: string | null = null;
+  let box: { name: string; workspaceId: string } | null = null;
   try {
     const plan = await planStep(runId);
     if (plan.target === "local") {
@@ -60,21 +63,22 @@ export async function buildWorkspace(runId: string) {
       return;
     }
     await ensureImage(runId, plan);
-    box = plan.box;
-    await createRunStep(box, plan.image);
+    const { box: name, workspaceId } = plan;
+    box = { name, workspaceId };
+    await createRunStep(name, plan.image, workspaceId);
     const sandboxMs = Date.now() - startedAt;
-    const rhinoMs = await startComputeStep(box);
-    const command = await startLibraryStep(box);
-    await follow(box, command, [
+    const rhinoMs = await startComputeStep(name);
+    const command = await startLibraryStep(name);
+    await follow(name, command, [
       { path: sandbox.LOGS.compute, source: "compute", offset: 0 },
       { path: sandbox.LOGS.solve, source: "solve", offset: 0 },
     ]);
-    await collectLibraryStep(box, runId, plan, startedAt, { sandboxMs, rhinoMs });
-    await cleanUpStep(plan.workspaceId, plan.image);
+    await collectLibraryStep(name, runId, plan, startedAt, { sandboxMs, rhinoMs });
+    await cleanUpStep(workspaceId, plan.image);
   } catch (error) {
     await failStep(runId, messageOf(error), startedAt);
   } finally {
-    if (box) await stopRunStep(box);
+    if (box) await stopRunStep(box.name, box.workspaceId);
     await closeStep();
   }
 }
@@ -89,7 +93,7 @@ async function ensureImage(runId: string, plan: Plan) {
   });
   if (plan.image === plan.base) return;
   await ensureStage(runId, plan.image, plan.workspaceId, "workspace", async () => {
-    await createPackagesStep(plan.image);
+    await createPackagesStep(plan.image, plan.workspaceId);
     for (const item of plan.packages) await installPackageStep(plan.image, item);
     for (const plugin of plan.plugins) await installPluginStep(plan.image, plugin);
   });
@@ -156,7 +160,7 @@ async function planStep(runId: string): Promise<Plan> {
     target: computeTarget(),
     workspaceId: workspace.id,
     packages: workspace.packages,
-    plugins: plugins.map(({ id, fileName }) => ({ id, fileName })),
+    plugins: plugins.map(({ id, fileName }) => ({ id, workspaceId: workspace.id, fileName })),
     base: baseName(vmVersion),
     image: imageName(vmVersion, { ...workspace, plugins }),
     box: runName(runId),
@@ -177,9 +181,9 @@ async function startBaseStep(name: string) {
   return command;
 }
 
-async function createPackagesStep(name: string) {
+async function createPackagesStep(name: string, workspaceId: string) {
   "use step";
-  await sandbox.createPackagesStage(name).catch(final);
+  await sandbox.createPackagesStage(name, workspaceId).catch(final);
   await emit({ type: "SandboxReady", timestamp: Date.now(), sandbox: name });
 }
 
@@ -189,9 +193,9 @@ async function installPackageStep(name: string, item: Package) {
   await emit(...toLogs("yak", output.split("\n").filter((line) => line.trim())));
 }
 
-async function installPluginStep(name: string, { id, fileName }: Plugin) {
+async function installPluginStep(name: string, { id, workspaceId, fileName }: Plugin) {
   "use step";
-  const file = toYak(fileName, await readPlugin(id), id);
+  const file = toYak(fileName, await readPlugin(workspaceId, id), id);
   const output = await sandbox.installPlugin(name, file.fileName, Buffer.from(file.content)).catch(final);
   await emit(...toLogs("yak", output.split("\n").filter((line) => line.trim())));
 }
@@ -221,9 +225,9 @@ async function pollStep(box: string, command: string, logs: Log[]) {
   return { exitCode, logs: next };
 }
 
-async function createRunStep(box: string, image: string) {
+async function createRunStep(box: string, image: string, workspaceId: string) {
   "use step";
-  await sandbox.createRun(box, image).catch(final);
+  await sandbox.createRun(box, image, workspaceId).catch(final);
   await emit({ type: "SandboxReady", timestamp: Date.now(), sandbox: box });
 }
 
@@ -288,14 +292,14 @@ async function storeLibrary(runId: string, workspaceId: string, image: string, o
   if (output.error || !text) {
     const error = `The components couldn't be read: ${output.error ?? "there is no list"}`;
     await emit({ type: "Failed", timestamp: Date.now(), error });
-    await finishRun(runId, { status: "failed", error, output, timings: all });
+    await finishRun(runId, { status: "failed", error, timings: all });
     return;
   }
   const library = JSON.parse(text) as LibraryTemplate[];
   await saveLibrary(workspaceId, library, image);
   const added = library.filter((template) => template.isPlugin);
   await emit({ type: "LibraryFinished", timestamp: Date.now(), components: library.length, fromPlugins: added.length, marked: added.filter((template) => template.isMarked).length });
-  await finishRun(runId, { status: "succeeded", output, timings: all });
+  await finishRun(runId, { status: "succeeded", timings: all });
 }
 
 /** One step, without retries: it is for development, and the result may take a while. */
@@ -317,13 +321,19 @@ async function solveInput(runId: string) {
 }
 
 async function store(runId: string, output: SolveOutput, ghx: string | null, startedAt: number, timings: RunTimings) {
+  const { run } = await loadRun(runId);
+  await Promise.all([
+    putFile(runPath(run, "output.json"), JSON.stringify(output)),
+    ghx && putFile(runPath(run, "definition.ghx"), ghx),
+  ]);
+  const files = { hasOutput: true, hasGhx: !!ghx };
   const all = { ...timings, solveMs: output.solveMs, totalMs: Date.now() - startedAt };
   if (output.error) {
     await emit({ type: "Failed", timestamp: Date.now(), error: output.error });
-    await finishRun(runId, { status: "failed", error: output.error, output, ghx, timings: all });
+    await finishRun(runId, { status: "failed", error: output.error, ...files, timings: all });
   } else {
     await emit({ type: "SolveFinished", timestamp: Date.now(), durationMs: output.solveMs ?? 0 });
-    await finishRun(runId, { status: "succeeded", output, ghx, timings: all });
+    await finishRun(runId, { status: "succeeded", ...files, timings: all });
   }
 }
 
@@ -334,7 +344,9 @@ async function failStep(runId: string, error: string, startedAt: number) {
   await releaseImages(runId);
 }
 
-async function stopRunStep(box: string) {
+async function stopRunStep(box: string, workspaceId: string) {
   "use step";
   await sandbox.stopRun(box);
+  // Only for the usage numbers, which are read again when someone opens the workspace.
+  await syncSandboxes(workspaceId).catch(() => {});
 }

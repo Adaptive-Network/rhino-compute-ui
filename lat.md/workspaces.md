@@ -1,0 +1,47 @@
+# Workspaces
+
+A workspace is Grasshopper with a choice of plugins: it decides which components the editor offers, and what is installed in the sandboxes of its runs.
+
+Components and packages are kept together because a component without its plugin can be drawn but not solved.
+
+## Built-in workspaces
+
+The app adds three workspaces to an empty store, from the templates that nodepen-nodes and node-pen-converter ship. They can't be changed or deleted, and have no plugins.
+
+## Components
+
+The editor offers Grasshopper's default components, and those that the last build found in the workspace's plugins ([[shared/templates.ts#visibleTemplates]]).
+
+A workspace can show only the plugin components marked for NodePen. A component is marked when `NodePen` is one of its Grasshopper keywords, which a plugin author sets in code without depending on NodePen. Everything is read and stored either way, so changing the setting needs no build.
+
+A workspace can also bring its own list instead of the default components. Plugin components are then added to that list.
+
+## Uploaded plugins
+
+Plugins that aren't on Yak are uploaded as a `.gha`, or a `.zip` or `.yak` with one in it. [[server/compute/plugin.ts#toYak]] checks the file and repackages it.
+
+It becomes a Yak package for any platform, so that Yak installs it the same way as a published one and Rhino finds it. Files arrive in parts, because Vercel limits the size of a request.
+
+## Building
+
+[[server/workflows/run.ts#buildWorkspace]] installs the packages and plugins in the workspace's own snapshot, then starts it once to read its components.
+
+Only Grasshopper can tell what a `.gha` contains, so a small plugin of ours, `vm/nodepen-library`, is part of the base snapshot. The solver runs a definition with its one component, which lists every loaded component as NodePen templates.
+
+The page builds after each change of plugins. A run also builds a missing snapshot, but doesn't read components.
+
+## Usage
+
+The workspace page shows sandbox runs, their average runtime, saved definitions and stored files. The first two come from Vercel's list of sandboxes.
+
+Each sandbox has its workspace as a tag, so [[server/compute/usage.ts#syncSandboxes]] can ask for one workspace only. Builds count too. The base snapshot belongs to no workspace, so it isn't counted.
+
+Vercel removes stopped sandboxes from its list after 14 days. The app therefore copies the list to its database after every run and whenever the numbers are shown, and adds up the copy. With [[runs#Runs#Local target]] there are no sandboxes, and the page shows the app's own runs instead.
+
+## Unknown nodes
+
+A definition can hold nodes that its workspace lacks, for example after a switch. The editor page counts them, and a run leaves them out with a warning for each.
+
+## Grasshopper 2
+
+Grasshopper 2 workspaces can only be edited. The converter writes Grasshopper 1 files, so runs and builds of them are refused.

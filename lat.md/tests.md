@@ -4,7 +4,7 @@ lat:
 ---
 # Tests
 
-Vitest covers the logic that can fail silently: result mapping, snapshot claims and run states. They use PGlite in memory and need no accounts.
+Vitest covers the logic that can fail silently: result mapping, snapshot claims, uploads, usage and run states. They use PGlite in memory and need no accounts.
 
 The editors and the .NET solver were checked by hand in a browser against the stand-in Compute. No automated test starts a sandbox or a real Rhino.
 
@@ -36,9 +36,9 @@ Curves become polylines and points keep their coordinates.
 
 Claims decide who builds a snapshot, and mistakes there cost sandbox time.
 
-### Names follow the packages
+### Names follow the contents
 
-The order of the packages doesn't matter, but any other version gives another name.
+The order of the packages doesn't matter, but another version, plugin or workspace gives another name.
 
 ### Only one run builds
 
@@ -63,3 +63,23 @@ A workflow that finishes after its run was cancelled doesn't change the status.
 ### Missing settings
 
 The app names the settings that are missing before it starts anything.
+
+## Workspaces
+
+What people upload, what the editor offers, and what a workspace has used.
+
+### Uploads become packages
+
+A `.gha`, or a zip with a folder around it, becomes a Yak package with the plugin at its top. A file without a plugin, or with unsafe paths, is refused.
+
+### Marked components
+
+With the filter on, only marked plugin components are offered. Grasshopper's own always are, and a workspace's own list replaces those.
+
+### Usage outlives Vercel's list
+
+Sandboxes that Vercel no longer lists still count, and one that was running gets its final duration without being counted twice.
+
+### Files go with their workspace
+
+Storage counts only the files in a workspace's own folder, and removing the folder leaves other workspaces alone.
