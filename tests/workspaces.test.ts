@@ -6,7 +6,7 @@ import type { SandboxRecord } from "../server/compute/sandbox";
 import { SHARED } from "../server/compute/sandbox";
 import { recordRhinoStart, recordSnapshot, retireSandbox, spendByWorkspace, usageOf } from "../server/compute/usage";
 import { useDb } from "../server/db/index";
-import { rhinoStarts, runs } from "../server/db/schema";
+import { rhinoStarts, runs, workspaces } from "../server/db/schema";
 import { selectRuns } from "../server/utils/runs";
 import { rhinoUsd, sandboxUsd, snapshotUsd } from "../shared/prices";
 import type { LibraryTemplate } from "../shared/editor-protocol";
@@ -92,8 +92,9 @@ describe("spend", () => {
   // @lat: [[tests#Tests#Workspaces#Spend outlives sandboxes]]
   it("keeps what a deleted sandbox cost, and charges its run and workspace only for their own", async () => {
     const db = await useDb();
+    await db.insert(workspaces).values({ id: "default", name: "Test" });
     const [run] = await db.insert(runs).values({ kind: "build", workspaceId: "default" }).returning();
-    const before = (await spendByWorkspace("default")).default ?? { vercelUsd: 0, rhinoUsd: 0 };
+    const before = (await spendByWorkspace(["default"])).default ?? { vercelUsd: 0, rhinoUsd: 0 };
     const createdAt = Date.now() - 600_000;
     const box = (name: string, workspaceId: string): SandboxRecord => ({ ...use, name, workspaceId, runId: run!.id, createdAt, durationMs: 660_000, isStopped: true });
     const removed: string[] = [];
@@ -111,7 +112,7 @@ describe("spend", () => {
     expect(await db.select().from(rhinoStarts)).toEqual([]);
 
     const cost = sandboxUsd({ ...use, durationMs: 660_000 });
-    const all = await spendByWorkspace();
+    const all = await spendByWorkspace(["default", SHARED]);
     expect(all.default!.vercelUsd - before.vercelUsd).toBeCloseTo(2 * cost, 5);
     expect(all.default!.rhinoUsd - before.rhinoUsd).toBeCloseTo(rhinoUsd(2, 60_000), 6);
     expect(all[SHARED]!.vercelUsd).toBeCloseTo(cost, 6);

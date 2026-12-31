@@ -78,14 +78,14 @@ export async function retireSandbox(name: string, { end, remove, list }: Remover
   await db.delete(rhinoStarts).where(eq(rhinoStarts.sandbox, name));
 }
 
-/** What each workspace has spent, deleted ones and `SHARED` included. */
-export async function spendByWorkspace(workspaceId?: string): Promise<Record<string, Spend>> {
+/** What each of these workspaces has spent. They may be deleted ones, or `SHARED`. */
+export async function spendByWorkspace(workspaceIds: string[]): Promise<Record<string, Spend>> {
   const db = await useDb();
   const sum = (column: unknown) => sql`sum(${column})`.mapWith(Number);
   const [used, stored] = await Promise.all([
     db.select({ workspaceId: sandboxes.workspaceId, vercelUsd: sum(sandboxes.vercelUsd), rhinoUsd: sum(sandboxes.rhinoUsd) }).from(sandboxes)
-      .where(workspaceId ? eq(sandboxes.workspaceId, workspaceId) : undefined).groupBy(sandboxes.workspaceId),
-    db.select().from(snapshots).where(workspaceId ? eq(snapshots.workspaceId, workspaceId) : undefined),
+      .where(inArray(sandboxes.workspaceId, workspaceIds)).groupBy(sandboxes.workspaceId),
+    db.select().from(snapshots).where(inArray(snapshots.workspaceId, workspaceIds)),
   ]);
   const spend: Record<string, Spend> = {};
   const of = (id: string) => (spend[id] ??= { vercelUsd: 0, rhinoUsd: 0 });
@@ -108,7 +108,7 @@ export async function usageOf(workspaceId: string, listed?: List): Promise<Works
       : db.select({ count: count(), averageMs: average(sql`(${runs.timings}->>'totalMs')::numeric`) }).from(runs).where(and(eq(runs.workspaceId, workspaceId), isNotNull(runs.finishedAt))),
     db.select({ count: count() }).from(definitions).where(eq(definitions.workspaceId, workspaceId)),
     folderSize(workspaceFolder(workspaceId)),
-    spendByWorkspace(workspaceId),
+    spendByWorkspace([workspaceId]),
   ]);
   return { source: isVercel ? "vercel" : "local", isCurrent, sandboxRuns: used!.count, averageMs: used!.averageMs, definitions: saved!.count, storageBytes, spend: spend[workspaceId] ?? { vercelUsd: 0, rhinoUsd: 0 } };
 }

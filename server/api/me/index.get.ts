@@ -1,0 +1,7 @@
+import { eq } from "drizzle-orm";
+
+export default defineEventHandler(async (event) => {
+  const { id, email } = requireUser(event);
+  const [user] = await (await useDb()).select({ theme: tables.users.theme }).from(tables.users).where(eq(tables.users.id, id));
+  return { email, theme: user!.theme };
+});
