@@ -18,5 +18,5 @@ export function useRunEvents(runId: () => string | null, onEnd: () => void) {
   }, { immediate: true });
   onScopeDispose(() => source?.close());
 
-  return events;
+  return { events, stop: () => source?.close() };
 }

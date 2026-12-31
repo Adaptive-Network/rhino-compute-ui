@@ -10,7 +10,7 @@ const toast = useToast();
 const { data: run, refresh, error } = useFetch(() => `/api/runs/${props.runId}`, { key: () => `run-${props.runId}` });
 const output = shallowRef<SolveOutput | null>(null);
 
-const events = useRunEvents(() => props.runId, async () => {
+const { events, stop } = useRunEvents(() => props.runId, async () => {
   await refresh();
   if (run.value) emit("ended", run.value);
 });
@@ -55,6 +55,7 @@ const notes = computed(() => [
 async function cancel() {
   try {
     await $fetch(`/api/runs/${props.runId}`, { method: "DELETE" });
+    stop();
   } catch (e) {
     toast.add({ title: "Couldn't cancel", description: errorText(e), color: "error" });
   }
