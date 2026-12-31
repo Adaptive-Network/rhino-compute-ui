@@ -88,6 +88,10 @@ Build plugins for `net7.0` or later without Windows-only libraries such as WinFo
 
 The page also shows usage. Sandbox runs and runtimes are Vercel's own numbers, and storage is what the workspace has in the Blob store.
 
+### Give it a look
+
+Pick a **theme** in the workspace's form. To add your own, copy an entry in `shared/themes.ts`: the `editor` part takes [NodePen's CSS variables](https://github.com/Adaptive-Network/nodepen-nodes/blob/main/lat.md/theme.md), such as `--np-canvas` and `--np-node-radius`, and the `app` part has the few colours that NodePen has no name for. It then appears in the form by itself.
+
 ## 6. Change the database
 
 Edit `server/db/schema.ts`, then `pnpm db:generate`, and commit the new file in `server/db/migrations`. Local databases migrate when the app starts, Neon when Vercel builds.

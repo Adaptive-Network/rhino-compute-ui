@@ -11,7 +11,7 @@ const isReady = ref(false);
 let shown: NodePenDocument | null = null;
 
 const post = (message: ToEditor) => frame.value?.contentWindow?.postMessage(JSON.parse(JSON.stringify(message)), window.location.origin);
-const all = (): EditorProps => ({ document: props.document, templates: props.templates, solution: props.solution, dark: props.dark });
+const all = (): EditorProps => ({ document: props.document, templates: props.templates, solution: props.solution, dark: props.dark, theme: props.theme });
 
 function receive({ data, origin, source }: MessageEvent<FromEditor>) {
   if (origin !== window.location.origin || source !== frame.value?.contentWindow || data?.channel !== "nodepen") return;
@@ -42,7 +42,7 @@ watch(() => props.document, (document) => {
 });
 watch(() => props.templates, (templates) => update({ templates }));
 watch(() => props.solution, (solution) => update({ solution }));
-watch(() => props.dark, (dark) => update({ dark }));
+watch([() => props.dark, () => props.theme], ([dark, theme]) => update({ dark, theme }));
 watch(() => props.version, () => (isReady.value = false));
 </script>
 

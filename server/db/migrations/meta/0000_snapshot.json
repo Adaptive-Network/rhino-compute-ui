@@ -1,5 +1,5 @@
 {
-  "id": "89ae3594-6706-4741-ae4b-6783bcbcdccb",
+  "id": "9d10505d-e464-4ab2-9d65-9f051c2b9b74",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
@@ -580,6 +580,13 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'all'"
+        },
+        "theme": {
+          "name": "theme",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'default'"
         },
         "own_templates": {
           "name": "own_templates",

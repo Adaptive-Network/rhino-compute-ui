@@ -73,6 +73,7 @@ CREATE TABLE "workspaces" (
 	"language" text DEFAULT 'gh' NOT NULL,
 	"packages" jsonb DEFAULT '[]'::jsonb NOT NULL,
 	"component_filter" text DEFAULT 'all' NOT NULL,
+	"theme" text DEFAULT 'default' NOT NULL,
 	"own_templates" jsonb,
 	"library" jsonb,
 	"library_image" text,

@@ -1,5 +1,6 @@
 import type { H3Event } from "h3";
 import type { NodePenDocument, NodeTemplate } from "#shared/editor-protocol";
+import { type ThemeId, isThemeId } from "#shared/themes";
 import type { ComponentFilter, Package } from "#shared/runs";
 import { versions } from "../../editors/versions.json";
 import { SAFE } from "../compute/policy";
@@ -56,5 +57,10 @@ export function toPackages(value: unknown): Package[] {
 
 export function toComponentFilter(value: unknown): ComponentFilter {
   if (value !== "all" && value !== "marked") throw invalid("Show all plugin components, or only the marked ones");
+  return value;
+}
+
+export function toTheme(value: unknown): ThemeId {
+  if (!isThemeId(value)) throw invalid("Unknown theme");
   return value;
 }

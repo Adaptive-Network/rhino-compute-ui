@@ -8,7 +8,6 @@ type Vector = [number, number, number];
 type Mesh = { vertices: number[]; indices: number[] };
 type Shape = { points: Vector } | { curve: Vector[] } | { mesh: Mesh };
 
-const COLOR = "#7bbfa5";
 const SEGMENTS = 64;
 
 const xyz = (p: any): Vector => [p.X, p.Y, p.Z];
@@ -65,7 +64,7 @@ function readShape(rhino: RhinoModule, { type, data }: ComputeItem): Shape | nul
 }
 
 /** One vertex block and one index block, with a header that says where each mesh is. Indices count from its first vertex block entry. */
-function packMeshes(meshes: (Mesh & Identity)[]) {
+function packMeshes(meshes: (Mesh & Identity)[], color: string) {
   let [vertexStart, indexStart] = [0, 0];
   const entries = meshes.map(({ vertices, indices, ...identity }) => {
     const entry = { ...identity, vertexStart, vertexCount: vertices.length / 3, indexStart, indexCount: indices.length };
@@ -74,7 +73,7 @@ function packMeshes(meshes: (Mesh & Identity)[]) {
     return entry;
   });
   const groups = [{ materialId: 0, meshes: entries }];
-  const materials = [{ color: COLOR, metalness: 0, roughness: 0.8, opacity: 1, transparent: false }];
+  const materials = [{ color, metalness: 0, roughness: 0.8, opacity: 1, transparent: false }];
 
   const HEADER = 12 + 4 + 48 + 4; // magic, version, no metadata; flags; origin and scale; vertex count
   const view = new DataView(new ArrayBuffer(HEADER + vertexStart * 12 + 4 + indexStart * 4));
@@ -101,7 +100,7 @@ type Identity = { id: string; name: string; layer: string; metadata: Record<stri
 
 /** The display batch for a run's geometry, or null when there is none. `skipped` counts geometry without a preview. */
 // @lat: [[runs#Runs#Results#3D preview]]
-export function toDisplayBatch(rhino: RhinoModule, output: SolveOutput) {
+export function toDisplayBatch(rhino: RhinoModule, output: SolveOutput, color = "#7bbfa5") {
   const items: object[] = [];
   const meshes: (Mesh & Identity)[] = [];
   const surfaces = new Map(output.meshes?.map((entry) => [`${entry.param}|${entry.path}|${entry.index}`, entry.meshes]));
@@ -128,8 +127,8 @@ export function toDisplayBatch(rhino: RhinoModule, output: SolveOutput) {
             : [readShape(rhino, item)];
           shapes.forEach((shape, part) => {
             const own = shapes.length > 1 ? { ...identity, id: `${key}|${part}` } : identity;
-            if (shape && "points" in shape) items.push({ ...own, kind: "point", color: COLOR, position: { X: shape.points[0], Y: shape.points[1], Z: shape.points[2] } });
-            else if (shape && "curve" in shape) items.push({ ...own, kind: "curve", color: COLOR, width: 2, points: shape.curve.flat() });
+            if (shape && "points" in shape) items.push({ ...own, kind: "point", color, position: { X: shape.points[0], Y: shape.points[1], Z: shape.points[2] } });
+            else if (shape && "curve" in shape) items.push({ ...own, kind: "curve", color, width: 2, points: shape.curve.flat() });
             else if (shape) meshes.push({ ...own, ...shape.mesh });
             else if (["brep", "subd", "extrusion", "mesh", "curve"].includes(name)) skipped++;
           });
@@ -141,6 +140,6 @@ export function toDisplayBatch(rhino: RhinoModule, output: SolveOutput) {
   }
 
   if (!items.length && !meshes.length) return { batch: null, skipped };
-  const packed = meshes.length ? packMeshes(meshes) : { groups: [], materials: [], compressedData: "" };
+  const packed = meshes.length ? packMeshes(meshes, color) : { groups: [], materials: [], compressedData: "" };
   return { batch: { ...packed, items }, skipped };
 }

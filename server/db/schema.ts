@@ -1,5 +1,6 @@
 import { boolean, customType, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uuid } from "drizzle-orm/pg-core";
 import type { LibraryTemplate, NodePenDocument, NodeTemplate } from "../../shared/editor-protocol.ts";
+import type { ThemeId } from "../../shared/themes.ts";
 import type { ComponentFilter, Package, RunKind, RunStatus, RunTimings } from "../../shared/runs.ts";
 
 const createdAt = timestamp({ withTimezone: true }).notNull().defaultNow();
@@ -14,6 +15,8 @@ export const workspaces = pgTable("workspaces", {
   language: text().$type<"gh" | "ghz">().notNull().default("gh"),
   packages: jsonb().$type<Package[]>().notNull().default([]),
   componentFilter: text().$type<ComponentFilter>().notNull().default("all"),
+  /** How the editor and the pages of this workspace look. */
+  theme: text().$type<ThemeId>().notNull().default("default"),
   /** A list to use instead of Grasshopper's default components. */
   ownTemplates: jsonb().$type<NodeTemplate[]>(),
   /** Every component that Grasshopper had loaded in the last build, before any filter. */

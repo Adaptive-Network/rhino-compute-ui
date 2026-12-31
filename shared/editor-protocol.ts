@@ -23,6 +23,8 @@ export type EditorProps = {
   templates: NodeTemplate[];
   solution: Solution | null;
   dark: boolean;
+  /** NodePen's CSS variables, such as `--np-ink`. Versions from before those keep their own look. */
+  theme: Record<string, string>;
 };
 
 /** App → editor. `load` comes first and has everything; `update` has only what changed. */

@@ -10,12 +10,16 @@ export const send = (message: Message) =>
 /** Calls `onProps` with everything on load, and with the merged props after each update. */
 export function connect(onProps: (props: EditorProps) => void) {
   let props: EditorProps | null = null;
+  const { classList, style } = document.documentElement;
   window.addEventListener("message", ({ data, origin, source }: MessageEvent<ToEditor>) => {
     if (origin !== window.location.origin || source !== window.parent || data?.channel !== "nodepen") return;
     if (data.type === "load") props = data.props;
     else if (props) props = { ...props, ...data.props };
     if (!props) return;
-    document.documentElement.classList.toggle("np-theme-dark", props.dark);
+    classList.toggle("np-theme-dark", props.dark);
+    // Before the editor renders, because its 3D view reads the colours only once.
+    for (const name of [...style]) if (name.startsWith("--np-")) style.removeProperty(name);
+    for (const [name, value] of Object.entries(props.theme)) style.setProperty(name, value);
     onProps(props);
   });
   send({ type: "ready" });

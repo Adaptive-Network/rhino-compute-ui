@@ -41,6 +41,9 @@
   --ui-bg-muted: var(--color-ink-100);
   --outline: #414141;
   --node-shadow: var(--color-mint-300);
+  --button: var(--color-mint-300);
+  --button-ink: var(--color-ink-900);
+  --card-radius: 0.5rem;
 }
 
 .dark {
@@ -52,6 +55,26 @@
   --ui-border: var(--color-ink-600);
   --outline: #95a09d;
   --node-shadow: var(--color-mint-700);
+  --button: var(--color-mint-400);
+}
+
+/* A workspace's look (shared/themes.ts): the app's colours follow those of NodePen. */
+.themed {
+  --ui-bg: var(--np-surface, #ffffff);
+  --ui-bg-muted: var(--np-canvas);
+  --ui-bg-elevated: color-mix(in oklab, var(--np-ink) 7%, var(--ui-bg));
+  --ui-bg-accented: color-mix(in oklab, var(--np-ink) 14%, var(--ui-bg));
+  --ui-border: color-mix(in oklab, var(--np-ink) 16%, var(--ui-bg));
+  --ui-border-muted: var(--ui-border);
+  --ui-border-accented: color-mix(in oklab, var(--np-ink) 32%, var(--ui-bg));
+  --ui-text: color-mix(in oklab, var(--np-ink) 90%, var(--ui-bg));
+  --ui-text-highlighted: var(--np-ink);
+  --ui-text-toned: var(--ui-text);
+  --ui-text-muted: color-mix(in oklab, var(--np-ink) 74%, var(--ui-bg));
+  --ui-text-dimmed: color-mix(in oklab, var(--np-ink) 60%, var(--ui-bg));
+  --outline: var(--np-ink);
+  color: var(--ui-text);
+  font-family: var(--font-sans);
 }
 
 @layer base {
@@ -69,7 +92,7 @@
   }
   .node-card {
     border: 2px solid var(--outline);
-    border-radius: 0.5rem;
+    border-radius: var(--card-radius);
     background: var(--ui-bg);
     box-shadow: 0 5px 0 var(--node-shadow);
     --tw-ring-shadow: 0 0 #0000;

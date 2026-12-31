@@ -38,6 +38,14 @@ Each sandbox has its workspace as a tag, so [[server/compute/usage.ts#syncSandbo
 
 Vercel removes stopped sandboxes from its list after 14 days. The app therefore copies the list to its database after every run and whenever the numbers are shown, and adds up the copy. With [[runs#Runs#Local target]] there are no sandboxes, and the page shows the app's own runs instead.
 
+## Themes
+
+Each workspace has a theme ([[shared/themes.ts#themes]]), a set of NodePen's own CSS variables. It applies to the editor, the page around it, and the workspace's page and card.
+
+Indigo and Clay are presets of NodePen's theme editor, and Monotone is this app's. The dark versions are all ours, because the presets are light only. An empty store gets one ordinary workspace for each of them.
+
+The app passes the variables to the editor's iframe, and derives its own colours from the same ones. Older NodePen versions apply fewer: corners need the released Nuxt package, and the upstream React version has no variables, so there only the app around it changes.
+
 ## Unknown nodes
 
 A definition can hold nodes that its workspace lacks, for example after a switch. The editor page counts them, and a run leaves them out with a warning for each.

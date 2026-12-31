@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { NodeTemplate } from "#shared/editor-protocol";
+import { editorVariables, themes } from "#shared/themes";
 import editors from "~~/editors/versions.json";
 
 definePageMeta({ layout: false });
@@ -14,7 +15,10 @@ const { document, name, editorVersion, workspaceId, revision, state, error } = d
 useHead({ title: name });
 
 // ---- Workspace and editor version -------------------------------------------------------------------------
-const { data: workspaces } = useFetch("/api/workspaces", { key: "workspaces" });
+const { data: workspaces } = await useFetch("/api/workspaces", { key: "workspaces" });
+const theme = computed(() => workspaces.value?.find((workspace) => workspace.id === workspaceId.value)?.theme ?? "default");
+const editorTheme = computed(() => editorVariables(theme.value, mode.value === "dark"));
+usePageTheme(() => theme.value);
 const templates = shallowRef<NodeTemplate[] | null>(null);
 watch(workspaceId, async (selected) => {
   try {
@@ -33,7 +37,7 @@ const unknownNodes = computed(() => {
 const saveLabel = computed(() => ({ saved: "Saved", saving: "Saving", unsaved: "Editing", conflict: "Not saved", error: "Not saved" })[state.value]);
 
 // ---- Running -------------------------------------------------------------------------------------------------
-const { solution, skipped, show } = useSolution();
+const { solution, skipped, show } = useSolution(() => themes[theme.value].highlight);
 const { data: runs, refresh: refreshRuns } = useFetch("/api/runs", { key: `runs-${id}`, query: { definitionId: id } });
 const isPanelOpen = ref(false);
 const runId = ref<string | null>(null);
@@ -128,6 +132,7 @@ function download() {
         :templates
         :solution
         :dark="mode.value === 'dark'"
+        :theme="editorTheme"
         @change="definition.change"
         @undo="definition.undo"
         @redo="definition.redo"

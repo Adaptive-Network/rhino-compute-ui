@@ -17,6 +17,15 @@ export const builtInWorkspaces: (typeof workspaces.$inferInsert)[] = [
   { ...builtIn, id: "grasshopper-2", name: "Grasshopper 2", description: "For trying the editor. Grasshopper 2 definitions can't be run yet", language: "ghz", templateCount: defaultTemplates.ghz.length },
 ];
 
+/** Examples of themes. Unlike the ones above they are ordinary workspaces, so they are only added to an empty store. */
+const examples: (typeof workspaces.$inferInsert)[] = [
+  { id: "indigo", name: "Indigo", theme: "indigo", description: "Yellow nodes and pink wires on indigo" },
+  { id: "clay", name: "Clay", theme: "clay", description: "Warm colours and round corners" },
+  { id: "monotone", name: "Monotone", theme: "monotone", description: "Quiet greys and sharp corners" },
+].map((workspace) => ({ ...workspace, templateCount: defaultTemplates.gh.length }) as typeof workspaces.$inferInsert);
+
 export const seed = async (db: Db) => {
+  const [existing] = await db.select({ id: workspaces.id }).from(workspaces).limit(1);
+  if (!existing) await db.insert(workspaces).values(examples).onConflictDoNothing();
   await db.insert(workspaces).values(builtInWorkspaces).onConflictDoNothing();
 };
