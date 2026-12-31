@@ -1,5 +1,5 @@
 {
-  "id": "a85041de-abb8-4e44-a839-caf6461b5177",
+  "id": "3d3d5d3f-931e-4642-9db9-c9cdcf6a8e93",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
@@ -27,8 +27,8 @@
           "primaryKey": false,
           "notNull": true
         },
-        "node_set_id": {
-          "name": "node_set_id",
+        "workspace_id": {
+          "name": "workspace_id",
           "type": "text",
           "primaryKey": false,
           "notNull": true
@@ -63,12 +63,12 @@
       },
       "indexes": {},
       "foreignKeys": {
-        "definitions_node_set_id_node_sets_id_fk": {
-          "name": "definitions_node_set_id_node_sets_id_fk",
+        "definitions_workspace_id_workspaces_id_fk": {
+          "name": "definitions_workspace_id_workspaces_id_fk",
           "tableFrom": "definitions",
-          "tableTo": "node_sets",
+          "tableTo": "workspaces",
           "columnsFrom": [
-            "node_set_id"
+            "workspace_id"
           ],
           "columnsTo": [
             "id"
@@ -99,6 +99,12 @@
           "primaryKey": false,
           "notNull": true
         },
+        "workspace_id": {
+          "name": "workspace_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "started_at": {
           "name": "started_at",
           "type": "timestamp with time zone",
@@ -121,61 +127,93 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.node_sets": {
-      "name": "node_sets",
+    "public.plugin_parts": {
+      "name": "plugin_parts",
       "schema": "",
       "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "name": {
-          "name": "name",
-          "type": "text",
+        "plugin_id": {
+          "name": "plugin_id",
+          "type": "uuid",
           "primaryKey": false,
           "notNull": true
         },
-        "description": {
-          "name": "description",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "''"
-        },
-        "language": {
-          "name": "language",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'gh'"
-        },
-        "templates": {
-          "name": "templates",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "template_count": {
-          "name": "template_count",
+        "index": {
+          "name": "index",
           "type": "integer",
           "primaryKey": false,
           "notNull": true
         },
-        "packages": {
-          "name": "packages",
-          "type": "jsonb",
+        "content": {
+          "name": "content",
+          "type": "bytea",
           "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "plugin_parts_plugin_id_plugins_id_fk": {
+          "name": "plugin_parts_plugin_id_plugins_id_fk",
+          "tableFrom": "plugin_parts",
+          "tableTo": "plugins",
+          "columnsFrom": [
+            "plugin_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "plugin_parts_plugin_id_index_pk": {
+          "name": "plugin_parts_plugin_id_index_pk",
+          "columns": [
+            "plugin_id",
+            "index"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.plugins": {
+      "name": "plugins",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
           "notNull": true,
-          "default": "'[]'::jsonb"
+          "default": "gen_random_uuid()"
         },
-        "is_built_in": {
-          "name": "is_built_in",
-          "type": "boolean",
+        "workspace_id": {
+          "name": "workspace_id",
+          "type": "text",
           "primaryKey": false,
-          "notNull": true,
-          "default": false
+          "notNull": true
+        },
+        "file_name": {
+          "name": "file_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "size": {
+          "name": "size",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "sha256": {
+          "name": "sha256",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
         },
         "created_at": {
           "name": "created_at",
@@ -183,17 +221,24 @@
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
         }
       },
       "indexes": {},
-      "foreignKeys": {},
+      "foreignKeys": {
+        "plugins_workspace_id_workspaces_id_fk": {
+          "name": "plugins_workspace_id_workspaces_id_fk",
+          "tableFrom": "plugins",
+          "tableTo": "workspaces",
+          "columnsFrom": [
+            "workspace_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
@@ -236,8 +281,8 @@
           "primaryKey": false,
           "notNull": false
         },
-        "node_set_id": {
-          "name": "node_set_id",
+        "workspace_id": {
+          "name": "workspace_id",
           "type": "text",
           "primaryKey": false,
           "notNull": true
@@ -344,12 +389,12 @@
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
-        "runs_node_set_id_node_sets_id_fk": {
-          "name": "runs_node_set_id_node_sets_id_fk",
+        "runs_workspace_id_workspaces_id_fk": {
+          "name": "runs_workspace_id_workspaces_id_fk",
           "tableFrom": "runs",
-          "tableTo": "node_sets",
+          "tableTo": "workspaces",
           "columnsFrom": [
-            "node_set_id"
+            "workspace_id"
           ],
           "columnsTo": [
             "id"
@@ -358,6 +403,105 @@
           "onUpdate": "no action"
         }
       },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.workspaces": {
+      "name": "workspaces",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "description": {
+          "name": "description",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "''"
+        },
+        "language": {
+          "name": "language",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'gh'"
+        },
+        "packages": {
+          "name": "packages",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'[]'::jsonb"
+        },
+        "component_filter": {
+          "name": "component_filter",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'all'"
+        },
+        "own_templates": {
+          "name": "own_templates",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "library": {
+          "name": "library",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "library_image": {
+          "name": "library_image",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "template_count": {
+          "name": "template_count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "is_built_in": {
+          "name": "is_built_in",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},

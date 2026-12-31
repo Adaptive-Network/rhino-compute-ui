@@ -2,7 +2,7 @@
 const { data: status } = useFetch("/api/status", { key: "status" });
 const links = [
   { label: "Definitions", to: "/", icon: "i-lucide-workflow" },
-  { label: "Node sets", to: "/node-sets", icon: "i-lucide-library" },
+  { label: "Workspaces", to: "/workspaces", icon: "i-lucide-blocks" },
   { label: "Runs", to: "/runs", icon: "i-lucide-activity" },
 ];
 </script>

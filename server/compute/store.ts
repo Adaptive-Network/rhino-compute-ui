@@ -1,8 +1,11 @@
 // What workflow steps read and write in the database.
-import { and, eq, isNotNull, isNull, lt, or } from "drizzle-orm";
+import { and, asc, eq, isNotNull, isNull, lt, ne, or, sql } from "drizzle-orm";
+import type { LibraryTemplate } from "../../shared/editor-protocol.ts";
 import type { RunTimings, SolveOutput } from "../../shared/runs.ts";
+import { visibleTemplates } from "../../shared/templates.ts";
 import { useDb } from "../db/index.ts";
-import { images, nodeSets, runs } from "../db/schema.ts";
+import { images, pluginParts, plugins, runs, workspaces } from "../db/schema.ts";
+import { defaultTemplates } from "../db/seed.ts";
 import { findSnapshot, removeSandbox } from "./sandbox.ts";
 
 /** Longer than any build may take, so an older lock is from a run that died. */
@@ -10,9 +13,48 @@ const STALE_MS = 60 * 60_000;
 
 export async function loadRun(runId: string) {
   const db = await useDb();
-  const [row] = await db.select({ run: runs, nodeSet: nodeSets }).from(runs).innerJoin(nodeSets, eq(nodeSets.id, runs.nodeSetId)).where(eq(runs.id, runId));
+  const [row] = await db.select({ run: runs, workspace: workspaces }).from(runs).innerJoin(workspaces, eq(workspaces.id, runs.workspaceId)).where(eq(runs.id, runId));
   if (!row) throw new Error(`run ${runId} is gone`);
   return row;
+}
+
+/** The plugins that arrived completely. */
+export async function loadPlugins(workspaceId: string) {
+  const db = await useDb();
+  return db.select({ id: plugins.id, fileName: plugins.fileName, sha256: sql<string>`${plugins.sha256}` }).from(plugins)
+    .where(and(eq(plugins.workspaceId, workspaceId), isNotNull(plugins.sha256))).orderBy(asc(plugins.createdAt));
+}
+
+export async function readPlugin(id: string) {
+  const db = await useDb();
+  const parts = await db.select({ content: pluginParts.content }).from(pluginParts).where(eq(pluginParts.pluginId, id)).orderBy(asc(pluginParts.index));
+  return Buffer.concat(parts.map((part) => part.content));
+}
+
+type Lists = Pick<typeof workspaces.$inferSelect, "language" | "ownTemplates" | "library" | "componentFilter">;
+export const templatesOf = ({ language, ownTemplates, library, componentFilter }: Lists) =>
+  visibleTemplates({ base: ownTemplates ?? defaultTemplates[language], hasOwnList: !!ownTemplates, library: library ?? [], filter: componentFilter });
+
+/** Counts again what the editor shows. Call it after changing anything that has a say in that. */
+export async function countTemplates(workspaceId: string) {
+  const db = await useDb();
+  const [workspace] = await db.select().from(workspaces).where(eq(workspaces.id, workspaceId));
+  if (workspace) await db.update(workspaces).set({ templateCount: templatesOf(workspace).length }).where(eq(workspaces.id, workspaceId));
+}
+
+export async function saveLibrary(workspaceId: string, library: LibraryTemplate[], libraryImage: string) {
+  await (await useDb()).update(workspaces).set({ library, libraryImage }).where(eq(workspaces.id, workspaceId));
+  await countTemplates(workspaceId);
+}
+
+/** Deletes the snapshots that a workspace had before its contents changed, or all of them without `current`. */
+export async function removeOldImages(workspaceId: string, current?: string, remove: (name: string) => Promise<unknown> = removeSandbox) {
+  const db = await useDb();
+  const old = await db.select().from(images).where(and(eq(images.workspaceId, workspaceId), isNotNull(images.readyAt), current ? ne(images.name, current) : undefined));
+  for (const { name } of old) {
+    await remove(name);
+    await db.delete(images).where(eq(images.name, name));
+  }
 }
 
 /** Only a running run can finish, so a cancelled one stays cancelled. */
@@ -26,12 +68,12 @@ export async function finishRun(runId: string, values: { status: "succeeded" | "
  * `busy`: another run is building it, so ask again later.
  */
 // @lat: [[runs#Runs#Snapshots#One builder at a time]]
-export async function claimImage(name: string, runId: string, exists: (name: string) => Promise<unknown> = findSnapshot) {
+export async function claimImage(name: string, runId: string, workspaceId: string | null, exists: (name: string) => Promise<unknown> = findSnapshot) {
   const db = await useDb();
   const [row] = await db.select().from(images).where(eq(images.name, name));
   if (row?.readyAt && (await exists(name))) return "ready" as const;
   // Free to take: a new name, a snapshot that is gone, a lock of a dead run, or this run's own lock when a step is retried.
-  const [claimed] = await db.insert(images).values({ name, runId })
+  const [claimed] = await db.insert(images).values({ name, runId, workspaceId })
     .onConflictDoUpdate({
       target: images.name,
       set: { runId, startedAt: new Date(), readyAt: null },

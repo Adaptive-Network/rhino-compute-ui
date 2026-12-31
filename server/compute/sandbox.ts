@@ -101,6 +101,18 @@ export async function installPackage(name: string, { name: id, version }: Packag
   return output;
 }
 
+/** `yak install` also takes a file, and then puts a plugin where Rhino looks for it on this platform. */
+export async function installPlugin(name: string, fileName: string, content: Buffer) {
+  const solver = (await getBox(name)).asUser("solver");
+  const path = `${HOME}/${fileName}`;
+  await solver.writeFiles([{ path, content }]);
+  const result = await solver.runCommand({ cmd: "yak", args: ["install", path] });
+  const output = tail((await result.stdout()) + (await result.stderr()));
+  if (result.exitCode !== 0) throw new CommandError(`yak install ${fileName}`, output);
+  await sh(solver, "clean up", 'rm -f "$FILE"', { FILE: path });
+  return output;
+}
+
 // ---- Solving ------------------------------------------------------------------------------------
 
 /** A throwaway sandbox, booted from a snapshot. It can't change that snapshot. */
@@ -139,6 +151,13 @@ export async function startSolve(name: string, document: string, templates: stri
   ]);
   const command = await solver.runCommand({ cmd: "bash", args: ["/opt/scripts/solve.sh", RUN_DIR], detached: true });
   return command.cmdId;
+}
+
+/** Asks Grasshopper which components it has loaded. The answer is in library.json. */
+export async function startLibrary(name: string) {
+  const solver = (await getBox(name)).asUser("solver");
+  await sh(solver, "prepare run folder", `mkdir -p -m 700 ${RUN_DIR}`);
+  return (await solver.runCommand({ cmd: "bash", args: ["/opt/scripts/solve.sh", "--library", RUN_DIR], detached: true })).cmdId;
 }
 
 export async function readRunFile(name: string, file: string) {

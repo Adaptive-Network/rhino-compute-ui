@@ -14,6 +14,8 @@ export type NodePenDocument = {
   settings: { units: string } & Record<string, unknown>;
 };
 export type NodeTemplate = { guid: string; name: string; category: string; subcategory: string } & Record<string, any>;
+/** A template that was read from a running Grasshopper (vm/nodepen-library). */
+export type LibraryTemplate = NodeTemplate & { isPlugin: boolean; isMarked: boolean };
 export type Solution = Record<string, any>;
 
 export type EditorProps = {

@@ -7,21 +7,27 @@ using NodePen.Grasshopper;
 // Converts one NodePen document to a Grasshopper file and solves it on the Rhino.Compute next to it.
 //   nodepen-solve <folder>
 // Reads document.json and templates.json from the folder, and writes definition.ghx and out.json to it.
+//   nodepen-solve --library <folder>
+// Solves the NodePen Library component (vm/nodepen-library) instead, and writes what it found to library.json.
 // Environment: COMPUTE_URL (default http://localhost:5000) and RHINO_COMPUTE_KEY.
 // Exit code: 0 when out.json has results, 1 when it has an error.
 
-if (args is not [var folder])
+var isLibrary = args is ["--library", _];
+
+if (!isLibrary && args is not [_])
 {
-    Console.Error.WriteLine("usage: nodepen-solve <folder>");
+    Console.Error.WriteLine("usage: nodepen-solve [--library] <folder>");
     return 2;
 }
+
+var folder = args[^1];
 
 var output = new JsonObject();
 var succeeded = false;
 
 try
 {
-    await Solve();
+    await (isLibrary ? ReadLibrary() : Solve());
     succeeded = true;
 }
 catch (Exception e) when (e is NotSupportedException or JsonException or HttpRequestException or SolveException or TaskCanceledException)
@@ -57,14 +63,7 @@ async Task Solve()
 
     Console.WriteLine($"converted {document.Nodes.Count} nodes, {file.Outputs.Count} outputs");
 
-    using var compute = new HttpClient
-    {
-        BaseAddress = new Uri(Environment.GetEnvironmentVariable("COMPUTE_URL") ?? "http://localhost:5000"),
-        // The sandbox's own lifetime is the limit.
-        Timeout = Timeout.InfiniteTimeSpan,
-    };
-    compute.DefaultRequestHeaders.Add("RhinoComputeKey", Environment.GetEnvironmentVariable("RHINO_COMPUTE_KEY") ?? "");
-
+    using var compute = Connect();
     var watch = Stopwatch.StartNew();
     var response = await Post(compute, "/grasshopper", file.ToComputeRequest());
     output["solveMs"] = watch.ElapsedMilliseconds;
@@ -78,6 +77,60 @@ async Task Solve()
     watch.Restart();
     output["meshes"] = await CreateMeshes(compute, values);
     output["meshMs"] = watch.ElapsedMilliseconds;
+}
+
+// Grasshopper knows its components only while it runs, so a component of our own lists them from inside.
+async Task ReadLibrary()
+{
+    const string Component = "b7a4b7f2-3f0b-4d6b-8f4e-2c1f6f1b7c55";
+    var template = new NodeTemplate
+    {
+        Guid = Component, Name = "NodePen Library", NickName = "Library", Category = "NodePen",
+        Outputs = [new PortTemplate { Name = "Library", NickName = "L", TypeName = "text" }],
+    };
+    var document = NodePenDocument.Parse($$"""
+        { "id": "library", "version": 1, "meta": { "name": "Library" }, "groups": {}, "clusters": {}, "settings": {},
+          "controls": { "input": {}, "output": {} },
+          "nodes": { "library": {
+            "instanceId": "0c8bd9a5-7a51-4b0e-a1a8-6d6a3f1f7f01", "templateId": "{{Component}}",
+            "position": { "x": 0, "y": 0 }, "dimensions": { "width": 100, "height": 40 },
+            "status": { "isVisible": true, "isEnabled": true, "isProvisional": false },
+            "values": {}, "sources": {}, "inputs": {}, "outputs": { "0c8bd9a5-7a51-4b0e-a1a8-6d6a3f1f7f02": 0 },
+            "portConfigurations": {}, "nodeConfiguration": {} } } }
+        """);
+    var file = new GrasshopperConverter([template]).Convert(document, OutputSelection.All);
+
+    using var compute = Connect();
+    var watch = Stopwatch.StartNew();
+    var response = await Post(compute, "/grasshopper", file.ToComputeRequest());
+    output["solveMs"] = watch.ElapsedMilliseconds;
+    output["computeErrors"] = response["errors"]?.DeepClone() ?? new JsonArray();
+    output["computeWarnings"] = response["warnings"]?.DeepClone() ?? new JsonArray();
+
+    var data = response["values"]?.AsArray().SelectMany(value => value!["InnerTree"]!.AsObject()).SelectMany(branch => branch.Value!.AsArray())
+        .FirstOrDefault()?["data"]?.GetValue<string>();
+    // Compute writes a text as JSON, so the list is JSON inside JSON.
+    var text = data is null ? null : TryParse(data) is JsonValue inner ? inner.GetValue<string>() : data;
+
+    if (text is null || TryParse(text) is not JsonArray { Count: > 0 } templates)
+    {
+        throw new SolveException("Grasshopper gave no list of components. The NodePen Library plugin probably didn't load.");
+    }
+
+    await File.WriteAllTextAsync(Path.Combine(folder, "library.json"), text);
+    Console.WriteLine($"found {templates.Count} components");
+}
+
+HttpClient Connect()
+{
+    var compute = new HttpClient
+    {
+        BaseAddress = new Uri(Environment.GetEnvironmentVariable("COMPUTE_URL") ?? "http://localhost:5000"),
+        // The sandbox's own lifetime is the limit.
+        Timeout = Timeout.InfiniteTimeSpan,
+    };
+    compute.DefaultRequestHeaders.Add("RhinoComputeKey", Environment.GetEnvironmentVariable("RHINO_COMPUTE_KEY") ?? "");
+    return compute;
 }
 
 // Only Rhino can turn a brep or a SubD into something to draw, so ask for meshes while it is still running.

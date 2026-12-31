@@ -13,7 +13,7 @@ const open = ref<string | null>(null);
     <div v-if="runs?.length" class="node-card divide-y divide-default overflow-hidden">
       <button v-for="run in runs" :key="run.id" type="button" class="flex w-full items-center gap-4 px-4 py-3 text-left hover:bg-muted" @click="open = run.id">
         <span class="min-w-0 flex-1">
-          <span class="block truncate font-semibold text-highlighted">{{ run.kind === "image" ? `Snapshot for ${run.nodeSet}` : run.definition }}</span>
+          <span class="block truncate font-semibold text-highlighted">{{ run.kind === "build" ? `Build of ${run.workspace}` : run.definition }}</span>
           <span class="text-sm text-muted">{{ formatAgo(run.createdAt) }}</span>
         </span>
         <span class="text-sm text-muted tabular-nums">{{ formatMs(run.timings?.totalMs) }}</span>

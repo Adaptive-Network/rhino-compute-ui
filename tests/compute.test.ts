@@ -62,7 +62,7 @@ describe("building snapshots", () => {
 // @lat: [[tests#Tests#Runs#Cancelled runs stay cancelled]]
 it("doesn't let a late result change a cancelled run", async () => {
   const db = await useDb();
-  const [run] = await db.insert(runs).values({ kind: "solve", nodeSetId: "gh1-starter", status: "cancelled" }).returning();
+  const [run] = await db.insert(runs).values({ kind: "solve", workspaceId: "gh1-starter", status: "cancelled" }).returning();
   await finishRun(run!.id, { status: "succeeded" });
   expect((await db.select().from(runs)).map((row) => row.status)).toEqual(["cancelled"]);
 });

@@ -15,7 +15,7 @@ wget -qO- https://mcneel-packages.s3.amazonaws.com/mcneel-packages.gpg.key | gpg
 echo "deb [signed-by=/usr/share/keyrings/mcneel-archive-keyring.gpg] https://mcneel-packages.s3.amazonaws.com/deb stable main" \
   > /etc/apt/sources.list.d/mcneel.list
 apt-get update
-apt-get install -y rhino-compute yak-cli
+apt-get install -y rhino-compute yak-cli zip
 
 echo "== scripts"
 install -d -m 0755 /opt/scripts /etc/rhino-compute
@@ -27,5 +27,15 @@ done
 echo "== nodepen-solve (NodePen to Grasshopper converter)"
 dotnet publish "$VM/nodepen-solve/nodepen-solve.csproj" -c Release -o /opt/nodepen-solve
 
-rm -rf "$VM"
+echo "== nodepen-library (reads which components are loaded)"
+# Installed like any other plugin, as the user that Compute runs as. Solving also works without it, so don't fail on it.
+install_library() {
+  dotnet build "$VM/nodepen-library/nodepen-library.csproj" -c Release -o /tmp/nodepen-library || return 1
+  cp "$VM/nodepen-library/manifest.yml" /tmp/nodepen-library/ || return 1
+  (cd /tmp/nodepen-library && zip -q /tmp/nodepen-library-1.0.0-any-any.yak manifest.yml NodePen.Library.gha) || return 1
+  sudo -u solver -H yak install /tmp/nodepen-library-1.0.0-any-any.yak
+}
+install_library || echo "warning: nodepen-library isn't installed, so workspaces can't list their components"
+
+rm -rf "$VM" /tmp/nodepen-library*
 echo "base install complete"

@@ -11,7 +11,7 @@ export default defineEventHandler(async (event) => {
     ...(body.document !== undefined && { document: toDocument(body.document) }),
     ...(body.name !== undefined && { name: toName(body.name) }),
     ...(body.editorVersion !== undefined && { editorVersion: toEditorVersion(body.editorVersion) }),
-    ...(body.nodeSetId !== undefined && { nodeSetId: String(body.nodeSetId) }),
+    ...(body.workspaceId !== undefined && { workspaceId: String(body.workspaceId) }),
     revision: sql`${tables.definitions.revision} + 1`,
     updatedAt: new Date(),
   }).where(and(eq(tables.definitions.id, id), eq(tables.definitions.revision, body.revision as number)))

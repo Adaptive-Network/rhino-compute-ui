@@ -10,9 +10,13 @@ const hash = (text: string) => createHash("sha256").update(text).digest("hex").s
 
 export const baseName = (vmVersion: string) => `np-base-${vmVersion}`;
 
-/** Node sets with the same packages share a snapshot, and one without packages runs on the base itself. */
-export const imageName = (vmVersion: string, packages: Package[]) =>
-  packages.length ? `np-set-${vmVersion}-${hash(packages.map((p) => `${p.name}@${p.version}`).sort().join("\n"))}` : baseName(vmVersion);
+export type Contents = { id: string; packages: Package[]; plugins: { sha256: string }[] };
+
+/** Every workspace has a snapshot of its own, and one with nothing added runs on the base itself. */
+export function imageName(vmVersion: string, { id, packages, plugins }: Contents) {
+  const parts = [...packages.map((item) => `${item.name}@${item.version}`), ...plugins.map((plugin) => plugin.sha256)];
+  return parts.length ? `np-ws-${hash(id)}-${hash([vmVersion, ...parts.sort()].join("\n"))}` : baseName(vmVersion);
+}
 
 export const runName = (runId: string) => `np-run-${runId}`;
 

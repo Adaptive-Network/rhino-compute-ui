@@ -1,8 +1,11 @@
 // What a run reports, shared by the workflow, the API and the pages.
 
-export type RunKind = "solve" | "image";
+export type RunKind = "solve" | "build";
 export type RunStatus = "running" | "succeeded" | "failed" | "cancelled";
+/** A package from Yak, Rhino's package manager. */
 export type Package = { name: string; version: string };
+/** Which plugin components the editor shows: all of them, or those with the keyword "NodePen". */
+export type ComponentFilter = "all" | "marked";
 
 /** Written to the workflow's stream, and sent to the browser as server-sent events. Timestamps are epoch ms. */
 export type RunEvent = { timestamp: number } & (
@@ -13,6 +16,8 @@ export type RunEvent = { timestamp: number } & (
   | { type: "RhinoReady"; startupMs: number }
   | { type: "SolveStarted" }
   | { type: "SolveFinished"; durationMs: number }
+  | { type: "LibraryStarted" }
+  | { type: "LibraryFinished"; components: number; fromPlugins: number; marked: number }
   | { type: "Log"; source: "install" | "yak" | "compute" | "solve"; line: string }
   | { type: "Failed"; error: string }
 );

@@ -30,6 +30,8 @@ const label = (event: RunEvent) => {
     case "SandboxReady": return "Sandbox ready";
     case "RhinoStarting": return "Starting Rhino";
     case "RhinoReady": return `Rhino ready in ${formatMs(event.startupMs)}`;
+    case "LibraryStarted": return "Reading the components";
+    case "LibraryFinished": return `Found ${event.components} components, ${event.fromPlugins} from plugins and ${event.marked} marked for NodePen`;
     case "SolveStarted": return "Solving";
     case "SolveFinished": return `Solved in ${formatMs(event.durationMs)}`;
     default: return event.type;

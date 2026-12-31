@@ -27,7 +27,17 @@ const mesh = () => {
   return box.encode();
 };
 
+// What the NodePen Library component would list: two plugin components, of which one is marked for NodePen.
+const pluginComponent = (guid, name, isMarked) => ({
+  guid, name, nickName: name, description: `${name}, from the stand-in Compute`, keywords: isMarked ? ["NodePen"] : [], libraryName: "Sample Plugin",
+  category: "Sample", subcategory: "Tools", isObsolete: false, isHidden: false, isPlugin: true, isMarked, toggles: [],
+  inputs: [{ __order: 0, __direction: "input", name: "Count", nickName: "C", description: "How many", typeName: "integer", keywords: [], isOptional: true, access: "item", defaultValue: "5" }],
+  outputs: [{ __order: 0, __direction: "output", name: "Points", nickName: "P", description: "The points", typeName: "point", keywords: [], isOptional: false, access: "list" }],
+});
+const library = JSON.stringify([pluginComponent("11111111-aaaa-4bbb-8ccc-000000000001", "Scatter", true), pluginComponent("11111111-aaaa-4bbb-8ccc-000000000002", "Scatter Debug", false)]);
+
 const samples = [
+  [/^library$/i, () => [item("System.String", JSON.stringify(library))]],
   [/point/i, () => range(5, (i) => item("Rhino.Geometry.Point3d", point(i * 2, i, 0)))],
   [/vector/i, () => [item("Rhino.Geometry.Vector3d", point(0, 0, 1))]],
   [/^line/i, () => [item("Rhino.Geometry.Line", { From: point(0, 0, 0), To: point(10, 5, 0) })]],

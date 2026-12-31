@@ -1,6 +1,6 @@
 import type { H3Event } from "h3";
 import type { NodePenDocument, NodeTemplate } from "#shared/editor-protocol";
-import type { Package } from "#shared/runs";
+import type { ComponentFilter, Package } from "#shared/runs";
 import { versions } from "../../editors/versions.json";
 import { SAFE } from "../compute/policy";
 
@@ -52,4 +52,9 @@ export function toPackages(value: unknown): Package[] {
       throw invalid("Each package needs a name and a version, with only letters, digits, '.', '_' and '-'");
     return { name: String(item.name), version: String(item.version) };
   });
+}
+
+export function toComponentFilter(value: unknown): ComponentFilter {
+  if (value !== "all" && value !== "marked") throw invalid("Show all plugin components, or only the marked ones");
+  return value;
 }

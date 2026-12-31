@@ -3,7 +3,7 @@ import type { NodePenDocument } from "#shared/editor-protocol";
 const SAVE_DELAY = 800;
 const HISTORY = 100;
 
-type Changes = { name?: string; document?: NodePenDocument; editorVersion?: string; nodeSetId?: string };
+type Changes = { name?: string; document?: NodePenDocument; editorVersion?: string; workspaceId?: string };
 
 type Loaded = Required<Changes> & { id: string; revision: number };
 
@@ -14,7 +14,7 @@ export function useDefinition(loaded: Loaded) {
   const document = shallowRef(loaded.document);
   const name = ref(loaded.name);
   const editorVersion = ref(loaded.editorVersion);
-  const nodeSetId = ref(loaded.nodeSetId);
+  const workspaceId = ref(loaded.workspaceId);
   const revision = ref(loaded.revision);
 
   // ---- Saving: one request at a time, with whatever changed since the last one -----------------------
@@ -88,11 +88,11 @@ export function useDefinition(loaded: Loaded) {
   const rename = (value: string) => value.trim() && change({ ...document.value, meta: { ...document.value.meta, name: value.trim() } });
 
   watch(editorVersion, (value) => queue({ editorVersion: value }));
-  watch(nodeSetId, (value) => queue({ nodeSetId: value }));
+  watch(workspaceId, (value) => queue({ workspaceId: value }));
 
   const warn = (event: BeforeUnloadEvent) => state.value !== "saved" && event.preventDefault();
   onMounted(() => window.addEventListener("beforeunload", warn));
   onScopeDispose(() => window.removeEventListener("beforeunload", warn));
 
-  return { document, name, editorVersion, nodeSetId, revision, state, error, change, undo, redo, rename, flush };
+  return { document, name, editorVersion, workspaceId, revision, state, error, change, undo, redo, rename, flush };
 }

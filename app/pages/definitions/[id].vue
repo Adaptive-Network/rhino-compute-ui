@@ -10,18 +10,18 @@ const mode = useColorMode();
 const { data: loaded, error: loadError } = await useFetch(`/api/definitions/${id}`, { key: `definition-${id}`, getCachedData: () => undefined });
 if (!loaded.value) throw createError({ statusCode: loadError.value?.status ?? 500, statusMessage: errorText(loadError.value), fatal: true });
 const definition = useDefinition(loaded.value as unknown as Parameters<typeof useDefinition>[0]);
-const { document, name, editorVersion, nodeSetId, revision, state, error } = definition;
+const { document, name, editorVersion, workspaceId, revision, state, error } = definition;
 useHead({ title: name });
 
-// ---- Node set and editor version -------------------------------------------------------------------------
-const { data: nodeSets } = useFetch("/api/node-sets", { key: "node-sets" });
+// ---- Workspace and editor version -------------------------------------------------------------------------
+const { data: workspaces } = useFetch("/api/workspaces", { key: "workspaces" });
 const templates = shallowRef<NodeTemplate[] | null>(null);
-watch(nodeSetId, async (setId) => {
+watch(workspaceId, async (selected) => {
   try {
-    const set = await $fetch<{ templates: NodeTemplate[] }>(`/api/node-sets/${setId}`);
-    if (setId === nodeSetId.value) templates.value = set.templates;
+    const list = await $fetch<NodeTemplate[]>(`/api/workspaces/${selected}/templates`);
+    if (selected === workspaceId.value) templates.value = list;
   } catch (e) {
-    toast.add({ title: "Couldn't load the node set", description: errorText(e), color: "error" });
+    toast.add({ title: "Couldn't load the workspace", description: errorText(e), color: "error" });
   }
 }, { immediate: true });
 
@@ -91,7 +91,7 @@ function download() {
       <span class="w-16 text-sm" :class="state === 'conflict' || state === 'error' ? 'text-error' : 'text-muted'" role="status">{{ saveLabel }}</span>
       <div class="ml-auto flex flex-wrap items-center gap-2">
         <USelect v-model="editorVersion" icon="i-lucide-git-commit-horizontal" class="w-48" :content="{ align: 'end' }" :ui="{ content: 'min-w-72' }" aria-label="Editor version" :items="editors.versions.map((version) => ({ label: version.label, description: version.description, value: version.id }))" />
-        <USelect v-model="nodeSetId" icon="i-lucide-library" class="w-56" aria-label="Node set" :items="nodeSets?.map((set) => ({ label: set.name, value: set.id })) ?? []" />
+        <USelect v-model="workspaceId" icon="i-lucide-blocks" class="w-56" aria-label="Workspace" :items="workspaces?.map((workspace) => ({ label: workspace.name, value: workspace.id })) ?? []" />
         <UTooltip text="Download as a NodePen file"><UButton icon="i-lucide-download" color="neutral" variant="ghost" aria-label="Download as a NodePen file" @click="download" /></UTooltip>
         <ColorModeButton />
         <UTooltip text="Runs and results"><UButton icon="i-lucide-panel-right" color="neutral" variant="ghost" active-variant="soft" :active="isPanelOpen" aria-label="Runs and results" :aria-expanded="isPanelOpen" @click="isPanelOpen = !isPanelOpen" /></UTooltip>
@@ -116,7 +116,7 @@ function download() {
       variant="subtle"
       class="rounded-none"
       icon="i-lucide-triangle-alert"
-      :description="`${unknownNodes} ${unknownNodes === 1 ? 'node is' : 'nodes are'} not in this node set. A run leaves ${unknownNodes === 1 ? 'it' : 'them'} out.`"
+      :description="`${unknownNodes} ${unknownNodes === 1 ? 'node is' : 'nodes are'} not in this workspace. A run leaves ${unknownNodes === 1 ? 'it' : 'them'} out.`"
     />
 
     <div class="flex min-h-0 flex-1">
