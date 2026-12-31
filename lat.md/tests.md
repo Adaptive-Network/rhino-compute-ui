@@ -4,9 +4,9 @@ lat:
 ---
 # Tests
 
-Vitest covers the logic that can fail silently: result mapping, snapshot claims, uploads, usage and run states. They use PGlite in memory and need no accounts.
+Vitest covers the logic that can fail silently: result mapping, snapshot claims, uploads, usage, run states, and who can see what. They use PGlite in memory and need no accounts.
 
-The editors and the .NET solver were checked by hand in a browser against the stand-in Compute. No automated test starts a sandbox or a real Rhino.
+The editors and the .NET solver were checked by hand in a browser against the stand-in Compute. No automated test starts a sandbox or a real Rhino, or signs in to the real Neon Auth.
 
 ## Results
 
@@ -91,3 +91,31 @@ Deleting a sandbox keeps what it cost. Its run and workspace are charged for bui
 ### Files go with their workspace
 
 Storage counts only the files in a workspace's own folder, and removing the folder leaves other workspaces alone.
+
+## Accounts
+
+Mistakes here show one user's work to another, or let strangers run up a bill.
+
+### Only listed addresses
+
+Addresses and domains match exactly but in any case, look-alikes don't, and an empty list lets nobody in.
+
+### No accounts, no deployment
+
+Without Neon's settings the app runs only on your own machine. Half of the settings is an error there too.
+
+### One workspace at first sign-in
+
+Requests that arrive together still create one user with one workspace. Workspaces without an owner go to the admin and nobody else.
+
+### Every route asks whose it is
+
+A check of the source: every API route uses the user or their workspace, except for signing in and out and the status. A new route that forgets it fails here.
+
+### Own themes
+
+A user's colours win over the preset's, in light and dark apart, and input that isn't a colour never reaches a style.
+
+### Themes inside themes
+
+A card or swatch with another theme than the page resets every variable that it doesn't set itself.

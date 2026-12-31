@@ -1,4 +1,5 @@
 <script setup lang="ts">
+const { user } = useUser();
 const { data: status } = useFetch("/api/status", { key: "status" });
 const links = [
   { label: "Definitions", to: "/", icon: "i-lucide-workflow" },
@@ -16,7 +17,10 @@ const links = [
         <nav class="flex gap-1">
           <UButton v-for="link in links" :key="link.to" :to="link.to" :icon="link.icon" :label="link.label" color="neutral" variant="ghost" active-variant="soft" exact :ui="{ leadingIcon: 'max-sm:hidden' }" />
         </nav>
-        <ColorModeButton class="ml-auto" />
+        <div class="ml-auto flex">
+          <ColorModeButton />
+          <UTooltip :text="user?.email ?? 'Settings'"><UButton to="/settings" icon="i-lucide-circle-user-round" color="neutral" variant="ghost" active-variant="soft" aria-label="Settings" /></UTooltip>
+        </div>
       </div>
     </header>
     <main class="relative mx-auto max-w-5xl space-y-6 px-4 py-8">

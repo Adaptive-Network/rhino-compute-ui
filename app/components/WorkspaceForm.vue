@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import type { ComponentFilter, Package } from "#shared/runs";
-import { type ThemeId, themes } from "#shared/themes";
+import { type WorkspaceTheme, themes } from "#shared/themes";
 
-type Editable = { id: string; name: string; description: string; language: "gh" | "ghz"; packages: Package[]; componentFilter: ComponentFilter; theme: ThemeId; hasOwnTemplates: boolean };
+type Editable = { id: string; name: string; description: string; language: "gh" | "ghz"; packages: Package[]; componentFilter: ComponentFilter; theme: WorkspaceTheme; hasOwnTemplates: boolean };
 /** Adds a workspace, or changes `workspace`. */
 const props = defineProps<{ workspace?: Editable }>();
 const emit = defineEmits<{ saved: [id: string, arePackagesChanged: boolean] }>();
@@ -10,14 +10,14 @@ const isOpen = defineModel<boolean>("open", { default: false });
 const toast = useToast();
 
 const toLines = (list: Package[] = []) => list.map((item) => `${item.name} ${item.version}`).join("\n");
-const form = reactive({ name: "", description: "", language: "gh" as "gh" | "ghz", packages: "", componentFilter: "all" as ComponentFilter, theme: "default" as ThemeId, hasOwnTemplates: false });
+const form = reactive({ name: "", description: "", language: "gh" as "gh" | "ghz", packages: "", componentFilter: "all" as ComponentFilter, theme: "user" as WorkspaceTheme, hasOwnTemplates: false });
 const file = shallowRef<File | null>(null);
 const isBusy = ref(false);
-const themed = useThemed();
-const themeItems = Object.entries(themes).map(([value, { label }]) => ({ value, label }));
+const { themeOf } = useUser();
+const themeItems = [{ value: "user", label: "Your own" }, ...Object.entries(themes).map(([value, { label }]) => ({ value, label }))];
 watch(isOpen, (value) => {
   if (!value) return;
-  const { name = "", description = "", language = "gh", packages, componentFilter = "all", theme = "default", hasOwnTemplates = false } = props.workspace ?? {};
+  const { name = "", description = "", language = "gh", packages, componentFilter = "all", theme = "user", hasOwnTemplates = false } = props.workspace ?? {};
   Object.assign(form, { name, description, language, packages: toLines(packages), componentFilter, theme, hasOwnTemplates });
   file.value = null;
 });
@@ -56,12 +56,10 @@ async function save() {
       <form id="workspace" class="space-y-4" @submit.prevent="save">
         <UFormField label="Name"><UInput v-model="form.name" autofocus class="w-full" maxlength="200" /></UFormField>
         <UFormField label="Description" hint="Optional"><UInput v-model="form.description" class="w-full" /></UFormField>
-        <UFormField label="Theme">
-          <URadioGroup v-model="form.theme" :items="themeItems" variant="table" indicator="hidden" :ui="{ fieldset: 'grid grid-cols-2 gap-2 sm:grid-cols-4', item: 'rounded-md border-2 p-2', label: 'block' }">
+        <UFormField label="Theme" help="Your own is the one from your settings.">
+          <URadioGroup v-model="form.theme" :items="themeItems" variant="table" indicator="hidden" :ui="{ fieldset: 'grid grid-cols-2 gap-2 sm:grid-cols-5', item: 'rounded-md border-2 p-2', label: 'block' }">
             <template #label="{ item }">
-              <span v-bind="themed(item.value as ThemeId)" class="mb-1.5 flex h-10 items-center justify-center border border-default bg-muted" aria-hidden="true">
-                <span class="h-5 w-10 border-2 border-(--outline) bg-(--np-node-fill,var(--ui-bg))" :style="{ borderRadius: 'min(var(--card-radius), 0.6rem)' }" />
-              </span>
+              <ThemeSwatch :theme="themeOf(item.value as WorkspaceTheme)" class="mb-1.5" />
               {{ item.label }}
             </template>
           </URadioGroup>

@@ -1,22 +1,32 @@
 import { bigint, boolean, customType, doublePrecision, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uuid } from "drizzle-orm/pg-core";
 import type { LibraryTemplate, NodePenDocument, NodeTemplate } from "../../shared/editor-protocol.ts";
-import type { ThemeId } from "../../shared/themes.ts";
+import type { Theme, WorkspaceTheme } from "../../shared/themes.ts";
 import type { ComponentFilter, Package, RunKind, RunStatus, RunTimings } from "../../shared/runs.ts";
 
 const createdAt = timestamp({ withTimezone: true }).notNull().defaultNow();
 const updatedAt = timestamp({ withTimezone: true }).notNull().defaultNow();
 
+/** Neon Auth has their name and address. This is what only the app knows. */
+export const users = pgTable("users", {
+  /** Of the user in Neon Auth, or `local`. */
+  id: text().primaryKey(),
+  theme: jsonb().$type<Theme>().notNull().default({ preset: "default" }),
+  createdAt,
+});
+
 /** Grasshopper with a choice of plugins: what the editor offers, and what the sandbox of a run has installed. */
 export const workspaces = pgTable("workspaces", {
   id: text().primaryKey(),
+  /** Empty for what was made before there were accounts, until the admin signs in. */
+  ownerId: text().references(() => users.id),
   name: text().notNull(),
   description: text().notNull().default(""),
   /** `gh` is Grasshopper 1. Grasshopper 2 (`ghz`) definitions can be edited, but the converter can't run them. */
   language: text().$type<"gh" | "ghz">().notNull().default("gh"),
   packages: jsonb().$type<Package[]>().notNull().default([]),
   componentFilter: text().$type<ComponentFilter>().notNull().default("all"),
-  /** How the editor and the pages of this workspace look. */
-  theme: text().$type<ThemeId>().notNull().default("default"),
+  /** How the editor and the pages of this workspace look: a preset, or `user` for its owner's own theme. */
+  theme: text().$type<WorkspaceTheme>().notNull().default("user"),
   /** A list to use instead of Grasshopper's default components. */
   ownTemplates: jsonb().$type<NodeTemplate[]>(),
   /** Every component that Grasshopper had loaded in the last build, before any filter. */
@@ -25,10 +35,16 @@ export const workspaces = pgTable("workspaces", {
   libraryImage: text(),
   /** How many components the editor shows. Kept here because the lists are large. */
   templateCount: integer().notNull().default(0),
-  /** Comes with the app: can be built and used, but not changed or deleted. */
+  /** Not used any more. It is still here so that an older deployment on the same database keeps working. */
   isBuiltIn: boolean().notNull().default(false),
   createdAt,
   updatedAt,
+}, (table) => [index().on(table.ownerId)]);
+
+/** Whose a deleted workspace was, because what it cost still counts. */
+export const formerWorkspaces = pgTable("former_workspaces", {
+  id: text().primaryKey(),
+  ownerId: text().notNull().references(() => users.id),
 });
 
 const bytes = customType<{ data: Buffer; driverData: Uint8Array }>({ dataType: () => "bytea", fromDriver: (value) => Buffer.from(value) });

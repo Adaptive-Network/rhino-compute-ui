@@ -7,6 +7,7 @@ const spentIn = (id: string) => {
   return spent ? spent.vercelUsd + spent.rhinoUsd : 0;
 };
 const themed = useThemed();
+const { themeOf } = useUser();
 const isCreating = ref(false);
 const countPlugins = (workspace: { packages: unknown[]; plugins: unknown[] }) => workspace.packages.length + workspace.plugins.length;
 </script>
@@ -21,7 +22,7 @@ const countPlugins = (workspace: { packages: unknown[]; plugins: unknown[] }) =>
     <UAlert v-if="error" color="error" variant="subtle" :description="errorText(error)" />
 
     <ul class="grid gap-6 sm:grid-cols-2">
-      <li v-for="workspace in workspaces" :key="workspace.id" v-bind="themed(workspace.theme)" class="node-card relative flex flex-col gap-2 p-4 hover:bg-muted">
+      <li v-for="workspace in workspaces" :key="workspace.id" v-bind="themed(themeOf(workspace.theme))" class="node-card relative flex flex-col gap-2 p-4 hover:bg-muted">
         <h2><NuxtLink :to="`/workspaces/${workspace.id}`" class="font-semibold text-highlighted after:absolute after:inset-0">{{ workspace.name }}</NuxtLink></h2>
         <p v-if="workspace.description" class="text-sm text-muted">{{ workspace.description }}</p>
         <p class="mt-auto text-sm">

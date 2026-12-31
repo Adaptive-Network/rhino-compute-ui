@@ -14,11 +14,11 @@ async function refresh() {
   <div class="space-y-10">
     <section class="space-y-4">
       <div class="flex items-center justify-between gap-4">
-        <h1 class="text-2xl font-semibold text-highlighted">Spend in all workspaces</h1>
+        <h1 class="text-2xl font-semibold text-highlighted">Your spend</h1>
         <UButton label="Refresh" icon="i-lucide-refresh-cw" color="neutral" variant="outline" :loading="isRefreshing" @click="refresh" />
       </div>
       <SpendTiles :spend="spend?.total" :source="spend?.source">
-        <template v-if="spend">Includes {{ formatUsd(spend.shared.vercelUsd) }} for the base snapshot that all workspaces share.</template>
+        <template v-if="spend">All your workspaces together. The base snapshot that everyone shares has cost {{ formatUsd(spend.shared.vercelUsd) }} on top.</template>
       </SpendTiles>
     </section>
     <section class="space-y-4">

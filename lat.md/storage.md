@@ -1,12 +1,14 @@
 # Storage
 
-Workspaces, definitions, runs and snapshot claims live in Postgres, with documents and templates as JSON. Plugins and run results are files in Vercel Blob.
+Users, workspaces, definitions, runs and snapshot claims live in Postgres, with documents and templates as JSON. Plugins and run results are files in Vercel Blob.
 
 ## Database
 
 `DATABASE_URL` selects a Postgres server such as Neon. Without it the app uses PGlite, Postgres inside the Node process, with files in `.data/db`.
 
 Both use the same schema and migrations. PGlite migrates when the app starts, and a server during the Vercel build. The local database is refused on Vercel, where files don't last.
+
+Migrations only add things, because an older deployment can use the same database for a while. The schema `neon_auth` is Neon's, and no migration touches it.
 
 ## Files
 

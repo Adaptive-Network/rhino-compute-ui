@@ -5,7 +5,6 @@ import { join } from "node:path";
 import type { PgDatabase } from "drizzle-orm/pg-core";
 import type { PgQueryResultHKT } from "drizzle-orm/pg-core/session";
 import * as schema from "./schema.ts";
-import { seed } from "./seed.ts";
 
 export type Db = PgDatabase<PgQueryResultHKT, typeof schema>;
 const holder = globalThis as typeof globalThis & { __rhinoDb?: Promise<Db> };
@@ -37,6 +36,5 @@ async function open(): Promise<Db> {
     await migrate(local, { migrationsFolder: join(process.cwd(), "server/db/migrations") });
     db = local;
   }
-  await seed(db);
   return db;
 }

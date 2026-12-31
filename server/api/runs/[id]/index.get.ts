@@ -1,7 +1,8 @@
-import { eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 
 export default defineEventHandler(async (event) => {
-  const [run] = await selectRuns(await useDb()).where(eq(tables.runs.id, uuidParam(event)));
+  const db = await useDb();
+  const [run] = await selectRuns(db).where(and(eq(tables.runs.id, uuidParam(event)), inArray(tables.runs.workspaceId, ownedBy(db, requireUser(event)))));
   if (!run) throw notFound("Run");
   return run;
 });

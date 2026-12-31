@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { PluginError, toYak } from "../../../compute/plugin";
 import { pluginPath, putFile } from "../../../compute/files";
 import { joinParts } from "../../../compute/store";
@@ -8,7 +8,7 @@ import { joinParts } from "../../../compute/store";
 export default defineEventHandler(async (event) => {
   const id = uuidParam(event);
   const db = await useDb();
-  const [plugin] = await db.select().from(tables.plugins).where(eq(tables.plugins.id, id));
+  const [plugin] = await db.select().from(tables.plugins).where(and(eq(tables.plugins.id, id), inArray(tables.plugins.workspaceId, ownedBy(db, requireUser(event)))));
   if (!plugin) throw notFound("Upload");
   const content = await joinParts(id);
   try {

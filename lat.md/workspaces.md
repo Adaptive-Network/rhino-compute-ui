@@ -4,9 +4,11 @@ A workspace is Grasshopper with a choice of plugins: it decides which components
 
 Components and packages are kept together because a component without its plugin can be drawn but not solved.
 
-## Built-in workspaces
+## The first workspace
 
-The app adds three workspaces to an empty store, from the templates that nodepen-nodes and node-pen-converter ship. They can't be changed or deleted, and have no plugins.
+Every user starts with `My workspace`, which is plain Grasshopper 1 ([[accounts#Accounts#A workspace for each user]]). It is an ordinary workspace: it can get plugins, and can be renamed or deleted.
+
+Without plugins it needs no snapshot of its own, so a new user costs nothing until their first run.
 
 ## Components
 
@@ -44,15 +46,17 @@ Each workspace shows what it has cost on Vercel and on Rhino Compute, and so doe
 
 Vercel does report the CPU time, memory and duration of each, and [[shared/prices.ts#sandboxUsd]] applies its list prices. Sandboxes also have their run as a tag, so a run is charged for a snapshot that it had to build. [[shared/prices.ts#rhinoUsd]] charges every vCPU from the start of Rhino until the sandbox stopped. McNeel bills by core and doesn't define one for virtual machines.
 
-Snapshots cost storage until they are deleted, which only the workspace's total has. The base snapshot is for everyone, so its cost is kept apart and shown with the total of the app. Blob storage, hosting and any credit of the Vercel plan are left out.
+Snapshots cost storage until they are deleted, which only the workspace's total has. The base snapshot is for everyone, so its cost is kept apart and shown next to the total of each user. Blob storage, hosting and any credit of the Vercel plan are left out.
 
 The amounts are stored with each sandbox, so new prices don't change old numbers, and they stay when a run or workspace is deleted. Deleting a sandbox also removes it from Vercel's list, so [[server/compute/usage.ts#retireSandbox]] reads it a last time first.
 
 ## Themes
 
-Each workspace has a theme ([[shared/themes.ts#themes]]), a set of NodePen's own CSS variables. It applies to the editor, the page around it, and the workspace's page and card.
+A workspace has its owner's theme ([[accounts#Accounts#A theme for each user]]) or a preset ([[shared/themes.ts#themes]]). It applies to the editor, the page around it, and the workspace's page and card.
 
-Indigo and Clay are presets of NodePen's theme editor, and Monotone is this app's. The dark versions are all ours, because the presets are light only. An empty store gets one ordinary workspace for each of them.
+A theme is a set of NodePen's own CSS variables. Indigo and Clay are presets of NodePen's theme editor, and Monotone is this app's. The dark versions are all ours, because the presets are light only.
+
+A page can show other themes than its own, such as on cards. [[shared/themes.ts#nestedVariables]] therefore also resets what the page's theme sets and the inner one doesn't.
 
 The app passes the variables to the editor's iframe, and derives its own colours from the same ones. Older NodePen versions apply fewer: corners need the released Nuxt package, and the upstream React version has no variables, so there only the app around it changes.
 

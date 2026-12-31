@@ -13,7 +13,8 @@ const workspace = computed(() => workspaces.value?.find((item) => item.id === id
 if (!workspace.value) await refresh(); // The list can be from before this workspace was created.
 if (!workspace.value) throw createError({ statusCode: error.value?.status ?? 404, statusMessage: error.value ? errorText(error.value) : "Workspace not found", fatal: true });
 useHead({ title: () => workspace.value?.name ?? "Workspace" });
-usePageTheme(() => workspace.value?.theme);
+const { themeOf } = useUser();
+usePageTheme(() => workspace.value && themeOf(workspace.value.theme));
 
 const { data: templates, refresh: refreshTemplates } = useFetch<LibraryTemplate[]>(`/api/workspaces/${id}/templates`, { key: `templates-${id}` });
 const pluginComponents = computed(() => {
@@ -22,7 +23,6 @@ const pluginComponents = computed(() => {
   return [...groups];
 });
 const hasPlugins = computed(() => !!(workspace.value?.packages.length || workspace.value?.plugins.length));
-const canChange = computed(() => !workspace.value?.isBuiltIn);
 const isGrasshopper1 = computed(() => workspace.value?.language === "gh");
 const canBuild = computed(() => isGrasshopper1.value && !status.value?.missing.length);
 
@@ -99,10 +99,8 @@ const formatSize = (bytes: number) => (bytes < 1024 * 1024 ? `${Math.ceil(bytes 
     <header class="space-y-2">
       <div class="flex flex-wrap items-center gap-2">
         <h1 class="mr-auto text-2xl font-semibold text-highlighted">{{ workspace.name }}</h1>
-        <template v-if="canChange">
-          <UButton label="Edit" icon="i-lucide-pencil" color="neutral" variant="ghost" @click="isEditing = true" />
-          <UButton icon="i-lucide-trash-2" color="error" variant="ghost" aria-label="Delete this workspace" @click="removeWorkspace" />
-        </template>
+        <UButton label="Edit" icon="i-lucide-pencil" color="neutral" variant="ghost" @click="isEditing = true" />
+        <UButton icon="i-lucide-trash-2" color="error" variant="ghost" aria-label="Delete this workspace" @click="removeWorkspace" />
         <UButton v-if="isGrasshopper1" :label="building ? 'Building' : 'Build'" icon="i-lucide-hammer" color="neutral" variant="outline" :disabled="!canBuild" :loading="!!building" @click="building ? (isBuildOpen = true) : build()" />
       </div>
       <p v-if="workspace.description" class="text-muted">{{ workspace.description }}</p>
@@ -120,31 +118,28 @@ const formatSize = (bytes: number) => (bytes < 1024 * 1024 ? `${Math.ceil(bytes 
 
     <section v-if="isGrasshopper1" class="space-y-4">
       <h2 class="text-lg font-semibold text-highlighted">Plugins</h2>
-      <p v-if="!canChange" class="text-muted">This workspace is Grasshopper as it comes. To use plugins, create a workspace of your own.</p>
-      <template v-else>
-        <div v-if="hasPlugins" class="node-card divide-y divide-default overflow-hidden text-sm">
-          <div v-for="item in workspace.packages" :key="item.name" class="flex items-center gap-3 px-4 py-3">
-            <UIcon name="i-lucide-package" class="size-4 text-muted" />
-            <span class="font-medium">{{ item.name }}</span><span class="text-muted">{{ item.version }} from Yak</span>
-          </div>
-          <div v-for="plugin in workspace.plugins" :key="plugin.id" class="flex items-center gap-3 px-4 py-2">
-            <UIcon name="i-lucide-file-archive" class="size-4 shrink-0 text-muted" />
-            <span class="truncate font-medium">{{ plugin.fileName }}</span><span class="shrink-0 text-muted">{{ formatSize(plugin.size) }}</span>
-            <UButton icon="i-lucide-trash-2" size="sm" color="neutral" variant="ghost" class="ml-auto" :aria-label="`Delete ${plugin.fileName}`" @click="removePlugin(plugin)" />
-          </div>
+      <div v-if="hasPlugins" class="node-card divide-y divide-default overflow-hidden text-sm">
+        <div v-for="item in workspace.packages" :key="item.name" class="flex items-center gap-3 px-4 py-3">
+          <UIcon name="i-lucide-package" class="size-4 text-muted" />
+          <span class="font-medium">{{ item.name }}</span><span class="text-muted">{{ item.version }} from Yak</span>
         </div>
-        <UFileUpload
-          v-model="files"
-          multiple
-          :preview="false"
-          accept=".gha,.zip,.yak"
-          class="min-h-32 w-full bg-default"
-          icon="i-lucide-upload"
-          :disabled="!!uploading"
-          :label="uploading ? `Uploading ${uploading}` : 'Drop plugins here'"
-          description="A .gha, or a .zip with a .gha and its libraries. At most 50 MB each."
-        />
-      </template>
+        <div v-for="plugin in workspace.plugins" :key="plugin.id" class="flex items-center gap-3 px-4 py-2">
+          <UIcon name="i-lucide-file-archive" class="size-4 shrink-0 text-muted" />
+          <span class="truncate font-medium">{{ plugin.fileName }}</span><span class="shrink-0 text-muted">{{ formatSize(plugin.size) }}</span>
+          <UButton icon="i-lucide-trash-2" size="sm" color="neutral" variant="ghost" class="ml-auto" :aria-label="`Delete ${plugin.fileName}`" @click="removePlugin(plugin)" />
+        </div>
+      </div>
+      <UFileUpload
+        v-model="files"
+        multiple
+        :preview="false"
+        accept=".gha,.zip,.yak"
+        class="min-h-32 w-full bg-default"
+        icon="i-lucide-upload"
+        :disabled="!!uploading"
+        :label="uploading ? `Uploading ${uploading}` : 'Drop plugins here'"
+        description="A .gha, or a .zip with a .gha and its libraries. At most 50 MB each."
+      />
     </section>
 
     <section class="space-y-4">

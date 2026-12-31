@@ -1,0 +1,92 @@
+import { readFileSync, readdirSync } from "node:fs";
+import { eq } from "drizzle-orm";
+import { afterEach, beforeAll, expect, it, vi } from "vitest";
+import { useDb } from "../server/db/index";
+import { workspaces } from "../server/db/schema";
+import { LOCAL_USER, authSettings, ensureUser, isAllowed, ownedBy } from "../server/utils/access";
+import { toTheme } from "../server/utils/input";
+import { appVariables, colorsOf, contrast, editorVariables, nestedVariables, resolveTheme } from "../shared/themes";
+
+// Nitro provides this one everywhere on the server.
+vi.stubGlobal("createError", (options: { statusMessage: string }) => new Error(options.statusMessage));
+beforeAll(() => {
+  process.env.PGLITE_DIR = "memory://";
+  delete process.env.DATABASE_URL;
+});
+afterEach(() => vi.unstubAllEnvs());
+
+// @lat: [[tests#Tests#Accounts#Only listed addresses]]
+it("lets in listed addresses and domains, and nobody without a list", () => {
+  const allowed = (list: string, email: string) => {
+    vi.stubEnv("ALLOWED_EMAILS", list);
+    return isAllowed(email);
+  };
+  expect(allowed("", "a@example.com")).toBe(false);
+  expect(allowed(" A@Example.com , b@example.com", "a@example.COM")).toBe(true);
+  expect(allowed("a@example.com", "aa@example.com")).toBe(false);
+  expect(allowed("@example.com", "x@example.com")).toBe(true);
+  expect(allowed("@example.com", "x@sub.example.com")).toBe(false);
+  expect(allowed("@example.com", "x@evil.com@example.com")).toBe(false);
+  expect(allowed("*", "x@anywhere.org")).toBe(true);
+});
+
+// @lat: [[tests#Tests#Accounts#No accounts, no deployment]]
+it("runs without accounts only on your own machine", () => {
+  vi.stubEnv("NEON_AUTH_BASE_URL", "");
+  vi.stubEnv("NEON_AUTH_COOKIE_SECRET", "");
+  vi.stubEnv("VERCEL", "");
+  expect(authSettings()).toBeNull();
+  vi.stubEnv("VERCEL", "1");
+  expect(() => authSettings()).toThrow("NEON_AUTH_BASE_URL, NEON_AUTH_COOKIE_SECRET");
+  vi.stubEnv("VERCEL", "");
+  vi.stubEnv("NEON_AUTH_BASE_URL", "https://auth.example.com");
+  expect(() => authSettings()).toThrow("NEON_AUTH_COOKIE_SECRET");
+});
+
+// @lat: [[tests#Tests#Accounts#One workspace at first sign-in]]
+it("gives each user a workspace once, and the admin what was there before", async () => {
+  vi.stubEnv("ALLOWED_EMAILS", "admin@example.com,*");
+  const db = await useDb();
+  await db.insert(workspaces).values({ id: "old", name: "Old", isBuiltIn: true });
+  const [guest, admin] = [{ id: "guest", email: "guest@example.com" }, { id: "admin", email: "Admin@example.com" }];
+  const names = async (user: typeof guest) => (await db.select({ name: workspaces.name }).from(workspaces).where(eq(workspaces.ownerId, user.id))).map((row) => row.name).sort();
+  await Promise.all([ensureUser(guest), ensureUser(guest), ensureUser(guest)]);
+  expect(await names(guest)).toEqual(["My workspace"]);
+  await ensureUser(admin);
+  expect(await names(admin)).toEqual(["My workspace", "Old"]);
+  expect(await ownedBy(db, guest)).toHaveLength(1);
+  await ensureUser(LOCAL_USER);
+  expect(await ownedBy(db, LOCAL_USER)).toHaveLength(1);
+});
+
+// @lat: [[tests#Tests#Accounts#Every route asks whose it is]]
+it("has no route that answers without looking at the user", () => {
+  const open = ["auth/code.post.ts", "auth/sign-in.post.ts", "auth/sign-out.post.ts", "status.get.ts"];
+  const routes = readdirSync("server/api", { recursive: true, encoding: "utf8" }).filter((file) => file.endsWith(".ts"));
+  const careless = routes.filter((file) => !/requireUser\(event\)|ownWorkspace\(event/.test(readFileSync(`server/api/${file}`, "utf8")));
+  expect(careless.map((file) => file.replaceAll("\\", "/")).sort()).toEqual(open);
+});
+
+// @lat: [[tests#Tests#Accounts#Own themes]]
+it("puts a user's colours on top of a preset, and accepts nothing but colours", () => {
+  const theme = toTheme({ preset: "indigo", light: { buttons: "#000000", canvas: "#ffffff" }, corners: 12 });
+  const app = appVariables(theme, false)!;
+  expect(app).toMatchObject({ "--np-canvas": "#ffffff", "--np-ink": "#312e81", "--button-ink": "#ffffff", "--card-radius": "12px" });
+  // Dark colours stay those of the preset.
+  expect(colorsOf(theme, true)).toEqual(colorsOf({ preset: "indigo" }, true));
+  expect(editorVariables({ preset: "default" }, true)).toEqual({});
+  expect(colorsOf({ preset: "default", light: { panels: "#123456" } }, false).nodes).toBe("#123456");
+  expect(resolveTheme("clay", theme)).toEqual({ preset: "clay" });
+  expect(resolveTheme("user", theme)).toBe(theme);
+  expect(contrast("#000000", "#ffffff")).toBeCloseTo(21);
+  for (const bad of [{ preset: "nope" }, { preset: "clay", light: { canvas: "red;}" } }, { preset: "clay", light: { other: "#000000" } }, { preset: "clay", corners: 99 }]) expect(() => toTheme(bad)).toThrow();
+});
+
+// @lat: [[tests#Tests#Accounts#Themes inside themes]]
+it("shows a theme inside another one without the outer one's colours", () => {
+  const indigo = nestedVariables({ preset: "indigo" }, false);
+  const plain = nestedVariables({ preset: "default" }, false);
+  expect(indigo["--np-node-fill"]).toBe("#fde68a");
+  expect(plain["--np-node-fill"]).toBe("initial");
+  expect(Object.keys(plain)).toEqual(expect.arrayContaining(Object.keys(indigo)));
+});
