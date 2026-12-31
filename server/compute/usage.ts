@@ -1,10 +1,11 @@
-// What a workspace has used. Sandboxes carry their workspace as a tag, so Vercel's list of sandboxes can be split by it.
-import { and, count, eq, isNotNull, max, min, sql } from "drizzle-orm";
-import type { WorkspaceUsage } from "../../shared/runs.ts";
+// What a workspace has used and spent. Sandboxes carry their workspace and run as tags, so Vercel's list can be split.
+import { and, count, eq, inArray, isNotNull, isNull, max, min, sql } from "drizzle-orm";
+import { rhinoUsd, sandboxUsd, snapshotUsd } from "../../shared/prices.ts";
+import type { Spend, WorkspaceUsage } from "../../shared/runs.ts";
 import { useDb } from "../db/index.ts";
-import { definitions, runs, sandboxes } from "../db/schema.ts";
+import { definitions, rhinoStarts, runs, sandboxes, snapshots } from "../db/schema.ts";
 import { folderSize, workspaceFolder } from "./files.ts";
-import { type SandboxRecord, listSandboxes } from "./sandbox.ts";
+import { type SandboxRecord, endSandbox, findSnapshot, listSandboxes, removeSandbox } from "./sandbox.ts";
 import { computeTarget } from "./target.ts";
 
 type List = (workspaceId: string) => AsyncIterable<SandboxRecord>;
@@ -20,16 +21,77 @@ export async function syncSandboxes(workspaceId: string, listed: List = listSand
   const own = eq(sandboxes.workspaceId, workspaceId);
   const [known] = await db.select({ newest: max(sandboxes.createdAt), unfinished: sql`${min(sandboxes.createdAt)} filter (where not ${sandboxes.isFinal})`.mapWith(sandboxes.createdAt) }).from(sandboxes).where(own);
   const since = Math.min(known?.newest?.getTime() ?? 0, known?.unfinished?.getTime() ?? Infinity);
-  const found: (typeof sandboxes.$inferInsert)[] = [];
-  for await (const { name, createdAt, durationMs, isStopped } of listed(workspaceId)) {
-    if (createdAt < since) break;
-    found.push({ name, workspaceId, createdAt: new Date(createdAt), durationMs, isFinal: isStopped && durationMs !== null });
+  const found: SandboxRecord[] = [];
+  for await (const record of listed(workspaceId)) {
+    if (record.createdAt < since) break;
+    found.push(record);
   }
-  if (!found.length) return;
-  await db.insert(sandboxes).values(found).onConflictDoUpdate({
+  await saveRecords(found);
+}
+
+/** Works out what sandboxes cost, and stores that with what they used. */
+// @lat: [[workspaces#Workspaces#Spend]]
+async function saveRecords(records: SandboxRecord[]) {
+  if (!records.length) return;
+  const db = await useDb();
+  const starts = await db.select().from(rhinoStarts).where(inArray(rhinoStarts.sandbox, records.map(({ name }) => name)));
+  const startOf = new Map(starts.map(({ sandbox, startedAt }) => [sandbox, startedAt.getTime()]));
+  await db.insert(sandboxes).values(records.map(({ createdAt, isStopped, ...record }) => {
+    const durationMs = record.durationMs ?? 0;
+    const start = startOf.get(record.name);
+    return {
+      ...record,
+      createdAt: new Date(createdAt),
+      isFinal: isStopped && record.durationMs !== null,
+      vercelUsd: sandboxUsd({ ...record, durationMs }),
+      rhinoUsd: start === undefined ? 0 : rhinoUsd(record.vcpus, createdAt + durationMs - start),
+    };
+  })).onConflictDoUpdate({
     target: [sandboxes.name, sandboxes.createdAt],
-    set: { durationMs: sql`excluded.duration_ms`, isFinal: sql`excluded.is_final` },
+    set: { durationMs: sql`excluded.duration_ms`, activeCpuMs: sql`excluded.active_cpu_ms`, isFinal: sql`excluded.is_final`, vercelUsd: sql`excluded.vercel_usd`, rhinoUsd: sql`excluded.rhino_usd` },
   });
+}
+
+/** Call it just before Rhino starts. A repeated step keeps the first time, because Rhino may be running since then. */
+export async function recordRhinoStart(sandbox: string) {
+  await (await useDb()).insert(rhinoStarts).values({ sandbox }).onConflictDoNothing();
+}
+
+export async function recordSnapshot(sandbox: string, workspaceId: string, find: typeof findSnapshot = findSnapshot) {
+  const snapshot = await find(sandbox);
+  if (snapshot) await (await useDb()).insert(snapshots).values({ ...snapshot, sandbox, workspaceId }).onConflictDoNothing();
+}
+
+type Remover = { end: typeof endSandbox; remove: typeof removeSandbox; list: List };
+
+/** Deletes a sandbox and its snapshot. Vercel then forgets it at once, so this first keeps what it used. */
+export async function retireSandbox(name: string, { end, remove, list }: Remover = { end: endSandbox, remove: removeSandbox, list: listSandboxes }) {
+  const record = await end(name);
+  if (record) {
+    // The list first: a newer record would make the next sync skip older ones that it hasn't seen.
+    await syncSandboxes(record.workspaceId, list).catch((error) => console.warn(`Vercel didn't list the sandboxes: ${(error as Error).message}`));
+    await saveRecords([record]);
+  }
+  await remove(name);
+  const db = await useDb();
+  await db.update(snapshots).set({ removedAt: new Date() }).where(and(eq(snapshots.sandbox, name), isNull(snapshots.removedAt)));
+  await db.delete(rhinoStarts).where(eq(rhinoStarts.sandbox, name));
+}
+
+/** What each workspace has spent, deleted ones and `SHARED` included. */
+export async function spendByWorkspace(workspaceId?: string): Promise<Record<string, Spend>> {
+  const db = await useDb();
+  const sum = (column: unknown) => sql`sum(${column})`.mapWith(Number);
+  const [used, stored] = await Promise.all([
+    db.select({ workspaceId: sandboxes.workspaceId, vercelUsd: sum(sandboxes.vercelUsd), rhinoUsd: sum(sandboxes.rhinoUsd) }).from(sandboxes)
+      .where(workspaceId ? eq(sandboxes.workspaceId, workspaceId) : undefined).groupBy(sandboxes.workspaceId),
+    db.select().from(snapshots).where(workspaceId ? eq(snapshots.workspaceId, workspaceId) : undefined),
+  ]);
+  const spend: Record<string, Spend> = {};
+  const of = (id: string) => (spend[id] ??= { vercelUsd: 0, rhinoUsd: 0 });
+  for (const row of used) Object.assign(of(row.workspaceId), { vercelUsd: row.vercelUsd, rhinoUsd: row.rhinoUsd });
+  for (const { workspaceId: id, sizeBytes, createdAt, removedAt } of stored) of(id).vercelUsd += snapshotUsd(sizeBytes, (removedAt?.getTime() ?? Date.now()) - createdAt.getTime());
+  return spend;
 }
 
 export async function usageOf(workspaceId: string, listed?: List): Promise<WorkspaceUsage> {
@@ -40,12 +102,13 @@ export async function usageOf(workspaceId: string, listed?: List): Promise<Works
     return false;
   }));
   const average = (column: unknown) => sql`avg(${column})`.mapWith(Number);
-  const [[used], [saved], storageBytes] = await Promise.all([
+  const [[used], [saved], storageBytes, spend] = await Promise.all([
     isVercel
       ? db.select({ count: count(), averageMs: average(sandboxes.durationMs) }).from(sandboxes).where(eq(sandboxes.workspaceId, workspaceId))
       : db.select({ count: count(), averageMs: average(sql`(${runs.timings}->>'totalMs')::numeric`) }).from(runs).where(and(eq(runs.workspaceId, workspaceId), isNotNull(runs.finishedAt))),
     db.select({ count: count() }).from(definitions).where(eq(definitions.workspaceId, workspaceId)),
     folderSize(workspaceFolder(workspaceId)),
+    spendByWorkspace(workspaceId),
   ]);
-  return { source: isVercel ? "vercel" : "local", isCurrent, sandboxRuns: used!.count, averageMs: used!.averageMs, definitions: saved!.count, storageBytes };
+  return { source: isVercel ? "vercel" : "local", isCurrent, sandboxRuns: used!.count, averageMs: used!.averageMs, definitions: saved!.count, storageBytes, spend: spend[workspaceId] ?? { vercelUsd: 0, rhinoUsd: 0 } };
 }

@@ -40,6 +40,11 @@ CREATE TABLE "plugins" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
 );
 --> statement-breakpoint
+CREATE TABLE "rhino_starts" (
+	"sandbox" text PRIMARY KEY NOT NULL,
+	"started_at" timestamp with time zone DEFAULT now() NOT NULL
+);
+--> statement-breakpoint
 CREATE TABLE "runs" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"kind" text NOT NULL,
@@ -61,9 +66,25 @@ CREATE TABLE "sandboxes" (
 	"name" text NOT NULL,
 	"created_at" timestamp with time zone NOT NULL,
 	"workspace_id" text NOT NULL,
+	"run_id" uuid,
+	"region" text NOT NULL,
+	"vcpus" double precision NOT NULL,
+	"memory_mb" integer NOT NULL,
+	"active_cpu_ms" integer NOT NULL,
 	"duration_ms" integer,
+	"vercel_usd" double precision NOT NULL,
+	"rhino_usd" double precision NOT NULL,
 	"is_final" boolean DEFAULT false NOT NULL,
 	CONSTRAINT "sandboxes_name_created_at_pk" PRIMARY KEY("name","created_at")
+);
+--> statement-breakpoint
+CREATE TABLE "snapshots" (
+	"id" text PRIMARY KEY NOT NULL,
+	"sandbox" text NOT NULL,
+	"workspace_id" text NOT NULL,
+	"size_bytes" bigint NOT NULL,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"removed_at" timestamp with time zone
 );
 --> statement-breakpoint
 CREATE TABLE "workspaces" (
@@ -88,7 +109,7 @@ ALTER TABLE "plugin_parts" ADD CONSTRAINT "plugin_parts_plugin_id_plugins_id_fk"
 ALTER TABLE "plugins" ADD CONSTRAINT "plugins_workspace_id_workspaces_id_fk" FOREIGN KEY ("workspace_id") REFERENCES "public"."workspaces"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "runs" ADD CONSTRAINT "runs_definition_id_definitions_id_fk" FOREIGN KEY ("definition_id") REFERENCES "public"."definitions"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "runs" ADD CONSTRAINT "runs_workspace_id_workspaces_id_fk" FOREIGN KEY ("workspace_id") REFERENCES "public"."workspaces"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "sandboxes" ADD CONSTRAINT "sandboxes_workspace_id_workspaces_id_fk" FOREIGN KEY ("workspace_id") REFERENCES "public"."workspaces"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 CREATE INDEX "runs_definition_id_created_at_index" ON "runs" USING btree ("definition_id","created_at");--> statement-breakpoint
 CREATE INDEX "runs_created_at_index" ON "runs" USING btree ("created_at");--> statement-breakpoint
-CREATE INDEX "sandboxes_workspace_id_created_at_index" ON "sandboxes" USING btree ("workspace_id","created_at");
+CREATE INDEX "sandboxes_workspace_id_created_at_index" ON "sandboxes" USING btree ("workspace_id","created_at");--> statement-breakpoint
+CREATE INDEX "sandboxes_run_id_index" ON "sandboxes" USING btree ("run_id");

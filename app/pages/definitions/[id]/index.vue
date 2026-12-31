@@ -150,7 +150,8 @@ function download() {
             :items="runs.map((run) => ({ label: `${statusBadge(run.status).label}, ${formatAgo(run.createdAt)}`, value: run.id }))"
             @update:model-value="(value) => { runId = value as string }"
           />
-          <UButton icon="i-lucide-x" color="neutral" variant="ghost" class="ml-auto" aria-label="Close" @click="isPanelOpen = false" />
+          <UTooltip text="All runs, with their cost"><UButton :to="`/definitions/${id}/runs`" icon="i-lucide-table-2" color="neutral" variant="ghost" class="ml-auto" aria-label="All runs, with their cost" /></UTooltip>
+          <UButton icon="i-lucide-x" color="neutral" variant="ghost" aria-label="Close" @click="isPanelOpen = false" />
         </div>
         <RunDetails v-if="runId" :key="runId" :run-id="runId" @ended="ended" />
         <p v-else class="text-sm text-muted">Press Run to solve this definition on Rhino Compute.</p>

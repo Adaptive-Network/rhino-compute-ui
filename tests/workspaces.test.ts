@@ -3,7 +3,12 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import { folderSize, putFile, readFile, removeFolder, workspaceFolder } from "../server/compute/files";
 import { PluginError, toYak } from "../server/compute/plugin";
 import type { SandboxRecord } from "../server/compute/sandbox";
-import { usageOf } from "../server/compute/usage";
+import { SHARED } from "../server/compute/sandbox";
+import { recordRhinoStart, recordSnapshot, retireSandbox, spendByWorkspace, usageOf } from "../server/compute/usage";
+import { useDb } from "../server/db/index";
+import { rhinoStarts, runs } from "../server/db/schema";
+import { selectRuns } from "../server/utils/runs";
+import { rhinoUsd, sandboxUsd, snapshotUsd } from "../shared/prices";
 import type { LibraryTemplate } from "../shared/editor-protocol";
 import { visibleTemplates } from "../shared/templates";
 
@@ -36,11 +41,13 @@ it("offers plugin components by the workspace's filter", () => {
   expect(shown(true, "all")).toEqual(["slider", "marked", "plain"]);
 });
 
+const use = { workspaceId: "default", runId: null, region: "iad1", vcpus: 2, memoryMb: 4096, activeCpuMs: 0 };
+
 describe("usage", () => {
   // @lat: [[tests#Tests#Workspaces#Usage outlives Vercel's list]]
   it("keeps counting sandboxes that Vercel has forgotten", async () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
-    const box = (name: string, createdAt: number, durationMs: number | null, isStopped = true): SandboxRecord => ({ name, createdAt, durationMs, isStopped });
+    const box = (name: string, createdAt: number, durationMs: number | null, isStopped = true): SandboxRecord => ({ ...use, name, createdAt, durationMs, isStopped });
     let read: string[] = [];
     const list = (...boxes: SandboxRecord[]) => async function* () {
       read = [];
@@ -67,5 +74,49 @@ describe("usage", () => {
     await removeFolder(workspaceFolder("one"));
     expect(await folderSize(workspaceFolder("one"))).toBe(0);
     expect((await readFile("workspaces/one-more/plugins/z"))?.toString()).toBe("12345");
+  });
+});
+
+describe("spend", () => {
+  // @lat: [[tests#Tests#Workspaces#Prices]]
+  it("bills started minutes, active CPU and stored gigabytes", () => {
+    const hour = 3_600_000;
+    // 30 minutes of CPU at $0.128, and an hour of 4 GB at $0.0212.
+    expect(sandboxUsd({ region: "iad1", durationMs: hour, activeCpuMs: hour / 2, memoryMb: 4096 })).toBeCloseTo(0.064 + 0.0848, 5);
+    expect(sandboxUsd({ region: "syd1", durationMs: hour, activeCpuMs: hour, memoryMb: 1024 })).toBeCloseTo(0.18 + 0.0298, 5);
+    expect(rhinoUsd(2, hour)).toBeCloseTo(0.2);
+    expect(rhinoUsd(1, 61_000)).toBeCloseTo((2 / 60) * 0.1);
+    expect(snapshotUsd(5e9, 30 * 24 * hour)).toBeCloseTo(0.4);
+  });
+
+  // @lat: [[tests#Tests#Workspaces#Spend outlives sandboxes]]
+  it("keeps what a deleted sandbox cost, and charges its run and workspace only for their own", async () => {
+    const db = await useDb();
+    const [run] = await db.insert(runs).values({ kind: "build", workspaceId: "default" }).returning();
+    const before = (await spendByWorkspace("default")).default ?? { vercelUsd: 0, rhinoUsd: 0 };
+    const createdAt = Date.now() - 600_000;
+    const box = (name: string, workspaceId: string): SandboxRecord => ({ ...use, name, workspaceId, runId: run!.id, createdAt, durationMs: 660_000, isStopped: true });
+    const removed: string[] = [];
+    const retire = (record: SandboxRecord) => retireSandbox(record.name, {
+      end: async () => record,
+      remove: async (name) => { removed.push(name); },
+      list: async function* () { yield* []; },
+    });
+    await recordRhinoStart("run"); // Now, so Rhino has the last minute of the eleven.
+    await recordSnapshot("image", "default", async () => ({ id: "snap", sizeBytes: 5e9 }));
+    await retire(box("run", "default"));
+    await retire(box("image", "default"));
+    await retire(box("base", SHARED));
+    expect(removed).toEqual(["run", "image", "base"]);
+    expect(await db.select().from(rhinoStarts)).toEqual([]);
+
+    const cost = sandboxUsd({ ...use, durationMs: 660_000 });
+    const all = await spendByWorkspace();
+    expect(all.default!.vercelUsd - before.vercelUsd).toBeCloseTo(2 * cost, 5);
+    expect(all.default!.rhinoUsd - before.rhinoUsd).toBeCloseTo(rhinoUsd(2, 60_000), 6);
+    expect(all[SHARED]!.vercelUsd).toBeCloseTo(cost, 6);
+    const [row] = await selectRuns(db);
+    expect(row!.vercelUsd).toBeCloseTo(2 * cost, 6);
+    expect(row!.rhinoUsd).toBeCloseTo(rhinoUsd(2, 60_000), 6);
   });
 });

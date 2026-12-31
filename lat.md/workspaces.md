@@ -38,6 +38,16 @@ Each sandbox has its workspace as a tag, so [[server/compute/usage.ts#syncSandbo
 
 Vercel removes stopped sandboxes from its list after 14 days. The app therefore copies the list to its database after every run and whenever the numbers are shown, and adds up the copy. With [[runs#Runs#Local target]] there are no sandboxes, and the page shows the app's own runs instead.
 
+## Spend
+
+Each workspace shows what it has cost on Vercel and on Rhino Compute, and so does each run. Both are estimates, because neither service reports the cost of one sandbox.
+
+Vercel does report the CPU time, memory and duration of each, and [[shared/prices.ts#sandboxUsd]] applies its list prices. Sandboxes also have their run as a tag, so a run is charged for a snapshot that it had to build. [[shared/prices.ts#rhinoUsd]] charges every vCPU from the start of Rhino until the sandbox stopped. McNeel bills by core and doesn't define one for virtual machines.
+
+Snapshots cost storage until they are deleted, which only the workspace's total has. The base snapshot is for everyone, so its cost is kept apart and shown with the total of the app. Blob storage, hosting and any credit of the Vercel plan are left out.
+
+The amounts are stored with each sandbox, so new prices don't change old numbers, and they stay when a run or workspace is deleted. Deleting a sandbox also removes it from Vercel's list, so [[server/compute/usage.ts#retireSandbox]] reads it a last time first.
+
 ## Themes
 
 Each workspace has a theme ([[shared/themes.ts#themes]]), a set of NodePen's own CSS variables. It applies to the editor, the page around it, and the workspace's page and card.

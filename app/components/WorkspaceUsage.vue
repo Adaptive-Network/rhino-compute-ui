@@ -12,15 +12,17 @@ const tiles = computed(() => [
 </script>
 
 <template>
-  <section class="space-y-3" aria-label="Usage">
-    <dl class="node-card grid grid-cols-2 gap-px overflow-hidden bg-accented sm:grid-cols-4">
-      <div v-for="{ label, value } in tiles" :key="label" class="bg-default px-4 py-3">
-        <dt class="text-sm text-muted">{{ label }}</dt>
-        <dd class="text-xl font-semibold text-highlighted">{{ value ?? "–" }}</dd>
-      </div>
-    </dl>
-    <p v-if="error" class="text-sm text-muted">Couldn't read the usage: {{ errorText(error) }}</p>
-    <p v-else-if="usage && !usage.isCurrent" class="text-sm text-muted">Vercel didn't answer, so the sandbox numbers are from the last time it did.</p>
-    <p v-else-if="usage?.source === 'local'" class="text-sm text-muted">Runs go to your own Compute here, so these are the app's own numbers instead of Vercel's.</p>
-  </section>
+  <div class="space-y-10">
+    <section class="space-y-4">
+      <h2 class="text-lg font-semibold text-highlighted">Spend</h2>
+      <SpendTiles :spend="usage?.spend" :source="usage?.source">Includes this workspace's builds and the storage of its snapshots, but not the base snapshot that all workspaces share.</SpendTiles>
+    </section>
+    <section class="space-y-4">
+      <h2 class="text-lg font-semibold text-highlighted">Usage</h2>
+      <StatTiles :tiles />
+      <p v-if="error" class="text-sm text-muted">Couldn't read the usage: {{ errorText(error) }}</p>
+      <p v-else-if="usage && !usage.isCurrent" class="text-sm text-muted">Vercel didn't answer, so spend and sandbox numbers are from the last time it did.</p>
+      <p v-else-if="usage?.source === 'local'" class="text-sm text-muted">Runs go to your own Compute here, so these are the app's own numbers instead of Vercel's.</p>
+    </section>
+  </div>
 </template>

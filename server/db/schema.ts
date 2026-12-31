@@ -1,4 +1,4 @@
-import { boolean, customType, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { bigint, boolean, customType, doublePrecision, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uuid } from "drizzle-orm/pg-core";
 import type { LibraryTemplate, NodePenDocument, NodeTemplate } from "../../shared/editor-protocol.ts";
 import type { ThemeId } from "../../shared/themes.ts";
 import type { ComponentFilter, Package, RunKind, RunStatus, RunTimings } from "../../shared/runs.ts";
@@ -102,12 +102,41 @@ export const files = pgTable("files", {
   createdAt,
 });
 
-/** A copy of what Vercel reports, which it only keeps for 14 days. A name is used again when a snapshot is rebuilt. */
+/**
+ * A copy of what Vercel reports, which it only keeps for 14 days. A name is used again when a snapshot is rebuilt.
+ * Has no foreign keys, so that spend stays when a workspace or run is deleted.
+ */
 export const sandboxes = pgTable("sandboxes", {
   name: text().notNull(),
   createdAt: timestamp({ withTimezone: true }).notNull(),
-  workspaceId: text().notNull().references(() => workspaces.id, { onDelete: "cascade" }),
+  /** Or `SHARED`, for the base snapshot that every workspace uses. */
+  workspaceId: text().notNull(),
+  runId: uuid(),
+  region: text().notNull(),
+  vcpus: doublePrecision().notNull(),
+  memoryMb: integer().notNull(),
+  activeCpuMs: integer().notNull(),
   durationMs: integer(),
+  /** What this cost at the prices of that time, so that a new price doesn't change old numbers. */
+  vercelUsd: doublePrecision().notNull(),
+  rhinoUsd: doublePrecision().notNull(),
   /** It has stopped, so its duration won't change any more. */
   isFinal: boolean().notNull().default(false),
-}, (table) => [primaryKey({ columns: [table.name, table.createdAt] }), index().on(table.workspaceId, table.createdAt)]);
+}, (table) => [primaryKey({ columns: [table.name, table.createdAt] }), index().on(table.workspaceId, table.createdAt), index().on(table.runId)]);
+
+/** When Rhino started in a sandbox. McNeel bills from then until the sandbox stops. */
+export const rhinoStarts = pgTable("rhino_starts", {
+  sandbox: text().primaryKey(),
+  startedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+});
+
+/** Every snapshot there ever was, because Vercel bills for its storage until it is deleted. */
+export const snapshots = pgTable("snapshots", {
+  id: text().primaryKey(),
+  /** The sandbox it was made from. */
+  sandbox: text().notNull(),
+  workspaceId: text().notNull(),
+  sizeBytes: bigint({ mode: "number" }).notNull(),
+  createdAt,
+  removedAt: timestamp({ withTimezone: true }),
+});

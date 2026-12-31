@@ -47,6 +47,13 @@ export type SolveOutput = {
   meshMs?: number;
 };
 
+/** Estimates in US dollars, from measured use and list prices. See shared/prices.ts. */
+export type Spend = {
+  /** Sandboxes, and the storage of their snapshots. */
+  vercelUsd: number;
+  rhinoUsd: number;
+};
+
 export type WorkspaceUsage = {
   /** `local`: runs on a Compute of your own, so the counts are the app's and not Vercel's. */
   source: "vercel" | "local";
@@ -56,4 +63,5 @@ export type WorkspaceUsage = {
   averageMs: number | null;
   definitions: number;
   storageBytes: number;
+  spend: Spend;
 };

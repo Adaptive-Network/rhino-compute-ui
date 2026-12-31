@@ -88,6 +88,8 @@ Build plugins for `net7.0` or later without Windows-only libraries such as WinFo
 
 The page also shows usage. Sandbox runs and runtimes are Vercel's own numbers, and storage is what the workspace has in the Blob store.
 
+**Spend** is an estimate from those numbers and the list prices in `shared/prices.ts`. Update that file when prices change; amounts that are already stored stay as they are. The table below it has the cost of each run, and a definition has the same table under **Runs** in its menu.
+
 ### Give it a look
 
 Pick a **theme** in the workspace's form. To add your own, copy an entry in `shared/themes.ts`: the `editor` part takes [NodePen's CSS variables](https://github.com/Adaptive-Network/nodepen-nodes/blob/main/lat.md/theme.md), such as `--np-canvas` and `--np-node-radius`, and the `app` part has the few colours that NodePen has no name for. It then appears in the form by itself.

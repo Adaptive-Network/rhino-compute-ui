@@ -23,7 +23,7 @@ LOCAL_COMPUTE_URL=http://localhost:6500 pnpm dev      # terminal 2
 | `editors/` | Which NodePen versions exist, and the small page each one runs in |
 | `server/api/`, `server/db/` | API and storage (Drizzle on Postgres) |
 | `server/workflows/run.ts` | A run, step by step (Workflow SDK) |
-| `server/compute/` | Vercel Sandbox calls, snapshots, network rules, files and usage |
+| `server/compute/` | Vercel Sandbox calls, snapshots, network rules, files, usage and spend |
 | `vm/` | What gets installed in a sandbox, including the .NET 10 solver `nodepen-solve` and `nodepen-library`, which reads the components of plugins |
 | `shared/` | Types and result decoding, used by both sides |
 

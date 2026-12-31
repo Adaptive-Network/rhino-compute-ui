@@ -49,7 +49,8 @@ export async function removeSandbox(name: string) {
 export async function findSnapshot(name: string) {
   try {
     const id = (await getBox(name)).currentSnapshotId;
-    return id && (await Snapshot.get({ snapshotId: id })).status === "created" ? id : null;
+    const snapshot = id ? await Snapshot.get({ snapshotId: id }) : null;
+    return snapshot?.status === "created" ? { id: snapshot.snapshotId, sizeBytes: snapshot.sizeBytes } : null;
   } catch (error) {
     if (isMissing(error)) return null;
     throw error;
@@ -57,30 +58,83 @@ export async function findSnapshot(name: string) {
 }
 
 async function snapshotOf(name: string) {
-  const id = await findSnapshot(name);
-  if (!id) throw new CommandError("snapshot lookup", `${name} has no snapshot`);
-  return id;
+  const snapshot = await findSnapshot(name);
+  if (!snapshot) throw new CommandError("snapshot lookup", `${name} has no snapshot`);
+  return snapshot.id;
 }
 
-/** What usage is split by. */
-const tagsFor = (workspaceId: string | null) => (workspaceId ? { workspace: workspaceId } : undefined);
+/** Stands in for a workspace in the records of the base snapshot, which all of them use. */
+export const SHARED = "_shared";
 
-export type SandboxRecord = { name: string; createdAt: number; durationMs: number | null; isStopped: boolean };
+/** Who a sandbox is for. Usage and spend are split by these tags. */
+export type Owner = { workspaceId: string; runId: string };
+const tagsFor = ({ workspaceId, runId }: Owner) => ({ workspace: workspaceId, run: runId });
+
+export type SandboxRecord = {
+  name: string;
+  workspaceId: string;
+  runId: string | null;
+  createdAt: number;
+  region: string;
+  vcpus: number;
+  memoryMb: number;
+  activeCpuMs: number;
+  durationMs: number | null;
+  isStopped: boolean;
+};
+type Reported = { name: string; createdAt: number | Date; region?: string; vcpus?: number; memory?: number; totalActiveCpuDurationMs?: number; totalDurationMs?: number; status: string; tags?: Record<string, string> };
+
+const toRecord = (box: Reported): SandboxRecord => {
+  const cores = box.vcpus ?? vcpus();
+  return {
+    name: box.name,
+    workspaceId: box.tags?.workspace ?? SHARED,
+    runId: box.tags?.run ?? null,
+    createdAt: new Date(box.createdAt).getTime(),
+    region: box.region ?? "iad1",
+    vcpus: cores,
+    memoryMb: box.memory ?? cores * 2048,
+    activeCpuMs: Math.round(box.totalActiveCpuDurationMs ?? 0),
+    durationMs: box.totalDurationMs == null ? null : Math.round(box.totalDurationMs),
+    isStopped: !["pending", "running", "stopping", "snapshotting"].includes(box.status),
+  };
+};
 
 /** A workspace's sandboxes, newest first. */
 export async function* listSandboxes(workspaceId: string): AsyncGenerator<SandboxRecord> {
   const found = await Sandbox.list({ tags: { workspace: workspaceId }, sortBy: "createdAt", sortOrder: "desc", limit: 50 });
-  for await (const box of found) {
-    yield { name: box.name, createdAt: box.createdAt, durationMs: box.totalDurationMs ?? null, isStopped: !["pending", "running", "stopping", "snapshotting"].includes(box.status) };
+  for await (const box of found) yield toRecord(box);
+}
+
+/** Stops a sandbox for good, without a snapshot, and says what it used. Null when it is gone already. */
+export async function endSandbox(name: string): Promise<SandboxRecord | null> {
+  try {
+    const box = await getBox(name);
+    if (!toRecord(box).isStopped) {
+      if (box.persistent) await box.update({ persistent: false });
+      await box.stop();
+    }
+    return await settled(name);
+  } catch (error) {
+    if (isMissing(error)) return null;
+    throw error;
+  }
+}
+
+/** Vercel has the final numbers a moment after a stop. */
+async function settled(name: string) {
+  for (let tries = 0; ; tries++) {
+    const record = toRecord(await getBox(name));
+    if ((record.isStopped && record.durationMs !== null) || tries === 10) return record;
+    await new Promise((resolve) => setTimeout(resolve, 1000));
   }
 }
 
 // ---- Building snapshots ------------------------------------------------------------------------
 
-/** A persistent sandbox: stopping it saves its snapshot. */
-async function createStage(name: string, workspaceId: string | null, networkPolicy: NetworkPolicy, minutes: number, from: { image: string } | { stage: string }) {
-  await removeSandbox(name);
-  const options = { name, tags: tagsFor(workspaceId), networkPolicy, timeout: minutes * MINUTE, resources: { vcpus: vcpus() }, persistent: true, keepLastSnapshots: { count: 1 } };
+/** A persistent sandbox: stopping it saves its snapshot. An older one of that name has to be gone. */
+async function createStage(name: string, owner: Owner, networkPolicy: NetworkPolicy, minutes: number, from: { image: string } | { stage: string }) {
+  const options = { name, tags: tagsFor(owner), networkPolicy, timeout: minutes * MINUTE, resources: { vcpus: vcpus() }, persistent: true, keepLastSnapshots: { count: 1 } };
   return "image" in from
     ? Sandbox.create({ ...options, image: from.image, snapshotExpiration: 0 })
     : Sandbox.create({ ...options, source: { type: "snapshot", snapshotId: await snapshotOf(from.stage) } });
@@ -89,9 +143,9 @@ async function createStage(name: string, workspaceId: string | null, networkPoli
 export const saveStage = async (name: string) => void (await (await getBox(name)).stop());
 
 /** Starts vm/install.sh, and returns while it is still running. */
-export async function startBase() {
+export async function startBase(runId: string) {
   const name = baseName(vmVersion);
-  const box = await createStage(name, null, allow(BASE_HOSTS), 45, { image: env("BASE_IMAGE") });
+  const box = await createStage(name, { workspaceId: SHARED, runId }, allow(BASE_HOSTS), 45, { image: env("BASE_IMAGE") });
   await box.writeFiles(Object.entries(vmAssets).map(([path, content]) => ({ path: `${VM_SOURCE}/${path}`, content })));
   await box.createUser("solver");
   const command = await box.runCommand({
@@ -103,8 +157,8 @@ export async function startBase() {
   return command.cmdId;
 }
 
-export const createPackagesStage = async (name: string, workspaceId: string) =>
-  void (await createStage(name, workspaceId, allow(YAK_HOSTS), 30, { stage: baseName(vmVersion) }));
+export const createPackagesStage = async (name: string, owner: Owner) =>
+  void (await createStage(name, owner, allow(YAK_HOSTS), 30, { stage: baseName(vmVersion) }));
 
 /** Installs as `solver`, because Compute runs as that user. */
 export async function installPackage(name: string, { name: id, version }: Package) {
@@ -129,11 +183,10 @@ export async function installPlugin(name: string, fileName: string, content: Buf
 // ---- Solving ------------------------------------------------------------------------------------
 
 /** A throwaway sandbox, booted from a snapshot. It can't change that snapshot. */
-export async function createRun(name: string, image: string, workspaceId: string) {
-  await removeSandbox(name);
+export async function createRun(name: string, image: string, owner: Owner) {
   await Sandbox.create({
     name,
-    tags: tagsFor(workspaceId),
+    tags: tagsFor(owner),
     source: { type: "snapshot", snapshotId: await snapshotOf(image) },
     networkPolicy: allow(SOLVE_HOSTS),
     persistent: false,
@@ -181,7 +234,7 @@ export async function readRunFile(name: string, file: string) {
 /** Stops the sandbox, and with it Compute and its billing. */
 export async function stopRun(name: string) {
   const box = await getBox(name).catch(() => null);
-  await box?.stop().catch(() => {});
+  await box?.stop().then(() => settled(name)).catch(() => {});
 }
 
 // ---- Following a command ---------------------------------------------------------------------------

@@ -80,6 +80,14 @@ With the filter on, only marked plugin components are offered. Grasshopper's own
 
 Sandboxes that Vercel no longer lists still count, and one that was running gets its final duration without being counted twice.
 
+### Prices
+
+Started minutes, active CPU and stored gigabytes give the amounts that the price lists do, with the prices of the sandbox's region.
+
+### Spend outlives sandboxes
+
+Deleting a sandbox keeps what it cost. Its run and workspace are charged for builds, Rhino only from its start, and never for the shared base snapshot.
+
 ### Files go with their workspace
 
 Storage counts only the files in a workspace's own folder, and removing the folder leaves other workspaces alone.

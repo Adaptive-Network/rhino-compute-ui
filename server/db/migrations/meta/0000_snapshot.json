@@ -1,5 +1,5 @@
 {
-  "id": "9d10505d-e464-4ab2-9d65-9f051c2b9b74",
+  "id": "f2c212ef-7ab3-4aaf-8a07-93df62b949e1",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
@@ -283,6 +283,32 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
+    "public.rhino_starts": {
+      "name": "rhino_starts",
+      "schema": "",
+      "columns": {
+        "sandbox": {
+          "name": "sandbox",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "started_at": {
+          "name": "started_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
     "public.runs": {
       "name": "runs",
       "schema": "",
@@ -471,11 +497,53 @@
           "primaryKey": false,
           "notNull": true
         },
+        "run_id": {
+          "name": "run_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "region": {
+          "name": "region",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "vcpus": {
+          "name": "vcpus",
+          "type": "double precision",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "memory_mb": {
+          "name": "memory_mb",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "active_cpu_ms": {
+          "name": "active_cpu_ms",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
         "duration_ms": {
           "name": "duration_ms",
           "type": "integer",
           "primaryKey": false,
           "notNull": false
+        },
+        "vercel_usd": {
+          "name": "vercel_usd",
+          "type": "double precision",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "rhino_usd": {
+          "name": "rhino_usd",
+          "type": "double precision",
+          "primaryKey": false,
+          "notNull": true
         },
         "is_final": {
           "name": "is_final",
@@ -506,23 +574,24 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
+        },
+        "sandboxes_run_id_index": {
+          "name": "sandboxes_run_id_index",
+          "columns": [
+            {
+              "expression": "run_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         }
       },
-      "foreignKeys": {
-        "sandboxes_workspace_id_workspaces_id_fk": {
-          "name": "sandboxes_workspace_id_workspaces_id_fk",
-          "tableFrom": "sandboxes",
-          "tableTo": "workspaces",
-          "columnsFrom": [
-            "workspace_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
+      "foreignKeys": {},
       "compositePrimaryKeys": {
         "sandboxes_name_created_at_pk": {
           "name": "sandboxes_name_created_at_pk",
@@ -532,6 +601,56 @@
           ]
         }
       },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.snapshots": {
+      "name": "snapshots",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "sandbox": {
+          "name": "sandbox",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "workspace_id": {
+          "name": "workspace_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "size_bytes": {
+          "name": "size_bytes",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "removed_at": {
+          "name": "removed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},

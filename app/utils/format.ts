@@ -26,3 +26,9 @@ export const errorText = (error: unknown) => {
   const { data, statusMessage, message } = (error ?? {}) as { data?: { statusMessage?: string }; statusMessage?: string; message?: string };
   return data?.statusMessage || statusMessage || message || "Something went wrong";
 };
+
+const usd = (digits: number) => new Intl.NumberFormat("en", { style: "currency", currency: "USD", minimumFractionDigits: digits, maximumFractionDigits: digits });
+const [cents, fine] = [usd(2), usd(4)];
+/** With more decimals below 10 cents, because one run costs about that. */
+export const formatUsd = (amount: number | null | undefined) =>
+  amount == null ? "–" : amount > 0 && amount < 0.0001 ? "< $0.0001" : amount > 0 && amount < 0.1 ? fine.format(amount) : cents.format(amount);

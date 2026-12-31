@@ -43,7 +43,7 @@ const attempt = (action: Promise<void>) => action.catch((e) => toast.add({ title
         <RunStatusBadge v-if="item.lastRun" :status="(item.lastRun as RunStatus)" />
         <span class="shrink-0 text-sm text-muted max-sm:hidden">{{ formatAgo(item.updatedAt) }}</span>
         <UDropdownMenu
-          :items="[{ label: 'Duplicate', icon: 'i-lucide-copy', onSelect: () => { attempt(duplicate(item.id)) } }, { label: 'Delete', icon: 'i-lucide-trash-2', color: 'error', onSelect: () => { attempt(remove(item.id, item.name)) } }]"
+          :items="[{ label: 'Runs', icon: 'i-lucide-table-2', to: `/definitions/${item.id}/runs` }, { label: 'Duplicate', icon: 'i-lucide-copy', onSelect: () => { attempt(duplicate(item.id)) } }, { label: 'Delete', icon: 'i-lucide-trash-2', color: 'error', onSelect: () => { attempt(remove(item.id, item.name)) } }]"
         >
           <UButton icon="i-lucide-ellipsis" color="neutral" variant="ghost" class="relative" :aria-label="`Actions for ${item.name}`" />
         </UDropdownMenu>

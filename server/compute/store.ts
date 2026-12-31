@@ -7,7 +7,8 @@ import { useDb } from "../db/index.ts";
 import { images, pluginParts, plugins, runs, workspaces } from "../db/schema.ts";
 import { defaultTemplates } from "../db/seed.ts";
 import { pluginPath, readFile } from "./files.ts";
-import { findSnapshot, removeSandbox } from "./sandbox.ts";
+import { findSnapshot } from "./sandbox.ts";
+import { retireSandbox } from "./usage.ts";
 
 /** Longer than any build may take, so an older lock is from a run that died. */
 const STALE_MS = 60 * 60_000;
@@ -56,7 +57,7 @@ export async function saveLibrary(workspaceId: string, library: LibraryTemplate[
 }
 
 /** Deletes the snapshots that a workspace had before its contents changed, or all of them without `current`. */
-export async function removeOldImages(workspaceId: string, current?: string, remove: (name: string) => Promise<unknown> = removeSandbox) {
+export async function removeOldImages(workspaceId: string, current?: string, remove: (name: string) => Promise<unknown> = retireSandbox) {
   const db = await useDb();
   const old = await db.select().from(images).where(and(eq(images.workspaceId, workspaceId), isNotNull(images.readyAt), current ? ne(images.name, current) : undefined));
   for (const { name } of old) {
@@ -99,7 +100,7 @@ export async function markReady(name: string, runId: string) {
 }
 
 /** Gives up every snapshot this run was building, and deletes what there was of it. */
-export async function releaseImages(runId: string, remove: (name: string) => Promise<unknown> = removeSandbox) {
+export async function releaseImages(runId: string, remove: (name: string) => Promise<unknown> = retireSandbox) {
   const db = await useDb();
   const mine = await db.select().from(images).where(and(eq(images.runId, runId), isNull(images.readyAt)));
   for (const { name } of mine) {

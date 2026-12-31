@@ -11,7 +11,7 @@ import * as sandbox from "../compute/sandbox.ts";
 import { claimImage, finishRun, loadPlugins, loadRun, markReady, readPlugin, releaseImages, removeOldImages, saveLibrary, templatesOf } from "../compute/store.ts";
 import { computeTarget } from "../compute/target.ts";
 import { putFile, runPath } from "../compute/files.ts";
-import { syncSandboxes } from "../compute/usage.ts";
+import { recordRhinoStart, recordSnapshot, retireSandbox, syncSandboxes } from "../compute/usage.ts";
 import { vmVersion } from "../compute/vm-assets.gen.ts";
 
 type LogSource = Extract<RunEvent, { type: "Log" }>["source"];
@@ -23,17 +23,16 @@ type Plan = { target: "vercel" | "local"; workspaceId: string; packages: Package
 export async function solveDefinition(runId: string) {
   "use workflow";
   const startedAt = Date.now();
-  let box: { name: string; workspaceId: string } | null = null;
+  let plan: Plan | null = null;
   try {
-    const plan = await planStep(runId);
+    plan = await planStep(runId);
     if (plan.target === "local") {
       await localSolveStep(runId, startedAt);
       return;
     }
     await ensureImage(runId, plan);
     const { box: name, workspaceId } = plan;
-    box = { name, workspaceId };
-    await createRunStep(name, plan.image, workspaceId);
+    await createRunStep(name, plan.image, { workspaceId, runId });
     const sandboxMs = Date.now() - startedAt;
     const rhinoMs = await startComputeStep(name);
     const command = await startSolveStep(name, runId);
@@ -45,7 +44,7 @@ export async function solveDefinition(runId: string) {
   } catch (error) {
     await failStep(runId, messageOf(error), startedAt);
   } finally {
-    if (box) await stopRunStep(box.name, box.workspaceId);
+    if (plan?.target === "vercel") await stopRunStep(plan.box, plan.workspaceId);
     await closeStep();
   }
 }
@@ -55,17 +54,16 @@ export async function solveDefinition(runId: string) {
 export async function buildWorkspace(runId: string) {
   "use workflow";
   const startedAt = Date.now();
-  let box: { name: string; workspaceId: string } | null = null;
+  let plan: Plan | null = null;
   try {
-    const plan = await planStep(runId);
+    plan = await planStep(runId);
     if (plan.target === "local") {
       await localLibraryStep(runId, plan.workspaceId, startedAt);
       return;
     }
     await ensureImage(runId, plan);
     const { box: name, workspaceId } = plan;
-    box = { name, workspaceId };
-    await createRunStep(name, plan.image, workspaceId);
+    await createRunStep(name, plan.image, { workspaceId, runId });
     const sandboxMs = Date.now() - startedAt;
     const rhinoMs = await startComputeStep(name);
     const command = await startLibraryStep(name);
@@ -78,7 +76,7 @@ export async function buildWorkspace(runId: string) {
   } catch (error) {
     await failStep(runId, messageOf(error), startedAt);
   } finally {
-    if (box) await stopRunStep(box.name, box.workspaceId);
+    if (plan?.target === "vercel") await stopRunStep(plan.box, plan.workspaceId);
     await closeStep();
   }
 }
@@ -87,13 +85,13 @@ export async function buildWorkspace(runId: string) {
 
 async function ensureImage(runId: string, plan: Plan) {
   await ensureStage(runId, plan.base, null, "base", async () => {
-    const command = await startBaseStep(plan.base);
+    const command = await startBaseStep(plan.base, runId);
     const exitCode = await follow(plan.base, command, [{ path: sandbox.LOGS.install, source: "install", offset: 0 }]);
     if (exitCode !== 0) throw new Error(`vm/install.sh exited with ${exitCode}. The log says why.`);
   });
   if (plan.image === plan.base) return;
   await ensureStage(runId, plan.image, plan.workspaceId, "workspace", async () => {
-    await createPackagesStep(plan.image, plan.workspaceId);
+    await createPackagesStep(plan.image, { workspaceId: plan.workspaceId, runId });
     for (const item of plan.packages) await installPackageStep(plan.image, item);
     for (const plugin of plan.plugins) await installPluginStep(plan.image, plugin);
   });
@@ -109,7 +107,7 @@ async function ensureStage(runId: string, name: string, workspaceId: string | nu
   const startedAt = Date.now();
   await emitStep({ type: "StageStarted", timestamp: startedAt, stage });
   await build();
-  await saveStageStep(name, runId);
+  await saveStageStep(name, runId, workspaceId ?? sandbox.SHARED);
   await emitStep({ type: "StageFinished", timestamp: Date.now(), stage, durationMs: Date.now() - startedAt });
 }
 
@@ -174,16 +172,18 @@ async function claimStep(name: string, runId: string, workspaceId: string | null
   return claim;
 }
 
-async function startBaseStep(name: string) {
+async function startBaseStep(name: string, runId: string) {
   "use step";
-  const command = await sandbox.startBase().catch(final);
+  await retireSandbox(name);
+  const command = await sandbox.startBase(runId).catch(final);
   await emit({ type: "SandboxReady", timestamp: Date.now(), sandbox: name });
   return command;
 }
 
-async function createPackagesStep(name: string, workspaceId: string) {
+async function createPackagesStep(name: string, owner: sandbox.Owner) {
   "use step";
-  await sandbox.createPackagesStage(name, workspaceId).catch(final);
+  await retireSandbox(name);
+  await sandbox.createPackagesStage(name, owner).catch(final);
   await emit({ type: "SandboxReady", timestamp: Date.now(), sandbox: name });
 }
 
@@ -200,9 +200,10 @@ async function installPluginStep(name: string, { id, workspaceId, fileName }: Pl
   await emit(...toLogs("yak", output.split("\n").filter((line) => line.trim())));
 }
 
-async function saveStageStep(name: string, runId: string) {
+async function saveStageStep(name: string, runId: string, workspaceId: string) {
   "use step";
   await sandbox.saveStage(name);
+  await recordSnapshot(name, workspaceId);
   await markReady(name, runId);
 }
 
@@ -225,9 +226,10 @@ async function pollStep(box: string, command: string, logs: Log[]) {
   return { exitCode, logs: next };
 }
 
-async function createRunStep(box: string, image: string, workspaceId: string) {
+async function createRunStep(box: string, image: string, owner: sandbox.Owner) {
   "use step";
-  await sandbox.createRun(box, image, workspaceId).catch(final);
+  await retireSandbox(box); // Only there when this step is repeated.
+  await sandbox.createRun(box, image, owner).catch(final);
   await emit({ type: "SandboxReady", timestamp: Date.now(), sandbox: box });
 }
 
@@ -235,6 +237,7 @@ async function startComputeStep(box: string) {
   "use step";
   const startedAt = Date.now();
   await emit({ type: "RhinoStarting", timestamp: startedAt });
+  await recordRhinoStart(box);
   await sandbox.startCompute(box).catch(final);
   const startupMs = Date.now() - startedAt;
   await emit({ type: "RhinoReady", timestamp: Date.now(), startupMs });
@@ -347,6 +350,6 @@ async function failStep(runId: string, error: string, startedAt: number) {
 async function stopRunStep(box: string, workspaceId: string) {
   "use step";
   await sandbox.stopRun(box);
-  // Only for the usage numbers, which are read again when someone opens the workspace.
-  await syncSandboxes(workspaceId).catch(() => {});
+  // For usage and spend. If Vercel doesn't answer, they are read again later.
+  await Promise.allSettled([workspaceId, sandbox.SHARED].map((id) => syncSandboxes(id)));
 }

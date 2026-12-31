@@ -81,6 +81,8 @@ async function cancel() {
       </div>
     </dl>
 
+    <p v-if="run?.vercelUsd != null" class="text-muted">Cost about {{ formatUsd(run.vercelUsd + (run.rhinoUsd ?? 0)) }}: {{ formatUsd(run.vercelUsd) }} for Vercel and {{ formatUsd(run.rhinoUsd) }} for Rhino.</p>
+
     <section v-if="milestones.length">
       <h3 class="mb-2 font-semibold">Progress</h3>
       <ol class="space-y-1">

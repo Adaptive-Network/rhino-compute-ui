@@ -36,7 +36,8 @@ async function attempt(title: string, action: () => Promise<unknown>) {
   }
 }
 const usage = useTemplateRef("usage");
-const reload = () => Promise.all([refresh(), refreshTemplates(), usage.value?.refresh()]);
+const runs = useTemplateRef("runs");
+const reload = () => Promise.all([refresh(), refreshTemplates(), usage.value?.refresh(), runs.value?.refresh()]);
 
 // ---- Building -----------------------------------------------------------------------------------------------
 const building = ref<string | null>(null);
@@ -111,6 +112,11 @@ const formatSize = (bytes: number) => (bytes < 1024 * 1024 ? `${Math.ceil(bytes 
     <WorkspaceUsage ref="usage" :workspace-id="id" />
 
     <DefinitionList :workspace-id="id" />
+
+    <section class="space-y-4">
+      <h2 class="text-lg font-semibold text-highlighted">Runs</h2>
+      <RunsTable ref="runs" :workspace-id="id" @ended="usage?.refresh()" />
+    </section>
 
     <section v-if="isGrasshopper1" class="space-y-4">
       <h2 class="text-lg font-semibold text-highlighted">Plugins</h2>
