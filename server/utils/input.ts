@@ -1,0 +1,55 @@
+import type { H3Event } from "h3";
+import type { NodePenDocument, NodeTemplate } from "#shared/editor-protocol";
+import type { Package } from "#shared/runs";
+import { versions } from "../../editors/versions.json";
+import { SAFE } from "../compute/policy";
+
+export const invalid = (message: string) => createError({ statusCode: 400, statusMessage: message });
+export const notFound = (what: string) => createError({ statusCode: 404, statusMessage: `${what} not found` });
+
+const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
+
+export async function readObject(event: H3Event) {
+  const body = await readBody(event);
+  if (!isObject(body)) throw invalid("The body must be a JSON object");
+  return body;
+}
+
+export function uuidParam(event: H3Event) {
+  const id = getRouterParam(event, "id") ?? "";
+  if (!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id)) throw notFound("Page");
+  return id;
+}
+
+export function toName(value: unknown) {
+  const name = typeof value === "string" ? value.trim() : "";
+  if (!name || name.length > 200) throw invalid("Give it a name of at most 200 characters");
+  return name;
+}
+
+export function toEditorVersion(value: unknown) {
+  if (!versions.some((version) => version.id === value)) throw invalid("Unknown editor version");
+  return value as string;
+}
+
+export function toDocument(value: unknown) {
+  if (!isObject(value) || !["meta", "nodes", "groups", "clusters", "controls", "settings"].every((key) => isObject(value[key])))
+    throw invalid("That isn't a NodePen document");
+  return value as NodePenDocument;
+}
+
+export function toTemplates(value: unknown) {
+  if (!Array.isArray(value) || !value.length) throw invalid("Templates must be a list with at least one component");
+  const bad = value.findIndex((item) => !isObject(item) || typeof item.guid !== "string" || typeof item.name !== "string" || !Array.isArray(item.inputs) || !Array.isArray(item.outputs));
+  if (bad !== -1) throw invalid(`Template ${bad + 1} needs a guid, a name, inputs and outputs`);
+  return value.map((item) => ({ keywords: [], toggles: [], category: "", subcategory: "", libraryName: "", nickName: item.name, description: "", isObsolete: false, isHidden: false, ...item })) as NodeTemplate[];
+}
+
+export function toPackages(value: unknown): Package[] {
+  if (!Array.isArray(value)) throw invalid("Packages must be a list");
+  return value.map((item) => {
+    if (!isObject(item) || !SAFE.test(String(item.name)) || !SAFE.test(String(item.version)) || String(item.name).startsWith("-"))
+      throw invalid("Each package needs a name and a version, with only letters, digits, '.', '_' and '-'");
+    return { name: String(item.name), version: String(item.version) };
+  });
+}

@@ -1,0 +1,9 @@
+{
+  "repository": "https://github.com/Adaptive-Network/nodepen-nodes",
+  "versions": [
+    { "id": "vue", "label": "Vue", "description": "The Nuxt layer, latest", "flavor": "vue", "ref": "011d9d30fa15203f8fb8e4b86e38c21b754f88d7", "layer": "src/packages/nuxt" },
+    { "id": "react", "label": "React", "description": "The React package, latest", "flavor": "react", "ref": "011d9d30fa15203f8fb8e4b86e38c21b754f88d7" },
+    { "id": "vue-panels", "label": "Vue, 31 Dec (early)", "description": "The Nuxt layer when it first had side panels", "flavor": "vue", "ref": "ebf704854e956f54e890bdba0748417785f5c821", "layer": "nuxt" },
+    { "id": "react-upstream", "label": "React, upstream", "description": "nodepen/nodes before Adaptive's changes", "flavor": "react", "ref": "356c5a948b7b42bc2fc04b128afc0e8883d03191" }
+  ]
+}

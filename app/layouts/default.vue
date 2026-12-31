@@ -1,0 +1,34 @@
+<script setup lang="ts">
+const { data: status } = useFetch("/api/status", { key: "status" });
+const links = [
+  { label: "Definitions", to: "/", icon: "i-lucide-workflow" },
+  { label: "Node sets", to: "/node-sets", icon: "i-lucide-library" },
+  { label: "Runs", to: "/runs", icon: "i-lucide-activity" },
+];
+</script>
+
+<template>
+  <div class="relative min-h-dvh">
+    <div class="canvas-grid pointer-events-none absolute inset-x-0 top-0 h-88" aria-hidden="true" />
+    <header class="relative border-b-2 border-(--outline) bg-default">
+      <div class="mx-auto flex h-14 max-w-5xl items-center gap-2 px-4 sm:gap-6">
+        <NuxtLink to="/" aria-label="Rhino Compute, home"><AppLogo /></NuxtLink>
+        <nav class="flex gap-1">
+          <UButton v-for="link in links" :key="link.to" :to="link.to" :icon="link.icon" :label="link.label" color="neutral" variant="ghost" active-variant="soft" exact :ui="{ leadingIcon: 'max-sm:hidden' }" />
+        </nav>
+        <ColorModeButton class="ml-auto" />
+      </div>
+    </header>
+    <main class="relative mx-auto max-w-5xl space-y-6 px-4 py-8">
+      <UAlert
+        v-if="status?.missing.length"
+        icon="i-lucide-plug-zap"
+        color="warning"
+        variant="subtle"
+        title="You can edit, but not run yet"
+        :description="`Missing settings: ${status.missing.join(', ')}. INSTRUCTIONS.md explains each one.`"
+      />
+      <slot />
+    </main>
+  </div>
+</template>

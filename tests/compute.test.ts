@@ -1,0 +1,78 @@
+import { randomUUID } from "node:crypto";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { baseName, imageName } from "../server/compute/policy";
+import { claimImage, finishRun, markReady, releaseImages } from "../server/compute/store";
+import { missingSettings } from "../server/compute/target";
+import { useDb } from "../server/db/index";
+import { images, runs } from "../server/db/schema";
+
+beforeAll(() => {
+  process.env.PGLITE_DIR = "memory://";
+  delete process.env.DATABASE_URL;
+});
+afterEach(() => vi.unstubAllEnvs());
+
+describe("snapshot names", () => {
+  // @lat: [[tests#Tests#Snapshots#Names follow the packages]]
+  it("depends on the packages and not on their order", () => {
+    const [a, b] = [{ name: "Pufferfish", version: "3.0.0" }, { name: "LunchBox", version: "1.2.3" }];
+    expect(imageName("v", [a, b])).toBe(imageName("v", [b, a]));
+    expect(imageName("v", [a])).not.toBe(imageName("v", [{ ...a, version: "3.0.1" }]));
+    expect(imageName("v", [])).toBe(baseName("v"));
+  });
+});
+
+describe("building snapshots", () => {
+  const exists = async () => true;
+  const gone = async () => null;
+
+  // @lat: [[tests#Tests#Snapshots#Only one run builds]]
+  it("lets one run build while others wait, until it is ready", async () => {
+    const [first, second] = [randomUUID(), randomUUID()];
+    expect(await claimImage("one", first, gone)).toBe("mine");
+    expect(await claimImage("one", second, gone)).toBe("busy");
+    expect(await claimImage("one", first, gone)).toBe("mine"); // A retried step still owns it.
+    await markReady("one", first);
+    expect(await claimImage("one", second, exists)).toBe("ready");
+  });
+
+  // @lat: [[tests#Tests#Snapshots#Lost snapshots are rebuilt]]
+  it("builds again when the snapshot is gone or its builder died", async () => {
+    const [first, second, third] = [randomUUID(), randomUUID(), randomUUID()];
+    await claimImage("two", first, gone);
+    await markReady("two", first);
+    expect(await claimImage("two", second, gone)).toBe("mine");
+    await (await useDb()).update(images).set({ startedAt: new Date(Date.now() - 2 * 3600_000) });
+    expect(await claimImage("two", third, gone)).toBe("mine");
+  });
+
+  // @lat: [[tests#Tests#Snapshots#Failed builds are cleaned up]]
+  it("deletes what a failed run was building, and nothing that is ready", async () => {
+    const run = randomUUID();
+    await claimImage("done", run, gone);
+    await markReady("done", run);
+    await claimImage("half", run, gone);
+    const removed: string[] = [];
+    await releaseImages(run, async (name) => removed.push(name));
+    expect(removed).toEqual(["half"]);
+    expect(await claimImage("half", randomUUID(), gone)).toBe("mine");
+  });
+});
+
+// @lat: [[tests#Tests#Runs#Cancelled runs stay cancelled]]
+it("doesn't let a late result change a cancelled run", async () => {
+  const db = await useDb();
+  const [run] = await db.insert(runs).values({ kind: "solve", nodeSetId: "gh1-starter", status: "cancelled" }).returning();
+  await finishRun(run!.id, { status: "succeeded" });
+  expect((await db.select().from(runs)).map((row) => row.status)).toEqual(["cancelled"]);
+});
+
+// @lat: [[tests#Tests#Runs#Missing settings]]
+it("names the settings that a run needs", () => {
+  vi.stubEnv("LOCAL_COMPUTE_URL", "");
+  vi.stubEnv("CORE_HOUR_BILLING_TOKEN", "");
+  vi.stubEnv("BASE_IMAGE", "rhino-base:noble");
+  expect(missingSettings()).toEqual(["CORE_HOUR_BILLING_TOKEN", "VERCEL_OIDC_TOKEN"]);
+  vi.stubEnv("LOCAL_COMPUTE_URL", "http://localhost:6500");
+  expect(missingSettings()).toEqual([]);
+});

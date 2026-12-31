@@ -1,0 +1,81 @@
+@import "tailwindcss";
+@import "@nuxt/ui";
+@import "@fontsource/barlow/400.css";
+@import "@fontsource/barlow/500.css";
+@import "@fontsource/barlow/600.css";
+
+/* The app borrows NodePen's own look: Barlow, a grey-green canvas, dark outlines and mint shadows. */
+@theme static {
+  --font-sans: Barlow, ui-sans-serif, system-ui, sans-serif;
+
+  --color-mint-50: #f0fbf6;
+  --color-mint-100: #dcf6ea;
+  --color-mint-200: #bdeed9;
+  --color-mint-300: #98e2c6;
+  --color-mint-400: #7bbfa5;
+  --color-mint-500: #4f9c80;
+  --color-mint-600: #2f7d62;
+  --color-mint-700: #266450;
+  --color-mint-800: #1c4b3c;
+  --color-mint-900: #093824;
+  --color-mint-950: #052217;
+
+  --color-ink-50: #f7f9f9;
+  --color-ink-100: #eff2f2;
+  --color-ink-200: #dde3e1;
+  --color-ink-300: #c3cbc9;
+  --color-ink-400: #95a09d;
+  --color-ink-500: #6c7774;
+  --color-ink-600: #535c5a;
+  --color-ink-700: #414746;
+  --color-ink-800: #2b3130;
+  --color-ink-900: #1c2120;
+  --color-ink-950: #121615;
+}
+
+:root {
+  --ui-radius: 0.3rem;
+  --ui-primary: var(--color-mint-600);
+  --ui-bg: #ffffff;
+  --ui-bg-muted: var(--color-ink-100);
+  --outline: #414141;
+  --node-shadow: var(--color-mint-300);
+}
+
+.dark {
+  --ui-primary: var(--color-mint-300);
+  --ui-bg: var(--color-ink-800);
+  --ui-bg-muted: var(--color-ink-900);
+  --ui-bg-elevated: var(--color-ink-700);
+  --ui-border: var(--color-ink-600);
+  --outline: #95a09d;
+  --node-shadow: var(--color-mint-700);
+}
+
+@layer base {
+  body { @apply bg-muted text-default; }
+  button:not(:disabled), [role="button"]:not(:disabled) { cursor: pointer; }
+}
+
+@layer components {
+  .canvas-grid {
+    background-image: linear-gradient(var(--ui-border) 1px, transparent 1px), linear-gradient(90deg, var(--ui-border) 1px, transparent 1px);
+    background-size: 28px 28px;
+    background-position: center top;
+    mask-image: linear-gradient(#000, transparent 22rem);
+    opacity: 0.6;
+  }
+  .node-card {
+    border: 2px solid var(--outline);
+    border-radius: 0.5rem;
+    background: var(--ui-bg);
+    box-shadow: 0 5px 0 var(--node-shadow);
+    --tw-ring-shadow: 0 0 #0000;
+  }
+  .node-button {
+    border: 2px solid var(--outline);
+    transition: transform 0.08s, box-shadow 0.08s;
+    box-shadow: 0 3px 0 var(--outline);
+  }
+  .node-button:not(:disabled):active { transform: translateY(3px); box-shadow: none; }
+}

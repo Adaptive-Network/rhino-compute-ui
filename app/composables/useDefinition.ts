@@ -1,0 +1,95 @@
+import type { NodePenDocument } from "#shared/editor-protocol";
+
+const SAVE_DELAY = 800;
+const HISTORY = 100;
+
+type Changes = { name?: string; document?: NodePenDocument; editorVersion?: string; nodeSetId?: string };
+
+/** One open definition: its document, undo history and autosave. */
+export async function useDefinition(id: string) {
+  const loaded = await $fetch(`/api/definitions/${id}`);
+  const document = shallowRef(loaded.document as unknown as NodePenDocument);
+  const name = ref(loaded.name);
+  const editorVersion = ref(loaded.editorVersion);
+  const nodeSetId = ref(loaded.nodeSetId);
+  const revision = ref(loaded.revision);
+
+  // ---- Saving: one request at a time, with whatever changed since the last one -----------------------
+  const state = ref<"saved" | "saving" | "unsaved" | "conflict" | "error">("saved");
+  const error = ref("");
+  let pending: Changes = {};
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let saving: Promise<void> | null = null;
+
+  const queue = (changes: Changes) => {
+    pending = { ...pending, ...changes };
+    if (state.value === "conflict") return;
+    state.value = "unsaved";
+    clearTimeout(timer);
+    timer = setTimeout(flush, SAVE_DELAY);
+  };
+
+  async function send() {
+    while (Object.keys(pending).length && state.value !== "conflict") {
+      const changes = pending;
+      pending = {};
+      state.value = "saving";
+      try {
+        revision.value = (await $fetch(`/api/definitions/${id}`, { method: "PUT", body: { ...changes, revision: revision.value } })).revision;
+        state.value = "saved";
+      } catch (e) {
+        pending = { ...changes, ...pending };
+        error.value = errorText(e);
+        state.value = (e as { status?: number }).status === 409 ? "conflict" : "error";
+        return;
+      }
+    }
+  }
+
+  /** Saves now, and resolves to whether everything is saved. */
+  async function flush() {
+    clearTimeout(timer);
+    // A save that is under way picks up new changes itself.
+    await (saving ??= send().finally(() => (saving = null)));
+    return state.value === "saved";
+  }
+
+  // ---- Editing ------------------------------------------------------------------------------------------
+  let past: NodePenDocument[] = [];
+  let future: NodePenDocument[] = [];
+
+  function show(next: NodePenDocument) {
+    document.value = next;
+    if (next.meta.name && next.meta.name !== name.value) name.value = next.meta.name;
+    queue({ document: next, name: name.value });
+  }
+
+  function change(next: NodePenDocument) {
+    past = [...past.slice(1 - HISTORY), document.value];
+    future = [];
+    show(next);
+  }
+  function undo() {
+    const previous = past.pop();
+    if (!previous) return;
+    future.push(document.value);
+    show(previous);
+  }
+  function redo() {
+    const next = future.pop();
+    if (!next) return;
+    past.push(document.value);
+    show(next);
+  }
+
+  const rename = (value: string) => value.trim() && change({ ...document.value, meta: { ...document.value.meta, name: value.trim() } });
+
+  watch(editorVersion, (value) => queue({ editorVersion: value }));
+  watch(nodeSetId, (value) => queue({ nodeSetId: value }));
+
+  const warn = (event: BeforeUnloadEvent) => state.value !== "saved" && event.preventDefault();
+  onMounted(() => window.addEventListener("beforeunload", warn));
+  onScopeDispose(() => window.removeEventListener("beforeunload", warn));
+
+  return { document, name, editorVersion, nodeSetId, revision, state, error, change, undo, redo, rename, flush };
+}
