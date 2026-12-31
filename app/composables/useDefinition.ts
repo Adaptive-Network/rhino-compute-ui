@@ -5,10 +5,13 @@ const HISTORY = 100;
 
 type Changes = { name?: string; document?: NodePenDocument; editorVersion?: string; nodeSetId?: string };
 
+type Loaded = Required<Changes> & { id: string; revision: number };
+
 /** One open definition: its document, undo history and autosave. */
-export async function useDefinition(id: string) {
-  const loaded = await $fetch(`/api/definitions/${id}`);
-  const document = shallowRef(loaded.document as unknown as NodePenDocument);
+// @lat: [[editors#Editors#History]]
+export function useDefinition(loaded: Loaded) {
+  const { id } = loaded;
+  const document = shallowRef(loaded.document);
   const name = ref(loaded.name);
   const editorVersion = ref(loaded.editorVersion);
   const nodeSetId = ref(loaded.nodeSetId);

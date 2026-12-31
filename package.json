@@ -3,9 +3,19 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "setup": "pnpm run editors:build && pnpm run vm:build",
     "dev": "nuxt dev",
     "build": "nuxt build",
-    "preview": "nuxt preview",
+    "preview": "node .output/server/index.mjs",
+    "build:vercel": "node scripts/vercel-build.mjs",
+    "editors:build": "node scripts/build-editors.mjs",
+    "vm:embed": "node scripts/embed-vm.mjs",
+    "vm:build": "pnpm run vm:embed && dotnet build vm/nodepen-solve -c Release",
+    "fake-compute": "node scripts/fake-compute.mjs",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "drizzle-kit migrate",
+    "typecheck": "nuxt typecheck",
+    "test": "vitest run",
     "postinstall": "nuxt prepare"
   },
   "dependencies": {
@@ -40,5 +50,8 @@
       "vue-demi",
       "@parcel/watcher"
     ]
+  },
+  "engines": {
+    "node": "24.x"
   }
 }

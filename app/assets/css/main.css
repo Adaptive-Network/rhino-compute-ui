@@ -36,6 +36,7 @@
 :root {
   --ui-radius: 0.3rem;
   --ui-primary: var(--color-mint-600);
+  --ui-success: var(--color-mint-600);
   --ui-bg: #ffffff;
   --ui-bg-muted: var(--color-ink-100);
   --outline: #414141;
@@ -44,6 +45,7 @@
 
 .dark {
   --ui-primary: var(--color-mint-300);
+  --ui-success: var(--color-mint-300);
   --ui-bg: var(--color-ink-800);
   --ui-bg-muted: var(--color-ink-900);
   --ui-bg-elevated: var(--color-ink-700);

@@ -1,0 +1,45 @@
+# Runs
+
+A run solves a copy of a definition. It is a Workflow SDK workflow, so it survives deploys and long waits, and the page follows it through a stream of events.
+
+The run keeps its own copy of the document, so later edits don't change what a finished run shows.
+
+## Solve
+
+[[server/workflows/run.ts#solveDefinition]] makes sure the snapshot exists, boots a throwaway sandbox from it, starts Compute, runs the solver, and stores the result.
+
+The solver is `nodepen-solve`, a .NET 10 program in the sandbox. It turns the document into a `.ghx` with the converter, sends it to Compute on localhost, and writes one JSON file. Conversion happens there because the converter is .NET, which Vercel functions don't have.
+
+The workflow polls the sandbox and sleeps in between. The sandbox can reach only Rhino's licence server, gets the licence token at boot, and is stopped at the end whatever happens, because a running Compute costs money.
+
+## Local target
+
+With `LOCAL_COMPUTE_URL`, the same .NET program runs on this machine against that Compute, without a sandbox.
+
+[[scripts/fake-compute.mjs]] stands in for Compute during development. It answers with sample data and says so in a warning.
+
+## Snapshots
+
+Installing Rhino takes minutes, so runs start from snapshots: one base, and one more for each combination of Yak packages.
+
+Names contain a hash of `vm/` and of the packages ([[server/compute/policy.ts#imageName]]), so a change leads to a new snapshot without a version number, and node sets with the same packages share one.
+
+### One builder at a time
+
+Runs that need the same missing snapshot must not build it twice. The first claims its name in the database, and the others wait until it is ready.
+
+A failed or cancelled run gives up its claims and deletes the half-built sandbox. A snapshot that is marked ready but no longer exists is claimed again.
+
+## Results
+
+The solver's output stays in Compute's format and is decoded in the browser, where rhino3dm can read Rhino geometry.
+
+### Canvas values
+
+Each output is named after the node and port it came from, so [[shared/solution.ts#toSolution]] can put its values and messages on the matching port.
+
+### 3D preview
+
+[[shared/display.ts#toDisplayBatch]] builds the model that NodePen's viewer loads, from meshes, curves and points.
+
+rhino3dm can't mesh breps and SubDs, so the solver asks Compute to do that and adds the meshes to its output. Geometry without a preview is counted and reported.

@@ -1,0 +1,8 @@
+This directory defines the high-level concepts, business logic, and architecture of this project using markdown. It is managed by [lat.md](https://www.npmjs.com/package/lat.md) — a tool that anchors source code to these definitions. Install the `lat` command with `npm i -g lat.md` and run `lat --help`.
+
+- [[architecture]] — Goals, components and the decisions behind the design
+- [[editors]] — How several NodePen versions run in one app
+- [[node-sets]] — Component templates and the packages behind them
+- [[storage]] — What is stored, where, and how saving works
+- [[runs]] — What happens from Run to results on the canvas
+- [[tests]] — What is covered by automated tests, and what is not

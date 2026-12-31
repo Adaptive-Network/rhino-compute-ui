@@ -62,7 +62,7 @@ const statsOf = (branches: { values: Value[] }[]) => {
 };
 
 /** `modelUrl` is a file that shared/display.ts made from the same output. */
-// @lat: [[runs#Runs#Results]]
+// @lat: [[runs#Runs#Results#Canvas values]]
 export function toSolution(id: string, output: SolveOutput, modelUrl: string | null): Solution {
   const nodeSolutionData: Record<string, any> = {};
   const values = new Map(output.values?.map((value) => [value.ParamName, value.InnerTree]));

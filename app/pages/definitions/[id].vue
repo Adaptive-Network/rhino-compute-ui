@@ -7,9 +7,9 @@ const id = useRoute().params.id as string;
 const toast = useToast();
 const mode = useColorMode();
 
-const definition = await useDefinition(id).catch((e) => {
-  throw createError({ statusCode: e.status ?? 500, statusMessage: errorText(e), fatal: true });
-});
+const { data: loaded, error: loadError } = await useFetch(`/api/definitions/${id}`, { key: `definition-${id}`, getCachedData: () => undefined });
+if (!loaded.value) throw createError({ statusCode: loadError.value?.status ?? 500, statusMessage: errorText(loadError.value), fatal: true });
+const definition = useDefinition(loaded.value as unknown as Parameters<typeof useDefinition>[0]);
 const { document, name, editorVersion, nodeSetId, revision, state, error } = definition;
 useHead({ title: name });
 
