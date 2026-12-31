@@ -47,6 +47,8 @@ Sandboxes start from a small Ubuntu image in Vercel's registry, and images belon
 
 > **Worth knowing:** a snapshot's name contains a hash of `vm/` and of the workspace's packages and plugins. Change `install.sh`, or add a plugin, and the next run builds a new snapshot by itself. There is no version number to raise.
 
+> **Worth knowing:** a request to a host that the sandbox may not reach can wait for its timeout, so it looks like a hang. NuGet normally asks `digicert.com` whether a package's certificate was revoked, which is why `install.sh` sets `NUGET_CERT_REVOCATION_MODE=offline`. Signatures are still checked.
+
 To use sandboxes from your own machine, run `vercel env pull .env` and leave `LOCAL_COMPUTE_URL` empty.
 
 ## 4. Add an editor version

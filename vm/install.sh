@@ -3,6 +3,9 @@
 # Rhino setup follows https://developer.rhino3d.com/guides/compute/compute-linux-getting-started/
 set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1
+# NuGet checks package signatures, but not online whether a certificate was revoked: those hosts are blocked, and every
+# request would wait for its timeout.
+export NUGET_CERT_REVOCATION_MODE=offline
 VM=/opt/nodepen-vm   # uploaded by server/compute/sandbox.ts startBase()
 
 echo "== .NET 10"
@@ -28,12 +31,13 @@ echo "== nodepen-solve (NodePen to Grasshopper converter)"
 dotnet publish "$VM/nodepen-solve/nodepen-solve.csproj" -c Release -o /opt/nodepen-solve
 
 echo "== nodepen-library (reads which components are loaded)"
-# Installed like any other plugin, as the user that Compute runs as. Solving also works without it, so don't fail on it.
+# Installed like any other plugin, as the user that Compute runs as. Solving also works without it, so don't fail on it
+# or wait long for it.
 install_library() {
-  dotnet build "$VM/nodepen-library/nodepen-library.csproj" -c Release -o /tmp/nodepen-library || return 1
+  timeout 300 dotnet build "$VM/nodepen-library/nodepen-library.csproj" -c Release -o /tmp/nodepen-library || return 1
   cp "$VM/nodepen-library/manifest.yml" /tmp/nodepen-library/ || return 1
   (cd /tmp/nodepen-library && zip -q /tmp/nodepen-library-1.0.0-any-any.yak manifest.yml NodePen.Library.gha) || return 1
-  sudo -u solver -H yak install /tmp/nodepen-library-1.0.0-any-any.yak
+  sudo -u solver -H timeout 120 yak install /tmp/nodepen-library-1.0.0-any-any.yak
 }
 install_library || echo "warning: nodepen-library isn't installed, so workspaces can't list their components"
 
