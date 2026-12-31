@@ -1,0 +1,162 @@
+<script setup lang="ts">
+import type { NodeTemplate } from "#shared/editor-protocol";
+import { editorVariables, themes } from "#shared/themes";
+import editors from "~~/editors/versions.json";
+
+definePageMeta({ layout: false });
+const id = useRoute().params.id as string;
+const toast = useToast();
+const mode = useColorMode();
+
+const { data: loaded, error: loadError } = await useFetch(`/api/definitions/${id}`, { key: `definition-${id}`, getCachedData: () => undefined });
+if (!loaded.value) throw createError({ statusCode: loadError.value?.status ?? 500, statusMessage: errorText(loadError.value), fatal: true });
+const definition = useDefinition(loaded.value as unknown as Parameters<typeof useDefinition>[0]);
+const { document, name, editorVersion, workspaceId, revision, state, error } = definition;
+useHead({ title: name });
+
+// ---- Workspace and editor version -------------------------------------------------------------------------
+const { data: workspaces } = await useFetch("/api/workspaces", { key: "workspaces" });
+const theme = computed(() => workspaces.value?.find((workspace) => workspace.id === workspaceId.value)?.theme ?? "default");
+const editorTheme = computed(() => editorVariables(theme.value, mode.value === "dark"));
+usePageTheme(() => theme.value);
+const templates = shallowRef<NodeTemplate[] | null>(null);
+watch(workspaceId, async (selected) => {
+  try {
+    const list = await $fetch<NodeTemplate[]>(`/api/workspaces/${selected}/templates`);
+    if (selected === workspaceId.value) templates.value = list;
+  } catch (e) {
+    toast.add({ title: "Couldn't load the workspace", description: errorText(e), color: "error" });
+  }
+}, { immediate: true });
+
+const unknownNodes = computed(() => {
+  if (!templates.value) return 0;
+  const known = new Set(templates.value.map((template) => template.guid));
+  return Object.values(document.value.nodes).filter((node) => node.templateId !== "cluster" && !known.has(node.templateId)).length;
+});
+const saveLabel = computed(() => ({ saved: "Saved", saving: "Saving", unsaved: "Editing", conflict: "Not saved", error: "Not saved" })[state.value]);
+
+// ---- Running -------------------------------------------------------------------------------------------------
+const { solution, skipped, show } = useSolution(() => themes[theme.value].highlight);
+const { data: runs, refresh: refreshRuns } = useFetch("/api/runs", { key: `runs-${id}`, query: { definitionId: id } });
+const isPanelOpen = ref(false);
+const runId = ref<string | null>(null);
+const isStarting = ref(false);
+const isRunning = computed(() => runs.value?.some((run) => run.status === "running") ?? false);
+
+const showResults = (run: string) => show(run).catch((e) => toast.add({ title: "Couldn't show the results", description: errorText(e), color: "error" }));
+
+// Opening a definition shows the results of its last run, if nothing changed since.
+const stop = watch(runs, (list) => {
+  if (!list) return;
+  nextTick(() => stop());
+  const last = list[0];
+  runId.value ??= last?.id ?? null;
+  if (last?.status === "succeeded" && last.revision === revision.value) showResults(last.id);
+}, { immediate: true });
+
+async function run() {
+  if (isStarting.value || isRunning.value) return;
+  isStarting.value = true;
+  try {
+    if (!(await definition.flush())) return;
+    runId.value = (await $fetch<{ id: string }>(`/api/definitions/${id}/run`, { method: "POST" })).id;
+    isPanelOpen.value = true;
+    await refreshRuns();
+  } catch (e) {
+    toast.add({ title: "Couldn't start the run", description: errorText(e), color: "error" });
+  } finally {
+    isStarting.value = false;
+  }
+}
+async function ended(run: { id: string; status: string }) {
+  // Older runs report their end too when you open them; only a run of this moment changes the canvas.
+  const isNew = runs.value?.find((item) => item.id === run.id)?.status === "running";
+  await refreshRuns();
+  if (isNew && run.status === "succeeded") await showResults(run.id);
+}
+
+// ---- Leaving ---------------------------------------------------------------------------------------------------
+onBeforeRouteLeave(async () => (await definition.flush()) || window.confirm("Your last changes aren't saved. Leave anyway?"));
+const reload = () => window.location.reload();
+
+function download() {
+  const url = URL.createObjectURL(new Blob([JSON.stringify(document.value, null, 2)], { type: "application/json" }));
+  Object.assign(window.document.createElement("a"), { href: url, download: `${name.value}.json` }).click();
+  URL.revokeObjectURL(url);
+}
+</script>
+
+<template>
+  <div class="flex h-dvh flex-col">
+    <header class="flex flex-wrap items-center gap-2 border-b-2 border-(--outline) bg-default px-3 py-2">
+      <UButton to="/" icon="i-lucide-arrow-left" color="neutral" variant="ghost" aria-label="Back to definitions" />
+      <UInput :model-value="name" variant="ghost" class="w-56" :ui="{ base: 'font-semibold text-highlighted text-base' }" aria-label="Name" maxlength="200" @change="definition.rename(($event.target as HTMLInputElement).value)" />
+      <span class="w-16 text-sm" :class="state === 'conflict' || state === 'error' ? 'text-error' : 'text-muted'" role="status">{{ saveLabel }}</span>
+      <div class="ml-auto flex flex-wrap items-center gap-2">
+        <USelect v-model="editorVersion" icon="i-lucide-git-commit-horizontal" class="w-48" :content="{ align: 'end' }" :ui="{ content: 'min-w-72' }" aria-label="Editor version" :items="editors.versions.map((version) => ({ label: version.label, description: version.description, value: version.id }))" />
+        <USelect v-model="workspaceId" icon="i-lucide-blocks" class="w-56" aria-label="Workspace" :items="workspaces?.map((workspace) => ({ label: workspace.name, value: workspace.id })) ?? []" />
+        <UTooltip text="Download as a NodePen file"><UButton icon="i-lucide-download" color="neutral" variant="ghost" aria-label="Download as a NodePen file" @click="download" /></UTooltip>
+        <ColorModeButton />
+        <UTooltip text="Runs and results"><UButton icon="i-lucide-panel-right" color="neutral" variant="ghost" active-variant="soft" :active="isPanelOpen" aria-label="Runs and results" :aria-expanded="isPanelOpen" @click="isPanelOpen = !isPanelOpen" /></UTooltip>
+        <UButton label="Run" icon="i-lucide-play" :loading="isStarting || isRunning" class="mb-1" @click="run" />
+      </div>
+    </header>
+
+    <UAlert
+      v-if="state === 'conflict' || state === 'error'"
+      color="error"
+      variant="subtle"
+      class="rounded-none"
+      :title="state === 'conflict' ? 'This definition was changed in another tab' : 'Your changes aren\'t saved'"
+      :description="state === 'conflict' ? 'Download your version to keep it, then reload to get the other one.' : error"
+      :actions="state === 'conflict'
+        ? [{ label: 'Download mine', color: 'neutral', variant: 'outline', onClick: download }, { label: 'Reload', color: 'neutral', variant: 'outline', onClick: reload }]
+        : [{ label: 'Try again', color: 'neutral', variant: 'outline', onClick: () => { definition.flush() } }]"
+    />
+    <UAlert
+      v-if="unknownNodes"
+      color="warning"
+      variant="subtle"
+      class="rounded-none"
+      icon="i-lucide-triangle-alert"
+      :description="`${unknownNodes} ${unknownNodes === 1 ? 'node is' : 'nodes are'} not in this workspace. A run leaves ${unknownNodes === 1 ? 'it' : 'them'} out.`"
+    />
+
+    <div class="flex min-h-0 flex-1">
+      <EditorFrame
+        v-if="templates"
+        class="min-w-0 flex-1"
+        :version="editorVersion"
+        :document
+        :templates
+        :solution
+        :dark="mode.value === 'dark'"
+        :theme="editorTheme"
+        @change="definition.change"
+        @undo="definition.undo"
+        @redo="definition.redo"
+        @run="run"
+        @script="toast.add({ title: 'There is no script editor yet', description: 'Scripts can be run, but their code can only be changed in the NodePen file.' })"
+      />
+      <div v-else class="flex-1" />
+      <aside v-if="isPanelOpen" class="w-96 shrink-0 space-y-4 overflow-y-auto border-l-2 border-(--outline) bg-default p-4 max-md:absolute max-md:inset-y-0 max-md:right-0 max-md:z-10" aria-label="Runs and results">
+        <div class="flex items-center gap-2">
+          <USelect
+            v-if="runs?.length"
+            :model-value="runId ?? undefined"
+            class="flex-1"
+            aria-label="Run"
+            :items="runs.map((run) => ({ label: `${statusBadge(run.status).label}, ${formatAgo(run.createdAt)}`, value: run.id }))"
+            @update:model-value="(value) => { runId = value as string }"
+          />
+          <UTooltip text="All runs, with their cost"><UButton :to="`/definitions/${id}/runs`" icon="i-lucide-table-2" color="neutral" variant="ghost" class="ml-auto" aria-label="All runs, with their cost" /></UTooltip>
+          <UButton icon="i-lucide-x" color="neutral" variant="ghost" aria-label="Close" @click="isPanelOpen = false" />
+        </div>
+        <RunDetails v-if="runId" :key="runId" :run-id="runId" @ended="ended" />
+        <p v-else class="text-sm text-muted">Press Run to solve this definition on Rhino Compute.</p>
+        <p v-if="skipped" class="text-sm text-muted">{{ skipped }} {{ skipped === 1 ? "object has" : "objects have" }} no 3D preview.</p>
+      </aside>
+    </div>
+  </div>
+</template>

@@ -1,0 +1,120 @@
+# Instructions
+
+How to get from a clone to real runs, and how to change the parts you will want to change. Each step ends with a **Check**.
+
+## 1. Run it on your machine, without Rhino
+
+```bash
+corepack enable
+pnpm install
+pnpm run setup
+pnpm fake-compute                                    # terminal 1
+LOCAL_COMPUTE_URL=http://localhost:6500 pnpm dev     # terminal 2 (PowerShell: $env:LOCAL_COMPUTE_URL="http://localhost:6500"; pnpm dev)
+```
+
+**Check:** create a definition from the sample at http://localhost:3000, press **Run**, and see values on the wires. The panel says that the results are samples.
+
+The converter and the solver are real here; only Rhino is replaced. If you have Rhino on Windows, point `LOCAL_COMPUTE_URL` at your own Rhino.Compute to get real results without a sandbox.
+
+> **Worth knowing:** there is no database to install. Without `DATABASE_URL`, the app uses PGlite, which is Postgres compiled to WebAssembly, with its files in `.data/db`. The same Drizzle schema and migrations run on Neon.
+
+## 2. Deploy to Vercel
+
+1. Create a Vercel project from this repository. `vercel.json` already sets the build command.
+2. Create a Neon project and copy its **pooled** connection string.
+3. In the project's **Storage** tab, create a **Blob** store with **private** access and connect it. Plugins and run results go there, and Vercel adds its settings to the project by itself.
+4. Add these environment variables in **Settings > Environment Variables**:
+
+| Variable | Value |
+|---|---|
+| `DATABASE_URL` | The Neon connection string. The build creates the tables |
+| `APP_PASSWORD` | A password you choose. Without it, a deployed app answers 503 |
+| `CORE_HOUR_BILLING_TOKEN` | From Rhino Accounts, the same as in Compute-Container-Test |
+| `BASE_IMAGE` | See step 3 |
+
+`NODE_AUTH_TOKEN` is optional: a classic GitHub token with `read:packages`, to install NodePen releases from GitHub Packages. Without it, the build packs them from their Git tag.
+
+**Check:** the site asks for a password, and `/api/status` shows `"database":"postgres"` and an empty `missing` list once step 3 is done.
+
+## 3. Make the base image available
+
+Sandboxes start from a small Ubuntu image in Vercel's registry, and images belong to a project. Choose one:
+
+- **Build it for this project:** `vercel link`, then `cd image && vercel vcr build docker image rhino-base:noble --push -- --provenance=false`. Set `BASE_IMAGE=rhino-base:noble`.
+- **Reuse the one from Compute-Container-Test:** share that repository with this project, and set `BASE_IMAGE=<team>/<project>/rhino-base:noble`.
+
+**Check:** **Workspaces > Grasshopper > Build** goes through "Building the base snapshot". This installs Rhino and takes several minutes, once. Later runs start from the snapshot.
+
+> **Worth knowing:** a snapshot's name contains a hash of `vm/` and of the workspace's packages and plugins. Change `install.sh`, or add a plugin, and the next run builds a new snapshot by itself. There is no version number to raise.
+
+> **Worth knowing:** a request to a host that the sandbox may not reach can wait for its timeout, so it looks like a hang. NuGet normally asks `digicert.com` whether a package's certificate was revoked, which is why `install.sh` sets `NUGET_CERT_REVOCATION_MODE=offline`. Signatures are still checked.
+
+To use sandboxes from your own machine, run `vercel env pull .env` and leave `LOCAL_COMPUTE_URL` empty.
+
+## 4. Add an editor version
+
+Add an entry to `editors/versions.json`, either with a release or with a commit:
+
+```json
+{ "id": "vue-next", "label": "Vue 0.0.2", "description": "The next release", "flavor": "vue", "release": "0.0.2" }
+{ "id": "my-branch", "label": "My branch", "description": "Trying a new wire style", "flavor": "vue", "ref": "<full commit hash>", "layer": "src/packages/nuxt" }
+```
+
+Then run `pnpm editors:build <id>`. To try commits that you haven't pushed, set `NODEPEN_REPO` to the path of your local checkout.
+
+Leave `layer` out for `"flavor": "react"`. If a version has other props than its neighbours, the place to adapt it is `editors/host-vue` or `editors/host-react`.
+
+**Check:** the new version is in the editor menu, and a definition keeps its content when you switch to it.
+
+## 5. Make a workspace with plugins
+
+1. **Workspaces > New workspace**. List packages from Yak with their versions, if you need any.
+2. On its page, drop a `.gha`, or a `.zip` with the `.gha` and its libraries.
+3. The build starts by itself. It installs everything in the workspace's own snapshot, starts Grasshopper once, and lists the components it finds.
+
+**Check:** the plugin's components are on the workspace page, and in the editor of a definition in that workspace.
+
+To offer only some of a plugin's components, choose **Show only those marked for NodePen** and mark them in the plugin with a Grasshopper keyword:
+
+```csharp
+public class ScatterComponent : GH_Component
+{
+    public override IEnumerable<string> Keywords => ["NodePen"];
+    // ...
+}
+```
+
+> **Worth knowing:** a keyword is plain Grasshopper, so your plugin needs no reference to NodePen. `vm/nodepen-library/LibraryComponent.cs` is what reads it: a component that asks Grasshopper's component server what is loaded.
+
+Build plugins for `net7.0` or later without Windows-only libraries such as WinForms, because the sandbox runs Linux. McNeel says [not to expect third-party plugins to work there yet](https://developer.rhino3d.com/guides/compute/compute-linux-getting-started/), so start with a small one of your own.
+
+The page also shows usage. Sandbox runs and runtimes are Vercel's own numbers, and storage is what the workspace has in the Blob store.
+
+**Spend** is an estimate from those numbers and the list prices in `shared/prices.ts`. Update that file when prices change; amounts that are already stored stay as they are. The table below it has the cost of each run, and a definition has the same table under **Runs** in its menu.
+
+### Give it a look
+
+Pick a **theme** in the workspace's form. To add your own, copy an entry in `shared/themes.ts`: the `editor` part takes [NodePen's CSS variables](https://github.com/Adaptive-Network/nodepen-nodes/blob/main/lat.md/theme.md), such as `--np-canvas` and `--np-node-radius`, and the `app` part has the few colours that NodePen has no name for. It then appears in the form by itself.
+
+## 6. Change the database
+
+Edit `server/db/schema.ts`, then `pnpm db:generate`, and commit the new file in `server/db/migrations`. Local databases migrate when the app starts, Neon when Vercel builds.
+
+## Troubleshooting
+
+| You see | Do this |
+|---|---|
+| "Loading the editor" never ends | `pnpm editors:build` |
+| `Cannot find module ... vm-assets.gen` | `pnpm vm:embed` |
+| `nodepen-solve gave no result. Did you run pnpm vm:build?` | `pnpm vm:build` |
+| `BASE_IMAGE` can't be found | Images belong to a project. See step 3 |
+| "Couldn't start the run" with an authorization error locally | `VERCEL_OIDC_TOKEN` expired: `vercel env pull .env` |
+| A build succeeds, but a plugin has no components | Read the Compute lines in the build's log. Grasshopper says there why it didn't load the plugin |
+| Runs are refused with `BLOB_STORE_ID` missing | Connect a Blob store. See step 2 |
+| A node is missing from the results | The messages of the run say which nodes the converter left out |
+
+## Checks before you commit
+
+```bash
+pnpm test && pnpm typecheck && lat check
+```

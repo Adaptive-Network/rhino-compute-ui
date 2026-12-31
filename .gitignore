@@ -1,0 +1,17 @@
+node_modules
+.nuxt
+.output
+.data
+.vercel
+.workflow-data
+.env
+.env.*
+!.env.example
+*.log
+# Built from pinned commits by scripts/
+public/editors
+vm/nodepen-grasshopper
+server/compute/vm-assets.gen.ts
+vm/**/bin
+vm/**/obj
+/.swc

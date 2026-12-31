@@ -1,0 +1,5 @@
+name: nodepen-library
+version: 1.0.0
+authors:
+- Adaptive Network
+description: Describes every loaded component as a NodePen template.
