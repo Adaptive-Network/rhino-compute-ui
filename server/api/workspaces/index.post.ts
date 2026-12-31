@@ -2,8 +2,7 @@ import { countTemplates } from "../../compute/store";
 
 export default defineEventHandler(async (event) => {
   const body = await readObject(event);
-  const db = await useDb();
-  const [workspace] = await db.insert(tables.workspaces).values({
+  const [workspace] = await asUser(event, (db) => db.insert(tables.workspaces).values({
     id: crypto.randomUUID(),
     ownerId: requireUser(event).id,
     name: toName(body.name),
@@ -13,7 +12,7 @@ export default defineEventHandler(async (event) => {
     componentFilter: toComponentFilter(body.componentFilter ?? "all"),
     theme: toWorkspaceTheme(body.theme ?? "user"),
     ownTemplates: body.templates ? toTemplates(body.templates) : null,
-  }).returning({ id: tables.workspaces.id });
+  }).returning({ id: tables.workspaces.id }));
   await countTemplates(workspace!.id);
   return workspace;
 });

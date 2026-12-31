@@ -123,7 +123,18 @@ Every user has a theme under **Settings**, and a workspace can have a preset of 
 
 Edit `server/db/schema.ts`, then `pnpm db:generate`, and commit the new file in `server/db/migrations`. Local databases migrate when the app starts, Neon when Vercel builds.
 
-A new API route has to limit its query to the user, with `ownWorkspace(event, id)` for one workspace or `ownedBy(db, requireUser(event))` for things inside them. A test fails if you forget.
+A new API route has to limit its query to the user, with `ownWorkspace(event, id)` for one workspace or `ownedBy(db, requireUser(event))` for things inside them. It also has to run that query with `asUser(event, (db) => ...)`, so that Postgres checks it too. A test fails if you forget either.
+
+A new table needs two things for that: a policy in `schema.ts` (copy `own(...)` from a table like it), and by hand in the generated migration a `GRANT` to `app_user`. Without the grant you get `permission denied for table ...`.
+
+> **Worth knowing:** `asUser` is a transaction that starts with two settings: who the user is, and `role = app_user`. Postgres then adds the policy to every query as if it were another `where`. To see it work, run this in Neon's SQL editor with a real user id:
+>
+> ```sql
+> begin;
+> select set_config('app.user_id', '<id from the users table>', true), set_config('role', 'app_user', true);
+> select id, name from workspaces; -- only theirs
+> rollback;
+> ```
 
 ## Troubleshooting
 

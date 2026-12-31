@@ -2,7 +2,7 @@
 import { and, count, eq, inArray, isNotNull, isNull, max, min, sql } from "drizzle-orm";
 import { rhinoUsd, sandboxUsd, snapshotUsd } from "../../shared/prices.ts";
 import type { Spend, WorkspaceUsage } from "../../shared/runs.ts";
-import { useDb } from "../db/index.ts";
+import { type Db, useDb } from "../db/index.ts";
 import { definitions, rhinoStarts, runs, sandboxes, snapshots } from "../db/schema.ts";
 import { folderSize, workspaceFolder } from "./files.ts";
 import { type SandboxRecord, endSandbox, findSnapshot, listSandboxes, removeSandbox } from "./sandbox.ts";
@@ -79,8 +79,8 @@ export async function retireSandbox(name: string, { end, remove, list }: Remover
 }
 
 /** What each of these workspaces has spent. They may be deleted ones, or `SHARED`. */
-export async function spendByWorkspace(workspaceIds: string[]): Promise<Record<string, Spend>> {
-  const db = await useDb();
+export async function spendByWorkspace(workspaceIds: string[], database?: Db): Promise<Record<string, Spend>> {
+  const db = database ?? (await useDb());
   const sum = (column: unknown) => sql`sum(${column})`.mapWith(Number);
   const [used, stored] = await Promise.all([
     db.select({ workspaceId: sandboxes.workspaceId, vercelUsd: sum(sandboxes.vercelUsd), rhinoUsd: sum(sandboxes.rhinoUsd) }).from(sandboxes)

@@ -7,19 +7,20 @@ import { joinParts } from "../../../compute/store";
 /** Checks the file. One that can't be used is deleted right away. */
 export default defineEventHandler(async (event) => {
   const id = uuidParam(event);
-  const db = await useDb();
-  const [plugin] = await db.select().from(tables.plugins).where(and(eq(tables.plugins.id, id), inArray(tables.plugins.workspaceId, ownedBy(db, requireUser(event)))));
+  const [plugin] = await asUser(event, (db) => db.select().from(tables.plugins).where(and(eq(tables.plugins.id, id), inArray(tables.plugins.workspaceId, ownedBy(db, requireUser(event))))));
   if (!plugin) throw notFound("Upload");
   const content = await joinParts(id);
   try {
     if (content.length !== plugin.size) throw new PluginError("The upload isn't complete. Try again");
     toYak(plugin.fileName, content, id);
   } catch (error) {
-    await db.delete(tables.plugins).where(eq(tables.plugins.id, id));
+    await asUser(event, (db) => db.delete(tables.plugins).where(eq(tables.plugins.id, id)));
     throw error instanceof PluginError ? invalid(error.message) : error;
   }
   await putFile(pluginPath(plugin.workspaceId, id), content);
-  await db.update(tables.plugins).set({ sha256: createHash("sha256").update(content).digest("hex") }).where(eq(tables.plugins.id, id));
-  await db.delete(tables.pluginParts).where(eq(tables.pluginParts.pluginId, id));
+  await asUser(event, async (db) => {
+    await db.update(tables.plugins).set({ sha256: createHash("sha256").update(content).digest("hex") }).where(eq(tables.plugins.id, id));
+    await db.delete(tables.pluginParts).where(eq(tables.pluginParts.pluginId, id));
+  });
   return { id };
 });

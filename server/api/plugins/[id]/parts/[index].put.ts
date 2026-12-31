@@ -8,11 +8,12 @@ export default defineEventHandler(async (event) => {
   if (!Number.isInteger(index) || index < 0 || index >= Math.ceil(MAX_PLUGIN / PART_SIZE)) throw invalid("Bad part number");
   const content = await readRawBody(event, false);
   if (!content?.length || content.length > PART_SIZE) throw invalid("Bad part size");
-  const db = await useDb();
-  const [plugin] = await db.select({ id: tables.plugins.id }).from(tables.plugins).where(and(eq(tables.plugins.id, pluginId), inArray(tables.plugins.workspaceId, ownedBy(db, requireUser(event))), isNull(tables.plugins.sha256)));
-  if (!plugin) throw notFound("Upload");
-  // A part that is sent again replaces itself.
-  await db.insert(tables.pluginParts).values({ pluginId, index, content })
-    .onConflictDoUpdate({ target: [tables.pluginParts.pluginId, tables.pluginParts.index], set: { content } });
+  await asUser(event, async (db) => {
+    const [plugin] = await db.select({ id: tables.plugins.id }).from(tables.plugins).where(and(eq(tables.plugins.id, pluginId), inArray(tables.plugins.workspaceId, ownedBy(db, requireUser(event))), isNull(tables.plugins.sha256)));
+    if (!plugin) throw notFound("Upload");
+    // A part that is sent again replaces itself.
+    await db.insert(tables.pluginParts).values({ pluginId, index, content })
+      .onConflictDoUpdate({ target: [tables.pluginParts.pluginId, tables.pluginParts.index], set: { content } });
+  });
   return { index };
 });
