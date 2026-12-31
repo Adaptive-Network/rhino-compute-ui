@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { NodesApp } from "../dist/index.mjs";
-import "../dist/styles.css";
+import { NodesApp } from "nodepen";
+import "nodepen/styles.css";
 import type { EditorProps } from "./editor-protocol";
 import { connect, send } from "./bridge";
 
