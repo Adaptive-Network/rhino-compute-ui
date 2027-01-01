@@ -112,7 +112,7 @@ Requests that arrive together still create one user with one workspace. Workspac
 
 ### Every route asks whose it is
 
-A check of the source: every API route uses the user or their workspace, except for signing in and out and the status. A new route that forgets it fails here.
+A check of the source: every API route uses the user or their workspace, except for signing in and out, the status, and Stripe's webhook, which checks a signature. A new route that forgets it fails here.
 
 ### Own themes
 
@@ -121,6 +121,46 @@ A user's colours win over the preset's, in light and dark apart, and input that 
 ### Themes inside themes
 
 A swatch with another theme than the page resets every variable that it doesn't set itself.
+
+## Credit
+
+Mistakes here take money from people, or let them run for free. [[scripts/fake-stripe.mjs]] stands in for Stripe.
+
+### Off without a key
+
+Without a key for Stripe, runs need no credit, and setting one later doesn't charge for them. A margin that isn't a sensible number is an error.
+
+### Hold, then cost
+
+A run without credit is refused. Otherwise an amount is set aside, and the cost with the margin of that time replaces it once the sandbox has stopped. A run without a sandbox gives all of it back when it ends.
+
+### Charged by the sync
+
+Recording what a sandbox used charges its run, without the workflow having to do it.
+
+### Many runs at once
+
+Eight runs started at the same moment with credit for three: three start.
+
+### Who pays
+
+A build is taken from the workspace's owner also when someone else's run caused it, the shared base from nobody, and nothing from admins.
+
+### Paid once
+
+Coming back from Stripe without paying adds nothing, and neither does an event with a wrong signature or someone else's payment. The webhook twice and the page at the same time add it once.
+
+### Money that goes back
+
+Partial and full refunds, also in the wrong order or before the payment was noticed, and disputes that are lost or won, leave the right balance.
+
+### Test money stays test money
+
+Credit from test mode can't pay for runs once the real key is set.
+
+### Nobody gives themselves credit
+
+Users see only their own credit and payments, and can't add, change or delete any.
 
 ## Courses
 

@@ -1,5 +1,5 @@
-// Before anyone has signed in, only these answer: signing in itself, and the icons of that page.
-const PUBLIC = ["/api/auth/", "/api/_nuxt_icon/"];
+// Without a user, only these answer: signing in itself, the icons of that page, and Stripe, whose requests are signed.
+const PUBLIC = ["/api/auth/", "/api/_nuxt_icon/", "/api/stripe/webhook"];
 
 /** Finds out who is asking. Pages and scripts are public, because they hold no data. */
 // @lat: [[architecture#Architecture#Access]]

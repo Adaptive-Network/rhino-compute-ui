@@ -9,6 +9,7 @@ This directory defines the high-level concepts, business logic, and architecture
 - [[layout]] — Sidebar and footer around every page
 - [[editors]] — The NodePen editor: its package, styles and history
 - [[workspaces]] — Plugins, their components and snapshots, and usage
+- [[credit]] — What users pay in advance, and what runs take from it
 - [[storage]] — What is stored, where, and how saving works
 - [[runs]] — What happens from Run to results on the canvas
 - [[tests]] — What is covered by automated tests, and what is not

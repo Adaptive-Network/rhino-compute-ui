@@ -192,6 +192,22 @@ A new table needs two things for that: a policy in `schema.ts` (copy `own(...)` 
 > rollback;
 > ```
 
+## 11. Let users pay for their runs
+
+Runs are free for users until you do this. Try it on your own machine first, without a Stripe account: run `pnpm fake-stripe`, and start the app with `STRIPE_SECRET_KEY=sk_test_local` and `STRIPE_WEBHOOK_SECRET=whsec_local`. **Credit** appears in the sidebar of everyone who isn't an admin.
+
+For Stripe's test mode:
+
+1. In a Stripe sandbox, copy the secret key (`sk_test_...`).
+2. Add a webhook for `https://<your app>/api/stripe/webhook` with these events: `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.expired`, `charge.refunded`, `charge.dispute.funds_withdrawn` and `charge.dispute.funds_reinstated`. Copy its signing secret.
+3. In Vercel, set `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET`, and `CREDIT_MARGIN_PERCENT` if users should pay more than the cost. Deploy again.
+
+**Check:** sign in as someone who isn't an admin, press **Credit > $10**, and pay with the card `4242 4242 4242 4242`. The credit is there when you come back. In Stripe, the webhook shows a 200.
+
+Test cards are free for anyone, but the runs they pay for still cost you money. So keep `ALLOWED_EMAILS` short while the app is in test mode. Before you switch to the real key, sort out tax and your terms, because you are the seller of the credit.
+
+> **Worth knowing:** the webhook and the page that people come back to both add the credit, and either can be first, late or repeated. What keeps that right is not a check in code but a unique index on `(payment_id, kind)` with `on conflict do nothing`. It is the same idea as an idempotent consumer in MassTransit, with the database as the inbox.
+
 ## Troubleshooting
 
 | You see | Do this |
@@ -204,6 +220,9 @@ A new table needs two things for that: a policy in `schema.ts` (copy `own(...)` 
 | "Couldn't start the run" with an authorization error locally | `VERCEL_OIDC_TOKEN` expired: `vercel env pull .env` |
 | "Couldn't check your permissions" | OpenFGA can't be reached. Look at the logs of the `openfga` service, or start `pnpm fga` |
 | "Permissions aren't set up yet" | `OPENFGA_URL` is missing. See step 4, and on Vercel step 2 |
+| "You don't have enough credit for a run" | Top up under **Credit**, or remove `STRIPE_SECRET_KEY` to make runs free |
+| Stripe's webhook gets 400 | `STRIPE_WEBHOOK_SECRET` is from another webhook, or from the other mode |
+| Stripe's webhook gets 401 on a preview | Vercel's Deployment Protection stops it before the app. Use the production address, or a bypass |
 | A build succeeds, but a plugin has no components | Read the Compute lines in the build's log. Grasshopper says there why it didn't load the plugin |
 | Runs are refused with `BLOB_STORE_ID` missing | Connect a Blob store. See step 2 |
 | A node is missing from the results | The messages of the run say which nodes the converter left out |

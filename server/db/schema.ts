@@ -2,6 +2,7 @@ import { type SQL, sql } from "drizzle-orm";
 import { type AnyPgColumn, bigint, bigserial, boolean, customType, doublePrecision, index, integer, jsonb, pgPolicy, pgRole, pgTable, primaryKey, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
 import type { Instruction } from "@adaptive-network/nodepen-core";
 import { DEFAULT_DAILY_RUNS } from "../../shared/courses.ts";
+import type { CreditKind, PaymentStatus } from "../../shared/credit.ts";
 import type { LibraryTemplate, NodePenDocument, NodeTemplate } from "../../shared/nodepen.ts";
 import type { Theme } from "../../shared/themes.ts";
 import { FIRST_ROLES, type OrganisationRole, type OrganisationType, type Role } from "../../shared/roles.ts";
@@ -529,3 +530,47 @@ export const snapshots = pgTable("snapshots", {
   createdAt,
   removedAt: timestamp({ withTimezone: true }),
 }, (table) => [readable(ofMySpace(table.workspaceId))]);
+
+/** A top-up that someone started at Stripe. Only the server itself changes this and the next table, see server/compute/credit.ts. */
+// @lat: [[credit#Credit#Top-ups]]
+export const payments = pgTable("payments", {
+  id: uuid().primaryKey().defaultRandom(),
+  userId: text().notNull().references(() => users.id),
+  /** US cents. */
+  cents: integer().notNull(),
+  /** Paid with real money, and not in Stripe's test mode. */
+  isLive: boolean().notNull(),
+  status: text().$type<PaymentStatus>().notNull().default("open"),
+  /** Of Stripe's checkout page. */
+  sessionId: text().unique(),
+  /** Of the payment itself, which refunds and disputes name. */
+  paymentIntentId: text().unique(),
+  createdAt,
+  paidAt: timestamp({ withTimezone: true }),
+}, (table) => [index().on(table.userId), readable(sql`${table.userId} = ${me}`)]);
+
+/** What was added to and taken from someone's credit. The balance is the sum, and isn't stored. */
+// @lat: [[credit#Credit#Balance]]
+export const creditEntries = pgTable("credit_entries", {
+  id: uuid().primaryKey().defaultRandom(),
+  userId: text().notNull().references(() => users.id),
+  kind: text().$type<CreditKind>().notNull(),
+  /** Millionths of a dollar: positive for what was added. */
+  micros: bigint({ mode: "number" }).notNull(),
+  /** Credit from test payments is worth nothing once real ones are on, so each has its own balance. */
+  isLive: boolean().notNull(),
+  /** No foreign key, so that it stays when the run is deleted. */
+  runId: uuid(),
+  /** What came on top of a run's cost, as it was when the run started. */
+  marginPercent: doublePrecision().notNull().default(0),
+  /** The run has ended, and `micros` is its cost. Until then it is a hold. */
+  isSettled: boolean().notNull().default(true),
+  paymentId: uuid().references(() => payments.id),
+  createdAt,
+}, (table) => [
+  index().on(table.userId, table.createdAt),
+  // Stripe and the workflow may both say the same thing twice.
+  unique().on(table.runId, table.kind),
+  unique().on(table.paymentId, table.kind),
+  readable(sql`${table.userId} = ${me}`),
+]);

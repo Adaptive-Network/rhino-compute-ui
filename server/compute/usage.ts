@@ -4,6 +4,7 @@ import { rhinoUsd, sandboxUsd, snapshotUsd } from "../../shared/prices.ts";
 import type { Spend, WorkspaceUsage } from "../../shared/runs.ts";
 import { type Db, useDb } from "../db/index.ts";
 import { definitions, rhinoStarts, runs, sandboxes, snapshots, workspaces } from "../db/schema.ts";
+import { settleRuns } from "./credit.ts";
 import { folderSize, workspaceFolder } from "./files.ts";
 import { type SandboxRecord, endSandbox, findSnapshot, listSandboxes, removeSandbox } from "./sandbox.ts";
 import { computeTarget } from "./target.ts";
@@ -50,6 +51,7 @@ async function saveRecords(records: SandboxRecord[]) {
     target: [sandboxes.name, sandboxes.createdAt],
     set: { durationMs: sql`excluded.duration_ms`, activeCpuMs: sql`excluded.active_cpu_ms`, isFinal: sql`excluded.is_final`, vercelUsd: sql`excluded.vercel_usd`, rhinoUsd: sql`excluded.rhino_usd` },
   });
+  await settleRuns(records.flatMap(({ runId }) => runId ?? []));
 }
 
 /** Call it just before Rhino starts. A repeated step keeps the first time, because Rhino may be running since then. */

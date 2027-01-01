@@ -1,5 +1,6 @@
 import { and, eq } from "drizzle-orm";
 import { getRun } from "workflow/api";
+import { settleRuns } from "../../../compute/credit";
 import { runName } from "../../../compute/policy";
 import { stopRun } from "../../../compute/sandbox";
 import { releaseImages } from "../../../compute/store";
@@ -18,5 +19,6 @@ export default defineEventHandler(async (event) => {
     await releaseImages(id);
     await syncSandboxes(run.workspaceId).catch(() => {}); // Its cost counts too.
   }
+  await settleRuns([id], true);
   return { cancelled: true };
 });

@@ -11,9 +11,10 @@ const { organisations, invitations, canCreate } = useOrganisations();
 const toast = useToast();
 const mode = useColorMode();
 
+const { credit, refresh: refreshCredit } = useCredit();
 const { data: courses, refresh } = useCourses();
 // The order follows what the user does, and a page is where they do it.
-watch(() => route.path, () => refresh());
+watch(() => route.path, () => { refresh(); refreshCredit(); });
 const mine = computed(() => (courses.value ?? []).filter((course) => course.isOwn || course.isAssisted || course.isEnrolled)
   .sort((a, b) => +new Date(b.lastActiveAt) - +new Date(a.lastActiveAt)).slice(0, MOST_COURSES));
 
@@ -25,6 +26,7 @@ const items = computed<NavigationMenuItem[]>(() => [
   { label: "Definitions", icon: "i-lucide-workflow", to: "/definitions", active: route.path.startsWith("/definitions") && !page.value.courseId },
   { label: "Workspaces", icon: "i-lucide-blocks", to: "/workspaces" },
   { label: "Runs", icon: "i-lucide-activity", to: "/runs" },
+  ...(credit.value?.isOn && credit.value.needsCredit ? [{ label: "Credit", icon: "i-lucide-wallet", to: "/credit", badge: formatCredit(credit.value.micros) }] : []),
   ...(canCreate.value || organisations.value.length || invitations.value.length
     ? [{ label: "Organisations", icon: "i-lucide-building-2", to: "/organisations", badge: invitations.value.length || undefined }] : []),
   ...(can.manage.value ? [{ label: "People", icon: "i-lucide-users", to: "/people" }] : []),

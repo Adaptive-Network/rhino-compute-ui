@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 import type { H3Event } from "h3";
 import { start } from "workflow/api";
+import { holdCredit, settleRuns } from "../compute/credit";
 import { missingSettings } from "../compute/target";
 import type { Db } from "../db/index";
 import type { runs } from "../db/schema";
@@ -13,15 +14,23 @@ export async function startRun(event: H3Event, values: Omit<typeof runs.$inferIn
 
   const [run] = await asUser(event, async (db) => {
     const payerId = (await check?.(db)) ?? null;
-    return db.insert(tables.runs).values({ ...values, userId: requireUser(event).id, payerId }).returning({ id: tables.runs.id });
+    return db.insert(tables.runs).values({ ...values, userId: requireUser(event).id, payerId }).returning({ id: tables.runs.id, payerId: tables.runs.payerId });
   });
+  // Not in that transaction, because users can't write to credit. Nothing has started yet, so a refused run can go again.
+  const isHeld = await holdCredit(run!.payerId ?? requireUser(event).id, run!.id).catch((error) => void console.error(error));
+  if (!isHeld) {
+    await (await useDb()).delete(tables.runs).where(eq(tables.runs.id, run!.id));
+    if (isHeld === undefined) throw createError({ statusCode: 503, statusMessage: "Couldn't check the credit for this run. Try again in a moment" });
+    throw createError({ statusCode: 402, statusMessage: run!.payerId ? "This run comes with the course, but its instructor is out of credit. Let them know" : "You don't have enough credit for a run. Top up under Credit" });
+  }
   const update = (set: Partial<typeof runs.$inferInsert>) => asUser(event, (db) => db.update(tables.runs).set(set).where(eq(tables.runs.id, run!.id)));
   try {
     const { runId } = await start(values.kind === "solve" ? solveDefinition : buildWorkspace, [run!.id]);
     await update({ workflowRunId: runId });
   } catch (error) {
     await update({ status: "failed", error: (error as Error).message, finishedAt: new Date() });
+    await settleRuns([run!.id], true);
     throw error;
   }
-  return run!;
+  return { id: run!.id };
 }

@@ -15,6 +15,7 @@
     "fga:model": "node scripts/embed-model.mjs",
     "fake-compute": "node scripts/fake-compute.mjs",
     "fake-auth": "node scripts/fake-auth.mjs",
+    "fake-stripe": "node scripts/fake-stripe.mjs",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
     "typecheck": "nuxt typecheck",
@@ -36,6 +37,7 @@
     "nuxt": "^4.7.1",
     "postgres": "^4.2.0",
     "rhino3dm": "^8.35.0",
+    "stripe": "^23.4.0",
     "tailwindcss": "^4.3.5",
     "workflow": "^5.13.2"
   },

@@ -7,6 +7,7 @@ import type { Package, RunEvent, RunTimings, SolveOutput } from "../../shared/ru
 import { readLibraryLocally, solveLocally } from "../compute/local.ts";
 import { baseName, imageName, runName } from "../compute/policy.ts";
 import { toYak } from "../compute/plugin.ts";
+import { settleRuns } from "../compute/credit.ts";
 import * as sandbox from "../compute/sandbox.ts";
 import { claimImage, finishRun, loadPlugins, loadRun, markReady, readPlugin, releaseImages, removeOldImages, saveLibrary, templatesOf } from "../compute/store.ts";
 import { computeTarget } from "../compute/target.ts";
@@ -45,7 +46,7 @@ export async function solveDefinition(runId: string) {
     await failStep(runId, messageOf(error), startedAt);
   } finally {
     if (plan?.target === "vercel") await stopRunStep(plan.box, plan.workspaceId);
-    await closeStep();
+    await closeStep(runId);
   }
 }
 
@@ -77,7 +78,7 @@ export async function buildWorkspace(runId: string) {
     await failStep(runId, messageOf(error), startedAt);
   } finally {
     if (plan?.target === "vercel") await stopRunStep(plan.box, plan.workspaceId);
-    await closeStep();
+    await closeStep(runId);
   }
 }
 
@@ -145,8 +146,9 @@ async function emitStep(...events: RunEvent[]) {
   await emit(...events);
 }
 
-async function closeStep() {
+async function closeStep(runId: string) {
   "use step";
+  await settleRuns([runId], true);
   await getWritable().close();
 }
 

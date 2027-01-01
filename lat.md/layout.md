@@ -6,7 +6,7 @@ What surrounds every page after signing in: a sidebar to get around, and a foote
 
 ## Sidebar
 
-The sidebar has the app's pages, the user's courses and their account. Organisations are there for members, admins of the app, and whoever was invited, with the number of open invitations. It collapses to icons, and the browser remembers that.
+The sidebar has the app's pages, the user's courses and their account. **Credit** is there with the balance once runs need it ([[credit]]). Organisations are there for members, admins of the app, and whoever was invited, with the number of open invitations. It collapses to icons, and the browser remembers that.
 
 Under **Courses** are those that the user takes or teaches, the last active first, and at most ten. For a student that is when they last worked in it, and for an instructor when they last changed it. Opening a course doesn't count, so the list doesn't move for just looking.
 
