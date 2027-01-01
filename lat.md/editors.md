@@ -10,6 +10,12 @@ An edit gives a new document, which goes back in as the prop. Results are a prop
 
 [[shared/nodepen.ts]] has loose types for what the app stores and passes along. NodePen's own types are only used at the component.
 
+## Arranging
+
+The button in the page's header lays the nodes out from left to right along their wires, and so does a right click on the canvas. With two or more nodes selected, only those move.
+
+The layout is NodePen's own, made with dagre. The button runs the action in NodePen's store, which comes back as a normal edit. It is off while the editor is locked ([[runs#Runs#Locked editor]]).
+
 ## One per page
 
 NodePen keeps its state in one store per page, so two editors on a page would show the same definition. Showing several side by side needs a store for each editor in `nodepen-nodes` first.
