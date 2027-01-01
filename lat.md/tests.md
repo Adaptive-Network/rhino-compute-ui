@@ -162,7 +162,7 @@ An order with something missing, twice, in the wrong place or from another cours
 
 ### Parts to go
 
-A student's page gets numbers and nothing else. The differences are for who teaches the step, and not for the student, other instructors or an admin who can't see the work.
+A student's page gets numbers and nothing else. The differences are for who teaches the step, and not for the student, other instructors or an admin who can't see the work. Results count only while both runs are of the scripts as they are now.
 
 ### Another workspace
 
@@ -203,6 +203,14 @@ Relays, swapped inputs of an addition, notes, and 1.0 for 1 make no difference. 
 ### Differences
 
 A wrong value, a missing wire, a missing or extra component and a setting each give one difference, without more for what hangs on them.
+
+### Same outputs, other layout
+
+Shared or repeated sliders, typed values, a panel at the end and going on from there don't change an output. Another value, component or graft does.
+
+### Results of runs
+
+Rounding and the names of branches make no difference, but order and grouping do. Geometry in other data is unclear instead of wrong.
 
 ### Counting components
 

@@ -4,11 +4,11 @@ import { and, eq, isNotNull } from "drizzle-orm";
 export default defineEventHandler(async (event) => {
   const user = requireUser(event);
   const { definitions } = tables;
-  const [work] = await asUser(event, (db) => db.select({ document: definitions.document, stepId: definitions.stepId }).from(definitions)
+  const [work] = await asUser(event, (db) => db.select({ id: definitions.id, document: definitions.document, stepId: definitions.stepId }).from(definitions)
     .where(and(eq(definitions.id, uuidParam(event)), isNotNull(definitions.stepId), visibleTo(db, user))));
   if (!work) throw notFound("Definition");
   const step = await taughtStep(event, work.stepId!);
-  const found = await differencesOf(step.id, work.document);
+  const [found, ran] = await Promise.all([differencesOf(step.id, work.document), resultsOf(step.id, work.id)]);
   if (!found) throw notFound("Finished version");
-  return found;
+  return { ...found, ...ran! };
 });
