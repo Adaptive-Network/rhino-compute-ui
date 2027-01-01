@@ -10,6 +10,8 @@ An edit gives a new document, which goes back in as the prop. Results are a prop
 
 [[shared/nodepen.ts]] has loose types for what the app stores and passes along. NodePen's own types are only used at the component.
 
+The components are in a collapsible sidebar in the editor, by Grasshopper tab and plugin. It lists the templates that the page passes, so in a step it has only what the step offers ([[courses#Courses#The editor of a step]]).
+
 ## Arranging
 
 The button in the page's header lays the nodes out from left to right along their wires, and so does a right click on the canvas. With two or more nodes selected, only those move.
