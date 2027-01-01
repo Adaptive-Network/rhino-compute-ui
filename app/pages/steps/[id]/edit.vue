@@ -9,7 +9,7 @@ const confirm = useOverlay().create(ConfirmDelete);
 const { data: step, error } = await useFetch(`/api/steps/${id}`, { key: `step-${id}`, getCachedData: () => undefined });
 if (!step.value?.setup) throw createError({ statusCode: error.value?.status ?? 404, statusMessage: error.value ? errorText(error.value) : "Step not found", fatal: true });
 const { title, content, needsRun, setup, courseId } = step.value;
-useHead({ title: `Edit ${title}` });
+usePage(() => ({ title: `Edit ${title}`, parent: { label: step.value!.course, to: `/courses/${courseId}` }, courseId }));
 
 const form = reactive({ title, content, needsRun, definitionId: setup.definitionId, solutionId: setup.solutionId });
 const saved = ref(JSON.stringify(form));

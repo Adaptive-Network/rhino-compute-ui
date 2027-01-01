@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ROLES, type RoleChoice } from "#shared/roles";
 
-useHead({ title: "People" });
+usePage("People");
 const toast = useToast();
 const { data: people, error, refresh } = useFetch("/api/users", { key: "people", getCachedData: () => undefined });
 const items = Object.entries(ROLES).map(([value, { label }]) => ({ value, label }));

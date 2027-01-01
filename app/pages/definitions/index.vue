@@ -1,5 +1,5 @@
 <script setup lang="ts">
-useHead({ title: "Definitions" });
+usePage("Definitions");
 </script>
 
 <template><DefinitionList /></template>

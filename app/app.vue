@@ -4,7 +4,7 @@ useHead({ titleTemplate: (title) => (title ? `${title} · Rhino Compute` : "Rhin
 </script>
 
 <template>
-  <UApp :tooltip="{ delayDuration: 300 }">
+  <UApp :tooltip="{ delayDuration: 300 }" :toaster="{ ui: { viewport: 'bottom-14' } }">
     <NuxtLoadingIndicator color="var(--color-mint-400)" />
     <NuxtLayout><NuxtPage /></NuxtLayout>
   </UApp>

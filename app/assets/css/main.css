@@ -44,6 +44,7 @@
   --button: var(--color-mint-300);
   --button-ink: var(--color-ink-900);
   --card-radius: 0.5rem;
+  --footer: 2.5rem;
 }
 
 .dark {

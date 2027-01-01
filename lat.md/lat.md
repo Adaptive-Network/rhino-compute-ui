@@ -3,6 +3,7 @@ This directory defines the high-level concepts, business logic, and architecture
 - [[architecture]] — Goals, components and the decisions behind the design
 - [[accounts]] — Signing in, what belongs to whom, and themes
 - [[courses]] — Courses with chapters, lessons and steps, their editors, progress and insights
+- [[layout]] — Sidebar and footer around every page
 - [[editors]] — The NodePen editor: its package, styles and history
 - [[workspaces]] — Plugins, their components and snapshots, and usage
 - [[storage]] — What is stored, where, and how saving works

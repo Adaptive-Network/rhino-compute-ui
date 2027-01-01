@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { COLORS, type ColorName, type Colors, MAX_CORNERS, type Theme, type ThemeId, colorsOf, contrast, themes } from "#shared/themes";
 
-useHead({ title: "Settings" });
+usePage("Settings");
 const { user, theme, signOut } = useUser();
 const toast = useToast();
 const mode = useColorMode();

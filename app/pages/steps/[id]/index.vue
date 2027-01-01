@@ -8,7 +8,7 @@ if (definitionId) await navigateTo(`/definitions/${definitionId}`, { replace: tr
 const { data: step, error, refresh } = await useFetch(`/api/steps/${id}`, { key: `step-${id}`, getCachedData: () => undefined });
 if (!step.value) throw createError({ statusCode: error.value?.status ?? 500, statusMessage: errorText(error.value), fatal: true });
 if (step.value.isEnrolled && !definitionId) useActiveTime(id);
-useHead({ title: () => step.value?.title });
+usePage(() => ({ title: step.value!.title, parent: { label: step.value!.course, to: `/courses/${step.value!.courseId}` }, courseId: step.value!.courseId }));
 </script>
 
 <template>

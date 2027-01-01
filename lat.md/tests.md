@@ -176,7 +176,7 @@ Two tabs, a report of too much time and work after the step is done don't add mo
 
 ### Runs per day
 
-Of five runs at once only those within the limit start. Yesterday's runs and those that never started don't count, and a student can't change the limit.
+Of five runs at once only those within the limit start. Yesterday's runs and those that never started don't count, and a student can't change the limit. The footer's numbers agree, and someone without a limit gets none.
 
 ### Insights
 
