@@ -2,7 +2,8 @@ import { eq } from "drizzle-orm";
 import type { H3Event } from "h3";
 import { beforeAll, expect, it, vi } from "vitest";
 import { type Db, useDb } from "../server/db/index";
-import { courses, definitions, enrolments, lessons, progress, runs, users, workspaces } from "../server/db/schema";
+import { courses, definitions, enrolments, lessons, progress, runs, sandboxes, users, workspaces } from "../server/db/schema";
+import { spendByWorkspace, spendElsewhere, usageOf } from "../server/compute/usage";
 import { defaultTemplates } from "../server/db/templates";
 import * as access from "../server/utils/access";
 import * as input from "../server/utils/input";
@@ -110,12 +111,36 @@ it("gives each student one copy, which only they change and the instructor sees"
   expect((await as(student, (db) => db.select().from(workspaces))).map((row) => row.id)).toEqual(["ws-student"]);
   expect(await as(stranger, (db) => db.select().from(definitions))).toEqual([]);
 
-  const run = { kind: "solve" as const, definitionId: first, workspaceId: "ws-teacher" };
+  const run = { kind: "solve" as const, definitionId: first, workspaceId: "ws-teacher", userId: "student" };
   await as(student, (db) => db.insert(runs).values(run));
   expect(await refusal(as(student, (db) => db.insert(runs).values({ ...run, workspaceId: "ws-other" })))).toMatch(blocked);
-  expect(await refusal(as(stranger, (db) => db.insert(runs).values(run)))).toMatch(blocked);
+  expect(await refusal(as(stranger, (db) => db.insert(runs).values({ ...run, userId: "stranger" })))).toMatch(blocked);
   const runsOf = (event: H3Event) => as(event, (db) => db.select({ id: runs.id }).from(runs).where(access.runsOf(db, event.context.user!)));
   expect([await runsOf(student), await runsOf(teacher), await runsOf(stranger)].map((list) => list.length)).toEqual([1, 1, 0]);
+});
+
+// @lat: [[tests#Tests#Courses#Who pays for a run]]
+it("counts a run for who started it, and builds for the workspace's owner", async () => {
+  const db = await useDb();
+  const run = { kind: "solve" as const, definitionId: start, workspaceId: "ws-teacher" };
+  // Nobody starts a run on someone else's spend, or hands over their own.
+  for (const userId of ["student", null]) expect(await refusal(as(teacher, (tx) => tx.insert(runs).values({ ...run, userId })))).toMatch(blocked);
+  expect(await refusal(as(student, (tx) => tx.update(runs).set({ userId: "teacher" })))).toMatch(/permission denied/);
+  // An instructor can still cancel a student's run.
+  expect(await as(teacher, (tx) => tx.update(runs).set({ status: "cancelled" }).where(eq(runs.userId, "student")).returning({ id: runs.id }))).toHaveLength(1);
+
+  const box = (name: string, userId: string | null, vercelUsd: number) => ({ name, userId, vercelUsd, workspaceId: "ws-teacher", region: "iad1", vcpus: 1, memoryMb: 1, activeCpuMs: 1, durationMs: 1000, rhinoUsd: 0, createdAt: new Date() });
+  await db.insert(sandboxes).values([box("build", null, 1), box("teacher", "teacher", 2), box("student", "student", 4)]);
+  const spent = (event: H3Event, id: string) => as(event, async (tx) => [(await spendByWorkspace(["ws-teacher"], id, tx))["ws-teacher"]?.vercelUsd, (await spendElsewhere(id, [`ws-${id}`], tx)).vercelUsd]);
+  expect(await spent(teacher, "teacher")).toEqual([3, 0]);
+  expect(await spent(student, "student")).toEqual([4, 4]);
+  expect((await as(teacher, (tx) => tx.select().from(sandboxes))).map((row) => row.name).sort()).toEqual(["build", "teacher"]);
+  expect((await as(student, (tx) => tx.select().from(sandboxes))).map((row) => row.name)).toEqual(["student"]);
+  // As the owner of the tables, whom policies don't apply to.
+  vi.stubEnv("LOCAL_COMPUTE_URL", "");
+  const usage = await usageOf("ws-teacher", "teacher", async function* () { yield* []; });
+  expect(usage).toMatchObject({ sandboxRuns: 2, definitions: 1, spend: { vercelUsd: 3 } });
+  vi.unstubAllEnvs();
 });
 
 // @lat: [[tests#Tests#Courses#Components of a lesson]]
@@ -154,5 +179,7 @@ it("deletes lessons, work and progress with their course, and keeps the starting
   await as(teacher, (db) => db.delete(courses).where(eq(courses.id, course)));
   const db = await useDb();
   expect((await db.select().from(definitions)).map((row) => row.id)).toEqual([start]);
+  // What the student's runs cost is still the student's.
+  expect((await as(student, (tx) => spendElsewhere("student", ["ws-student"], tx))).vercelUsd).toBe(4);
   expect([await db.select().from(progress), await db.select().from(runs), await db.select().from(enrolments)]).toEqual([[], [], []]);
 });

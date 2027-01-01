@@ -67,13 +67,14 @@ async function snapshotOf(name: string) {
 export const SHARED = "_shared";
 
 /** Who a sandbox is for. Usage and spend are split by these tags. */
-export type Owner = { workspaceId: string; runId: string };
-const tagsFor = ({ workspaceId, runId }: Owner) => ({ workspace: workspaceId, run: runId });
+export type Owner = { workspaceId: string; runId: string; /** Who pays, if that isn't simply the workspace's owner. */ userId?: string | null };
+const tagsFor = ({ workspaceId, runId, userId }: Owner): Record<string, string> => ({ workspace: workspaceId, run: runId, ...(userId && { user: userId }) });
 
 export type SandboxRecord = {
   name: string;
   workspaceId: string;
   runId: string | null;
+  userId: string | null;
   createdAt: number;
   region: string;
   vcpus: number;
@@ -90,6 +91,7 @@ const toRecord = (box: Reported): SandboxRecord => {
     name: box.name,
     workspaceId: box.tags?.workspace ?? SHARED,
     runId: box.tags?.run ?? null,
+    userId: box.tags?.user ?? null,
     createdAt: new Date(box.createdAt).getTime(),
     region: box.region ?? "iad1",
     vcpus: cores,

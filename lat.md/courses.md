@@ -8,7 +8,7 @@ A user is a student, an instructor, both, or an admin ([[accounts#Accounts#Roles
 
 [[server/utils/courses.ts#taughtBy]] decides which courses someone may change, for the routes, and policies in [[server/db/schema.ts]] check the same again. An instructor who loses the role also loses the right to change their courses.
 
-Only the instructor of a course can choose the starting definitions of its lessons, not an admin, because they bring a workspace and its bill along.
+Only the instructor of a course can choose the starting definitions of its lessons, not an admin, because students then work in its workspace.
 
 ## Joining
 
@@ -30,7 +30,7 @@ The lesson text is shown with Nuxt UI's editor in its read-only state. It builds
 
 Opening a lesson with an editor gives the student their own copy of the starting definition, made once by [[server/utils/courses.ts#startWork]]. It opens on the same page as any definition, with the lesson beside it.
 
-Work is a definition with a lesson and a learner. It is in the workspace of the instructor, so it runs with the right plugins, and its runs count towards the instructor's spend. When the lesson or its starting definition moves to another workspace, [[server/utils/courses.ts#moveWork]] moves the work too.
+Work is a definition with a lesson and a learner. It is in the workspace of the instructor, so it runs with the right plugins. The student pays for its runs, see [[workspaces#Workspaces#Who pays]]. When the lesson or its starting definition moves to another workspace, [[server/utils/courses.ts#moveWork]] moves the work too.
 
 Only the student can change or run their work. The instructor can open it to look. It isn't among anyone's own definitions, since it belongs with the course. Instructors can try their own lesson the same way, without being counted as a student.
 

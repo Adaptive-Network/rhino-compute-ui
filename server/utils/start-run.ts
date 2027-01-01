@@ -5,12 +5,12 @@ import { missingSettings } from "../compute/target";
 import type { runs } from "../db/schema";
 import { buildWorkspace, solveDefinition } from "../workflows/run";
 
-/** Saves a run and starts its workflow. */
-export async function startRun(event: H3Event, values: Omit<typeof runs.$inferInsert, "id">) {
+/** Saves a run of the user, who pays for it, and starts its workflow. */
+export async function startRun(event: H3Event, values: Omit<typeof runs.$inferInsert, "id" | "userId">) {
   const missing = missingSettings();
   if (missing.length) throw createError({ statusCode: 503, statusMessage: `Runs aren't set up yet. Missing: ${missing.join(", ")}` });
 
-  const [run] = await asUser(event, (db) => db.insert(tables.runs).values(values).returning({ id: tables.runs.id }));
+  const [run] = await asUser(event, (db) => db.insert(tables.runs).values({ ...values, userId: requireUser(event).id }).returning({ id: tables.runs.id }));
   const update = (set: Partial<typeof runs.$inferInsert>) => asUser(event, (db) => db.update(tables.runs).set(set).where(eq(tables.runs.id, run!.id)));
   try {
     const { runId } = await start(values.kind === "solve" ? solveDefinition : buildWorkspace, [run!.id]);

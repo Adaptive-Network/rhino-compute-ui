@@ -104,7 +104,7 @@ onBeforeRouteLeave(() => isRemoved || !isChanged.value || window.confirm("Your c
     <section class="node-card space-y-5 p-5">
       <div class="space-y-1">
         <h2 class="text-lg font-semibold text-highlighted">Editor</h2>
-        <p class="text-muted">Every student gets a copy of the starting definition. It runs in that definition's workspace, with its plugins, and counts towards its spend.</p>
+        <p class="text-muted">Every student gets a copy of the starting definition. It runs in that definition's workspace, with its plugins, and each student's runs count towards their own spend.</p>
       </div>
       <p v-if="isSomeoneElses" class="text-muted">The starting definition and its components belong to the instructor of this course, so only they can change them.</p>
       <template v-else>

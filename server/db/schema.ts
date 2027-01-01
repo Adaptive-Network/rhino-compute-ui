@@ -23,8 +23,8 @@ const myFormerWorkspaces = sql`(select "id" from "former_workspaces" where "owne
 /** Reads and writes only what is the user's own. */
 const own = (rule: SQL) => pgPolicy("own", { for: "all", to: appUser, using: rule, withCheck: rule });
 const readable = (rule: SQL) => pgPolicy("readable", { for: "select", to: appUser, using: rule });
-/** Spend: of the user's workspaces, deleted ones included, and of the base snapshot that everyone shares. */
-const spendOf = (workspaceId: AnyPgColumn) => readable(sql`${workspaceId} in ${myWorkspaces} or ${workspaceId} in ${myFormerWorkspaces} or ${workspaceId} = '_shared'`);
+/** Spend of the user's workspaces, deleted ones included, and of the base snapshot that everyone shares. */
+const ofMySpace = (workspaceId: AnyPgColumn) => sql`(${workspaceId} in ${myWorkspaces} or ${workspaceId} in ${myFormerWorkspaces} or ${workspaceId} = '_shared')`;
 
 const hasRole = (role: Role) => sql.raw(`(select '${role}' = any(string_to_array(current_setting('app.roles', true), ',')))`);
 /** The rows of `courses` that the user may change. */
@@ -109,7 +109,7 @@ export const definitions = pgTable("definitions", {
   editorVersion: text().notNull().$default(() => "vue"),
   /** Goes up with every save, so that a second tab can't silently overwrite the first. */
   revision: integer().notNull().default(1),
-  /** Set for a student's work on a lesson. It stays in the instructor's workspace, which has the plugins and pays. */
+  /** Set for a student's work on a lesson. It stays in the instructor's workspace, which has the plugins. */
   lessonId: uuid().references((): AnyPgColumn => lessons.id, { onDelete: "cascade" }),
   learnerId: text().references(() => users.id),
   createdAt,
@@ -152,7 +152,7 @@ export const lessons = pgTable("lessons", {
   updatedAt,
 }, (table) => [
   index().on(table.courseId, table.position),
-  // Students work in the workspace of this definition and on its bill, so it can't be someone else's.
+  // Students work in the workspace of this definition, so it can't be someone else's.
   pgPolicy("own", {
     for: "all", to: appUser, using: sql`${table.courseId} in ${taughtCourses}`,
     withCheck: sql`${table.courseId} in ${taughtCourses} and (${table.definitionId} is null or ${hasRole("admin")} or ${table.definitionId} in (select "id" from "definitions" where "workspace_id" in ${myWorkspaces}))`,
@@ -195,6 +195,8 @@ export const runs = pgTable("runs", {
   workflowRunId: text(),
   definitionId: uuid().references(() => definitions.id, { onDelete: "cascade" }),
   workspaceId: text().notNull().references(() => workspaces.id, { onDelete: "cascade" }),
+  /** Who started it, and whose spend it is. Empty for runs from before this was kept, which were all by the workspace's owner. */
+  userId: text().references(() => users.id),
   /** What was run, because the definition may change meanwhile. */
   document: jsonb().$type<NodePenDocument>(),
   revision: integer(),
@@ -206,6 +208,8 @@ export const runs = pgTable("runs", {
   createdAt,
   finishedAt: timestamp({ withTimezone: true }),
 }, (table) => [index().on(table.definitionId, table.createdAt), index().on(table.createdAt), own(sql`${table.workspaceId} in ${myWorkspaces}`),
+  // On top of the others: nobody starts a run on someone else's spend. Updates have no grant for this column.
+  pgPolicy("starter", { as: "restrictive", for: "insert", to: appUser, withCheck: sql`${table.userId} = ${me}` }),
   // A student's work runs in the workspace that it is in, and in no other.
   pgPolicy("learner", {
     for: "all", to: appUser, using: sql`${table.definitionId} in (select "id" from "definitions" where "learner_id" = ${me})`,
@@ -240,6 +244,8 @@ export const sandboxes = pgTable("sandboxes", {
   createdAt: timestamp({ withTimezone: true }).notNull(),
   /** Or `SHARED`, for the base snapshot that every workspace uses. */
   workspaceId: text().notNull(),
+  /** Whose spend this is: who started the run. Empty for snapshots and older rows, which are the workspace owner's. */
+  userId: text(),
   runId: uuid(),
   region: text().notNull(),
   vcpus: doublePrecision().notNull(),
@@ -251,7 +257,8 @@ export const sandboxes = pgTable("sandboxes", {
   rhinoUsd: doublePrecision().notNull(),
   /** It has stopped, so its duration won't change any more. */
   isFinal: boolean().notNull().default(false),
-}, (table) => [primaryKey({ columns: [table.name, table.createdAt] }), index().on(table.workspaceId, table.createdAt), index().on(table.runId), spendOf(table.workspaceId)]);
+}, (table) => [primaryKey({ columns: [table.name, table.createdAt] }), index().on(table.workspaceId, table.createdAt), index().on(table.runId), index().on(table.userId),
+  readable(sql`${table.userId} = ${me} or (${table.userId} is null and ${ofMySpace(table.workspaceId)})`)]);
 
 /** When Rhino started in a sandbox. McNeel bills from then until the sandbox stops. Only for the server itself. */
 export const rhinoStarts = pgTable("rhino_starts", {
@@ -268,4 +275,4 @@ export const snapshots = pgTable("snapshots", {
   sizeBytes: bigint({ mode: "number" }).notNull(),
   createdAt,
   removedAt: timestamp({ withTimezone: true }),
-}, (table) => [spendOf(table.workspaceId)]);
+}, (table) => [readable(ofMySpace(table.workspaceId))]);

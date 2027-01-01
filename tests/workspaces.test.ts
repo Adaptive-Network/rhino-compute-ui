@@ -41,7 +41,7 @@ it("offers plugin components by the workspace's filter", () => {
   expect(shown(true, "all")).toEqual(["slider", "marked", "plain"]);
 });
 
-const use = { workspaceId: "default", runId: null, region: "iad1", vcpus: 2, memoryMb: 4096, activeCpuMs: 0 };
+const use = { workspaceId: "default", runId: null, userId: null, region: "iad1", vcpus: 2, memoryMb: 4096, activeCpuMs: 0 };
 
 describe("usage", () => {
   // @lat: [[tests#Tests#Workspaces#Usage outlives Vercel's list]]
@@ -54,14 +54,14 @@ describe("usage", () => {
       for (const item of boxes) { read.push(item.name); yield item; }
     };
     const now = Date.now();
-    expect(await usageOf("default", list(box("b", now - 1000, null, false), box("a", now - 5000, 60_000)))).toMatchObject({ sandboxRuns: 2, averageMs: 60_000, isCurrent: true });
+    expect(await usageOf("default", null, list(box("b", now - 1000, null, false), box("a", now - 5000, 60_000)))).toMatchObject({ sandboxRuns: 2, averageMs: 60_000, isCurrent: true });
     // `b` has finished, and `a` is no longer listed.
-    expect(await usageOf("default", list(box("c", now, 30_000), box("b", now - 1000, 90_000)))).toMatchObject({ sandboxRuns: 3, averageMs: 60_000 });
+    expect(await usageOf("default", null, list(box("c", now, 30_000), box("b", now - 1000, 90_000)))).toMatchObject({ sandboxRuns: 3, averageMs: 60_000 });
     // Nothing older than `c` can still change, so the list isn't read to its end.
-    await usageOf("default", list(box("c", now, 30_000), box("b", now - 1000, 90_000), box("a", now - 5000, 60_000)));
+    await usageOf("default", null, list(box("c", now, 30_000), box("b", now - 1000, 90_000), box("a", now - 5000, 60_000)));
     expect(read).toEqual(["c", "b"]);
     const failing = async function* (): AsyncGenerator<SandboxRecord> { throw new Error("offline"); };
-    expect(await usageOf("default", failing)).toMatchObject({ sandboxRuns: 3, isCurrent: false });
+    expect(await usageOf("default", null, failing)).toMatchObject({ sandboxRuns: 3, isCurrent: false });
   });
 
   // @lat: [[tests#Tests#Workspaces#Files go with their workspace]]
@@ -94,7 +94,7 @@ describe("spend", () => {
     const db = await useDb();
     await db.insert(workspaces).values({ id: "default", name: "Test" });
     const [run] = await db.insert(runs).values({ kind: "build", workspaceId: "default" }).returning();
-    const before = (await spendByWorkspace(["default"])).default ?? { vercelUsd: 0, rhinoUsd: 0 };
+    const before = (await spendByWorkspace(["default"], null)).default ?? { vercelUsd: 0, rhinoUsd: 0 };
     const createdAt = Date.now() - 600_000;
     const box = (name: string, workspaceId: string): SandboxRecord => ({ ...use, name, workspaceId, runId: run!.id, createdAt, durationMs: 660_000, isStopped: true });
     const removed: string[] = [];
@@ -112,7 +112,7 @@ describe("spend", () => {
     expect(await db.select().from(rhinoStarts)).toEqual([]);
 
     const cost = sandboxUsd({ ...use, durationMs: 660_000 });
-    const all = await spendByWorkspace(["default", SHARED]);
+    const all = await spendByWorkspace(["default", SHARED], null);
     expect(all.default!.vercelUsd - before.vercelUsd).toBeCloseTo(2 * cost, 5);
     expect(all.default!.rhinoUsd - before.rhinoUsd).toBeCloseTo(rhinoUsd(2, 60_000), 6);
     expect(all[SHARED]!.vercelUsd).toBeCloseTo(cost, 6);

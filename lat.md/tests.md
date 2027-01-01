@@ -140,6 +140,10 @@ A lesson opens for students who joined and for its instructor. Drafts stay hidde
 
 Starting twice gives the same copy. The student changes and runs it, the instructor only sees it, and the student sees nothing else of the instructor.
 
+### Who pays for a run
+
+A student's run on a lesson is in the student's spend and not the instructor's, who keeps the builds and their own runs. Nobody can start a run in someone else's name or change whose it is.
+
 ### Components of a lesson
 
 The editor offers what the instructor chose plus what the starting definition uses, or everything when nothing was chosen.
@@ -154,7 +158,7 @@ The student, the instructor and admins see it, only the student changes it, and 
 
 ### Deleting a course
 
-Lessons, work, runs and progress go, and the instructor's starting definition stays.
+Lessons, work, runs and progress go, and the instructor's starting definition and what the student spent stay.
 
 ## Row-level security
 

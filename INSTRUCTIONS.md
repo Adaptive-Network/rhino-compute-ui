@@ -123,7 +123,7 @@ Every user has a theme under **Settings**, and a workspace can have a preset of 
 
 **Check:** sign in as a student in a private window, join the course, open the lesson and press **Run**. On the course page, the instructor sees the student's progress and can open their work.
 
-Runs of students count towards the workspace of the starting definition, so give a course a workspace of its own if you want to see what it costs.
+Each run counts towards the spend of who started it, which everyone finds under **Runs**. Builds of the workspace count for the instructor, so press **Build** before students start.
 
 ## 8. Change the database
 

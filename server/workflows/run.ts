@@ -17,7 +17,7 @@ import { vmVersion } from "../compute/vm-assets.gen.ts";
 type LogSource = Extract<RunEvent, { type: "Log" }>["source"];
 type Log = { path: string; source: LogSource; offset: number };
 type Plugin = { id: string; workspaceId: string; fileName: string };
-type Plan = { target: "vercel" | "local"; workspaceId: string; packages: Package[]; plugins: Plugin[]; base: string; image: string; box: string };
+type Plan = { target: "vercel" | "local"; workspaceId: string; userId: string | null; packages: Package[]; plugins: Plugin[]; base: string; image: string; box: string };
 
 // @lat: [[runs#Runs#Solve]]
 export async function solveDefinition(runId: string) {
@@ -31,8 +31,8 @@ export async function solveDefinition(runId: string) {
       return;
     }
     await ensureImage(runId, plan);
-    const { box: name, workspaceId } = plan;
-    await createRunStep(name, plan.image, { workspaceId, runId });
+    const { box: name, workspaceId, userId } = plan;
+    await createRunStep(name, plan.image, { workspaceId, runId, userId });
     const sandboxMs = Date.now() - startedAt;
     const rhinoMs = await startComputeStep(name);
     const command = await startSolveStep(name, runId);
@@ -62,8 +62,8 @@ export async function buildWorkspace(runId: string) {
       return;
     }
     await ensureImage(runId, plan);
-    const { box: name, workspaceId } = plan;
-    await createRunStep(name, plan.image, { workspaceId, runId });
+    const { box: name, workspaceId, userId } = plan;
+    await createRunStep(name, plan.image, { workspaceId, runId, userId });
     const sandboxMs = Date.now() - startedAt;
     const rhinoMs = await startComputeStep(name);
     const command = await startLibraryStep(name);
@@ -152,11 +152,12 @@ async function closeStep() {
 
 async function planStep(runId: string): Promise<Plan> {
   "use step";
-  const { workspace } = await loadRun(runId);
+  const { run, workspace } = await loadRun(runId);
   const plugins = await loadPlugins(workspace.id);
   return {
     target: computeTarget(),
     workspaceId: workspace.id,
+    userId: run.userId,
     packages: workspace.packages,
     plugins: plugins.map(({ id, fileName }) => ({ id, workspaceId: workspace.id, fileName })),
     base: baseName(vmVersion),

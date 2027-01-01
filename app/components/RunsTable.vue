@@ -2,10 +2,10 @@
 import type { TableColumn } from "@nuxt/ui";
 import type { RunKind, RunStatus, RunTimings } from "#shared/runs";
 
-/** Runs with what they cost: all of them, or those of one definition or workspace. */
+/** Runs with what they cost the user: their own, or all of one definition or workspace. */
 const props = defineProps<{ definitionId?: string; workspaceId?: string }>();
 const emit = defineEmits<{ ended: [] }>();
-type Run = { id: string; kind: RunKind; status: RunStatus; definition: string | null; workspace: string | null; createdAt: string; timings: RunTimings | null; vercelUsd: number | null; rhinoUsd: number | null };
+type Run = { id: string; kind: RunKind; status: RunStatus; definition: string | null; workspace: string | null; startedBy: string | null; createdAt: string; timings: RunTimings | null; vercelUsd: number | null; rhinoUsd: number | null };
 
 const PAGE = 50;
 const limit = ref(PAGE);
@@ -17,12 +17,17 @@ const { data: runs, refresh, status, error } = useFetch<Run[]>("/api/runs", {
 defineExpose({ refresh });
 const open = ref<string | null>(null);
 
+const { user } = useUser();
+/** Students run their work in the workspace of the lesson. What that cost is theirs, so it isn't shown. */
+const hasOthers = computed(() => !!runs.value?.some((run) => run.startedBy && run.startedBy !== user.value?.email));
+
 const number = { class: { th: "text-right", td: "text-right tabular-nums" } };
 const columns = computed<TableColumn<Run>[]>(() => [
   ...(props.definitionId ? [] : [{ id: "name", header: "Run" }]),
   { id: "started", header: "Started" },
   { id: "status", header: "Status" },
   ...(props.workspaceId ? [] : [{ accessorKey: "workspace", header: "Workspace" }]),
+  ...(hasOthers.value ? [{ id: "by", header: "Started by", accessorFn: (run: Run) => run.startedBy ?? "" }] : []),
   { id: "runtime", header: "Runtime", accessorFn: (run) => formatMs(run.timings?.totalMs), meta: number },
   { id: "vercel", header: "Vercel", accessorFn: (run) => formatUsd(run.vercelUsd), meta: number },
   { id: "rhino", header: "Rhino", accessorFn: (run) => formatUsd(run.rhinoUsd), meta: number },

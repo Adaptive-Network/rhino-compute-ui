@@ -8,7 +8,7 @@ export default defineEventHandler(async (event) => {
   const { lessons, definitions } = tables;
   const definitionId = body.definitionId === undefined ? lesson.definitionId : body.definitionId === null ? null : toUuid(body.definitionId, "The starting definition");
   const isMoved = definitionId !== lesson.definitionId;
-  // Students would work in this person's workspace, and on their bill.
+  // Students would work in this person's workspace, with its plugins.
   if (isMoved && lesson.instructorId !== user.id) throw forbidden("Only the instructor of this course can choose its definitions");
   await asUser(event, async (db) => {
     const [start] = isMoved && definitionId ? await db.select({ workspaceId: definitions.workspaceId }).from(definitions).where(and(eq(definitions.id, definitionId), editableBy(db, user), isNull(definitions.learnerId))) : [];
