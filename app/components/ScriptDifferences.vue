@@ -1,11 +1,29 @@
 <script setup lang="ts">
+import type { NodeHighlight } from "@adaptive-network/nodepen-core";
 import type { Difference, Part, Result } from "#shared/compare";
 
 /** `solutionId` is only there for who can open it. What a student's script has that the finished version doesn't, and the other way round. Only for who teaches it. */
 const props = defineProps<{ definitionId: string; solutionId: string | null; revision: number; runId: string | null }>();
-const emit = defineEmits<{ find: [nodeId: string]; close: [] }>();
+const emit = defineEmits<{ find: [nodeId: string]; highlight: [highlights: NodeHighlight[]]; close: [] }>();
 const { data, error, refresh } = useFetch(() => `/api/definitions/${props.definitionId}/differences`, { key: `differences-${props.definitionId}`, getCachedData: () => undefined });
 watch(() => [props.revision, props.runId], () => refresh());
+
+/** What the outlines on the canvas mean, in the colours that NodePen gives them. */
+const OUTLINES = [
+  { tone: "warning", label: "Different", color: "var(--np-warn)" },
+  { tone: "info", label: "Extra", color: "var(--np-info)" },
+  { tone: "success", label: "Same output", color: "var(--np-accent-strong)" },
+] as const;
+/** One per node: a difference says more than an output that is the same. */
+const highlights = computed(() => {
+  const found = data.value;
+  const tones = new Map<string, NodeHighlight["tone"]>();
+  for (const { nodeId, isSame } of found?.outputs ?? []) if (nodeId && isSame) tones.set(nodeId, "success");
+  for (const { nodeId, kind } of found?.differences ?? []) if (nodeId) tones.set(nodeId, kind === "extra" ? "info" : "warning");
+  return [...tones].map(([nodeId, tone]): NodeHighlight => ({ nodeId, tone }));
+});
+const outlines = computed(() => OUTLINES.filter(({ tone }) => highlights.value.some((highlight) => highlight.tone === tone)));
+watch(highlights, (found) => emit("highlight", found), { immediate: true });
 
 const LABELS: Record<Part, string> = { components: "Components", connections: "Connections", values: "Values and settings" };
 const groups = computed(() => (Object.keys(LABELS) as Part[]).map((part) => ({
@@ -37,6 +55,9 @@ const noneOf = (item: Difference) => (item.part === "connections" ? "nothing" : 
         {{ isEquivalent && data.differences.length ? "Built differently, but every output is worked out in the same way." : data.differences.length ? "A difference isn't always a mistake: another script can give the same result." : "There is no difference, apart from where things are." }}
         <NuxtLink v-if="solutionId" :to="`/definitions/${solutionId}`" class="underline">Open the finished version</NuxtLink>
       </p>
+      <ul v-if="outlines.length" class="flex flex-wrap gap-x-4 gap-y-1 text-sm" aria-label="Outlines on the canvas">
+        <li v-for="outline in outlines" :key="outline.tone" class="flex items-center gap-1.5"><span class="size-3 rounded-sm" :style="{ background: outline.color }" />{{ outline.label }}</li>
+      </ul>
       <section v-if="data.outputs.length" class="space-y-2">
         <h3 class="text-sm font-medium text-highlighted">Outputs</h3>
         <ul class="divide-y divide-default rounded-md border border-default text-sm">

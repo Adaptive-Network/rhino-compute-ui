@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { store } from "@adaptive-network/nodepen-core";
-import type { Document, DocumentSolutionData, NodeTemplate as EditorTemplate } from "@adaptive-network/nodepen-core";
+import type { Document, DocumentSolutionData, NodeHighlight, NodeTemplate as EditorTemplate } from "@adaptive-network/nodepen-core";
 import { ConfirmStartOver } from "#components";
 import type { NodePenDocument, NodeTemplate } from "#shared/nodepen";
 import { highlightOf } from "#shared/themes";
@@ -71,13 +71,14 @@ const isEquivalent = computed(() => !!match.value?.outputs.total && match.value.
 const { data: results, refresh: refreshResults } = useFetch(`/api/definitions/${id}/results`, { key: `results-${id}`, immediate: !!match.value, getCachedData: () => undefined });
 /** Selects a node and brings it to the middle of the canvas. */
 function findNode(nodeId: string) {
-  const node = document.value.nodes[nodeId];
-  if (!node) return;
+  if (!document.value.nodes[nodeId]) return;
   const { dispatch } = store.getState();
   dispatch.selectNodes([nodeId], "set");
-  // The camera's y goes up, and that of nodes down.
-  dispatch.setCameraPosition(node.position.x + node.dimensions.width / 2, -(node.position.y + node.dimensions.height / 2));
+  dispatch.revealNodes([nodeId]);
 }
+
+/** What the comparison points out on the canvas, while it is open. */
+const differences = shallowRef<NodeHighlight[]>([]);
 
 // ---- Workspace --------------------------------------------------------------------------------------------
 const { data: workspaces } = await useFetch("/api/workspaces", { key: "workspaces" });
@@ -241,6 +242,7 @@ function download() {
           :solution="(solution as unknown as DocumentSolutionData | null)"
           :panels="['info', 'controls', 'library']"
           :editable="!isLocked"
+          :highlights="panel === 'compare' ? differences : []"
           @update:document="isEditable && definition.change($event as unknown as NodePenDocument)"
           @undo="isEditable && definition.undo()"
           @redo="isEditable && definition.redo()"
@@ -266,7 +268,7 @@ function download() {
       </div>
       <div v-else class="flex-1" />
       <aside v-if="panel === 'compare' && canCompare" class="w-96 shrink-0 space-y-4 overflow-y-auto border-l-2 border-(--outline) bg-default p-4 max-md:absolute max-md:inset-y-0 max-md:right-0 max-md:z-10" aria-label="Compared with the finished version">
-        <ScriptDifferences :definition-id="id" :solution-id="step!.setup?.solutionId ?? null" :revision="revision" :run-id="running" @find="findNode" @close="panel = null" />
+        <ScriptDifferences :definition-id="id" :solution-id="step!.setup?.solutionId ?? null" :revision="revision" :run-id="running" @find="findNode" @highlight="differences = $event" @close="panel = null" />
       </aside>
       <aside v-if="isPanelOpen" class="w-96 shrink-0 space-y-4 overflow-y-auto border-l-2 border-(--outline) bg-default p-4 max-md:absolute max-md:inset-y-0 max-md:right-0 max-md:z-10" aria-label="Runs and results">
         <div class="flex items-center gap-2">

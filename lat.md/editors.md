@@ -16,6 +16,12 @@ The button in the page's header lays the nodes out from left to right along thei
 
 The layout is NodePen's own, made with dagre. The button runs the action in NodePen's store, which comes back as a normal edit. It is off while the editor is locked ([[runs#Runs#Locked editor]]).
 
+## Over the canvas
+
+The editor has an `overlay` slot for the app's own components, and the definition page puts a step's instructions there ([[courses#Courses#Instructions]]). Only those components react to the pointer.
+
+Anything that belongs at a node goes in `<NodePenNodeAnchor>`, which follows the node. To outline nodes, pass `highlights` to the editor, as the comparison does ([[courses#Courses#Comparing scripts#Differences]]). NodePen's README describes all three.
+
 ## One per page
 
 NodePen keeps its state in one store per page, so two editors on a page would show the same definition. Showing several side by side needs a store for each editor in `nodepen-nodes` first.
