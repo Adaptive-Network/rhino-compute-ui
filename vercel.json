@@ -13,6 +13,7 @@
   "git": {
     "deploymentEnabled": {
       "claude/project-thread-c3fa56": false,
+      "claude/organisation-kinds": false,
       "claude/streams-1798829974": false,
       "claude/project-thread-25k1oj": false,
       "claude/project-thread-9keph7": false,
