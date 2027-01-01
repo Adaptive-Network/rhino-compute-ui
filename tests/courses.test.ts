@@ -14,7 +14,7 @@ import { ROLES, type Role, roleChoiceOf } from "../shared/roles";
 // Nitro provides these everywhere on the server.
 vi.stubGlobal("createError", (options: { statusMessage: string }) => new Error(options.statusMessage));
 for (const [name, value] of Object.entries({ ...access, ...input })) vi.stubGlobal(name, value);
-const { checkDailyRuns, componentsToGo, courseTree, moveWork, openStep, runsToday, saveOrder, startWork, stepTemplates, taughtCourse, taughtStep } = await import("../server/utils/courses");
+const { checkDailyRuns, componentsToGo, courseTree, moveWork, openStep, runsToday, saveOrder, startWork, stepTemplates, taughtCourse, taughtStep, usageToday } = await import("../server/utils/courses");
 const { addActiveTime, courseInsights, courseUse } = await import("../server/utils/course-insights");
 
 /** Each look at it is a new request, because one request asks OpenFGA only once. */
@@ -300,6 +300,11 @@ it("stops a student at the limit of the day, also with many runs at once", async
   }).catch((error: Error) => error.message)));
   expect(tries.filter((result) => result.includes("in this course for today"))).toHaveLength(3);
   expect(await used()).toBe(old + 2);
+  // The footer shows the same number, and only for courses with a limit for this user.
+  const shown = (event: H3Event) => as(event, (tx) => usageToday(tx, event.context.user!));
+  expect(await shown(student)).toEqual({ total: old + 2, courses: [{ id: course, title: "Course", limit: 50, used: old + 2 }] });
+  expect((await shown(teacher)).courses).toEqual([]);
+  expect((await shown(stranger)).courses).toEqual([]);
   expect(await openStep(student, step)).toMatchObject({ dailyRuns: 50 });
   expect(await openStep(teacher, step)).toMatchObject({ dailyRuns: null });
   expect(await as(student, (tx) => tx.update(courses).set({ dailyRuns: 1000 }).returning())).toEqual([]);

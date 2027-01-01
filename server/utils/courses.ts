@@ -89,6 +89,7 @@ export async function saveOrder(db: Db, courseId: string, order: Order[]) {
   };
   await place(order);
   if (kinds.size) throw changedElsewhere();
+  await db.update(courses).set({ updatedAt: new Date() }).where(eq(courses.id, courseId));
 }
 
 /** Something in a course, with the whole. Call `taughtCourse` first. */
@@ -108,6 +109,18 @@ export async function runsToday(db: Db, courseId: string, userId: string) {
     .innerJoin(steps, eq(steps.id, definitions.stepId)).innerJoin(lessons, eq(lessons.id, steps.lessonId))
     .where(and(eq(lessons.courseId, courseId), eq(runs.userId, userId), startedToday));
   return row!.used;
+}
+/** All runs that a user started today, and those in each course where they have a limit. */
+export async function usageToday(db: Db, user: User) {
+  const taken = await db.select({ id: courses.id, title: courses.title, limit: courses.dailyRuns }).from(enrolments).innerJoin(courses, eq(courses.id, enrolments.courseId))
+    .where(and(eq(enrolments.userId, user.id), openTo(), sql`not ${taughtBy(user)}`)).orderBy(asc(courses.title));
+  const ran = await db.select({ courseId: lessons.courseId, used: count() }).from(runs).leftJoin(definitions, eq(definitions.id, runs.definitionId))
+    .leftJoin(steps, and(eq(steps.id, definitions.stepId), eq(definitions.learnerId, user.id))).leftJoin(lessons, eq(lessons.id, steps.lessonId))
+    .where(and(eq(runs.userId, user.id), startedToday)).groupBy(lessons.courseId);
+  return {
+    total: ran.reduce((sum, row) => sum + row.used, 0),
+    courses: taken.map((course) => ({ ...course, used: ran.find((row) => row.courseId === course.id)?.used ?? 0 })),
+  };
 }
 export const startedToday = sql`(${runs.createdAt} >= date_trunc('day', now() at time zone 'UTC') at time zone 'UTC' and not (${runs.status} = 'failed' and ${runs.workflowRunId} is null))`;
 export const nextDay = (now = new Date()) => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1));

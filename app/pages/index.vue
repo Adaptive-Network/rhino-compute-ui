@@ -1,9 +1,9 @@
 <script setup lang="ts">
-useHead({ title: "Courses" });
+usePage("Courses");
 const { can } = useUser();
 const { places } = useOrganisations();
 const canCreate = computed(() => can.teach.value || places.value.length > 0);
-const { data: courses, error, status } = useFetch("/api/courses", { key: "courses", getCachedData: () => undefined });
+const { data: courses, error, status } = useCourses();
 const isCreating = ref(false);
 const sections = computed(() => {
   const list = courses.value ?? [];

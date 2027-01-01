@@ -7,7 +7,7 @@ const toast = useToast();
 const confirm = useOverlay().create(ConfirmDelete);
 const { data: course, error, refresh } = await useFetch(`/api/courses/${id}`, { key: `course-${id}`, getCachedData: () => undefined });
 if (!course.value) throw createError({ statusCode: error.value?.status ?? 500, statusMessage: errorText(error.value), fatal: true });
-useHead({ title: () => course.value?.title });
+usePage(() => ({ title: course.value?.title ?? "Course", parent: { label: "Courses", to: "/" }, courseId: id }));
 
 const tree = computed(() => (course.value?.tree ?? []) as CourseItem[]);
 const steps = computed(() => stepsIn(tree.value));

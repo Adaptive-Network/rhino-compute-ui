@@ -9,7 +9,7 @@ const confirm = useOverlay().create(ConfirmDelete);
 const { refresh: refreshList } = useOrganisations();
 const { data: organisation, error, refresh } = await useFetch(`/api/organisations/${id}`, { key: `organisation-${id}`, getCachedData: () => undefined });
 if (!organisation.value) throw createError({ statusCode: error.value?.status ?? 404, statusMessage: error.value ? errorText(error.value) : "Organisation not found", fatal: true });
-useHead({ title: () => organisation.value?.name ?? "Organisation" });
+usePage(() => ({ title: organisation.value?.name ?? "Organisation", parent: { label: "Organisations", to: "/organisations" } }));
 
 /** Only owners can make someone an owner. */
 const choices = computed(() => Object.entries(ORGANISATION_ROLES).map(([value, { label }]) => ({ value: value as OrganisationRoleChoice, label })).filter(({ value }) => value !== "owner" || organisation.value?.canChangeOwners));

@@ -72,7 +72,7 @@ The server counts after each save and sends only the two numbers, because which 
 
 ## Runs per day
 
-Each student can start a number of runs per day in a course, 50 unless the instructor changes it, because every run costs something. A ring in the editor fills up as they use them.
+Each student can start a number of runs per day in a course, 50 unless the instructor changes it, because every run costs something. A ring in the footer fills up as they use them ([[layout#Layout#Footer]]).
 
 [[server/utils/courses.ts#checkDailyRuns]] counts and refuses in the transaction that adds the run, under a lock, so that several at once can't pass it. Failed runs count, as they used compute too, but not one that never started. Days are in UTC, and the page shows the reset in the student's own time.
 

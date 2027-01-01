@@ -20,17 +20,19 @@ The converter and the solver are real here; only Rhino is replaced. If you have 
 
 ## 2. Deploy to Vercel
 
-1. Create a Vercel project from this repository. `vercel.json` already sets the build command.
+1. Create a Vercel project from this repository, with **Services** as its framework. `vercel.json` already has the two services: the app, and OpenFGA for permissions.
 2. Create a Neon project and copy its **pooled** connection string.
 3. In the project's **Storage** tab, create a **Blob** store with **private** access and connect it. Plugins and run results go there, and Vercel adds its settings to the project by itself.
 4. Add these environment variables in **Settings > Environment Variables**:
 
 | Variable | Value |
 |---|---|
-| `DATABASE_URL` | The Neon connection string. The build creates the tables |
+| `DATABASE_URL` | The Neon connection string. The build creates the tables, and a second database `openfga` beside them |
 | `NEON_AUTH_BASE_URL`, `NEON_AUTH_COOKIE_SECRET`, `ALLOWED_EMAILS` | See step 4. Without them, a deployed app answers 503 or lets nobody in |
 | `CORE_HOUR_BILLING_TOKEN` | From Rhino Accounts, the same as in Compute-Container-Test |
 | `BASE_IMAGE` | See step 3 |
+
+You don't set `OPENFGA_URL`: Vercel gives the app the private address of the other service.
 
 **Check:** the site shows a sign-in page. The app warns about missing settings until step 3 is done.
 
@@ -68,7 +70,7 @@ Neon sends the emails from a shared address that is meant for testing and has li
 
 > **Worth knowing:** `server/utils/neon-auth.ts` is the whole connection to Neon Auth. The SDK has no Nuxt version, but `@neon/auth/server` works with the standard `Request` and `Response`, and h3 is close enough to those that the bridge is one function.
 
-To try accounts on your own machine without Neon, run `pnpm fake-auth` and set `NEON_AUTH_BASE_URL=http://localhost:6600/auth` with any secret of 32 characters. The codes appear in its terminal.
+To try accounts on your own machine without Neon, run `pnpm fake-auth` and set `NEON_AUTH_BASE_URL=http://localhost:6600/auth` with any secret of 32 characters. The codes appear in its terminal. Accounts need permissions too: run `pnpm fga` (Docker) and set `OPENFGA_URL=http://localhost:8080`. It forgets everything when it stops, and the app fills it again when you delete the rows of `fga_models` and restart the app.
 
 Give previews a Neon branch of their own, so that they can't change the real data: create a branch, and set `DATABASE_URL` and `NEON_AUTH_BASE_URL` in Vercel for **Preview** with that branch's values.
 
@@ -125,20 +127,42 @@ Every user picks a theme under **Settings**, and sees it everywhere. To add a pr
 
 Each run counts towards the spend of who started it, which everyone finds under **Runs**. Builds of the workspace count for the instructor, so press **Build** before students start.
 
-## 8. Change the database
+## 8. Share with an organisation
+
+1. As an admin, press **Organisations > New organisation**, and invite people by address with a role. No email is sent: they find the invitation in the app, and `ALLOWED_EMAILS` has to let them in.
+2. Make a workspace and choose the organisation under **Belongs to**. Its instructors can use it, and its admins manage the plugins.
+3. Make a course in the same way. Only members see it, and its definitions come from the organisation's workspaces.
+
+**Check:** sign in as an instructor of the organisation. They see the shared workspace, but not your own.
+
+## 9. Change who may do what
+
+All rules are in `openfga/model.fga`, and nowhere else. This line says who can change a course:
+
+```
+define can_edit: active_teacher or admin from app or can_manage from organisation
+```
+
+`admin from app` reads as "whoever is admin of the app that this course points to". To let every instructor of an organisation edit all of its courses, add `or can_add_content from organisation`. Then run `pnpm fga:model`, add a case to `tests/fga-model.test.ts`, and run `pnpm test`.
+
+**Check:** the new case passes, and `git diff` shows no change in any route or policy.
+
+> **Worth knowing:** if you know .NET's policy-based authorization, a relation such as `can_edit` is the policy, and the stored facts ("Ines is the teacher of this course") are the claims, kept in one place instead of in a token. OpenFGA answers "can she?" and also "which ones can she?", and the second is what the app asks: the ids go to Postgres, whose row-level security then filters every query.
+
+## 10. Change the database
 
 Edit `server/db/schema.ts`, then `pnpm db:generate`, and commit the new file in `server/db/migrations`. Local databases migrate when the app starts, Neon when Vercel builds.
 
-A new API route has to limit its query to the user, with `ownWorkspace(event, id)` for one workspace, `taughtCourse(event, id)` or `openStep(event, id)` for courses, or `ownedBy(db, requireUser(event))` for things inside them. It also has to run that query with `asUser(event, (db) => ...)`, so that Postgres checks it too. A test fails if you forget either.
+A new API route has to run its queries with `asUser(event, (db) => ...)`, so that Postgres only gives what OpenFGA allows. For one thing, start with `ownWorkspace(event, id)`, `managedWorkspace(event, id)` to change it, `taughtCourse(event, id)` or `openStep(event, id)`. A test fails if you forget either.
 
 A new table needs two things for that: a policy in `schema.ts` (copy `own(...)` from a table like it), and by hand in the generated migration a `GRANT` to `app_user`. Without the grant you get `permission denied for table ...`.
 
-> **Worth knowing:** `asUser` is a transaction that starts with three settings: who the user is, their roles, and `role = app_user`. Postgres then adds the policy to every query as if it were another `where`. To see it work, run this in Neon's SQL editor with a real user id:
+> **Worth knowing:** `asUser` is a transaction that starts with a few settings: who the user is, their roles, the ids that OpenFGA lets them reach, and `role = app_user`. Postgres then adds the policy to every query as if it were another `where`. To see it work, run this in Neon's SQL editor with a real user id:
 >
 > ```sql
 > begin;
-> select set_config('app.user_id', '<id from the users table>', true), set_config('app.roles', 'student', true), set_config('role', 'app_user', true);
-> select id, name from workspaces; -- only theirs
+> select set_config('app.user_id', '<id from the users table>', true), set_config('app.workspaces_use', '<id of a workspace>', true), set_config('role', 'app_user', true);
+> select id, name from workspaces; -- only that one
 > rollback;
 > ```
 
@@ -152,6 +176,8 @@ A new table needs two things for that: a policy in `schema.ts` (copy `own(...)` 
 | `Invalid origin` when you ask for a code | Add the app's address to Neon Auth's domains. See step 4 |
 | "This address isn't on the list" | Add it to `ALLOWED_EMAILS` and deploy again |
 | "Couldn't start the run" with an authorization error locally | `VERCEL_OIDC_TOKEN` expired: `vercel env pull .env` |
+| "Couldn't check your permissions" | OpenFGA can't be reached. Look at the logs of the `openfga` service, or start `pnpm fga` |
+| "Permissions aren't set up yet" | `OPENFGA_URL` is missing. See step 4, and on Vercel step 2 |
 | A build succeeds, but a plugin has no components | Read the Compute lines in the build's log. Grasshopper says there why it didn't load the plugin |
 | Runs are refused with `BLOB_STORE_ID` missing | Connect a Blob store. See step 2 |
 | A node is missing from the results | The messages of the run say which nodes the converter left out |

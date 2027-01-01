@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ORGANISATION_ROLES } from "#shared/roles";
 
-useHead({ title: "Organisations" });
+usePage("Organisations");
 const toast = useToast();
 const { organisations, invitations, canCreate, error, refresh } = useOrganisations();
 onMounted(refresh);

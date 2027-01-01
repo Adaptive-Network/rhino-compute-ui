@@ -5,7 +5,6 @@ import { ConfirmStartOver } from "#components";
 import type { NodePenDocument, NodeTemplate } from "#shared/nodepen";
 import { highlightOf } from "#shared/themes";
 
-definePageMeta({ layout: false });
 const POLL_MS = 3000;
 const id = useRoute().params.id as string;
 const toast = useToast();
@@ -24,14 +23,9 @@ const { stepId } = loaded.value;
 const { data: step, error: stepError, refresh: refreshStep } = await useFetch(`/api/steps/${stepId}`, { key: `step-${stepId}`, immediate: !!stepId, getCachedData: () => undefined });
 if (stepId && !step.value) throw createError({ statusCode: stepError.value?.status ?? 500, statusMessage: errorText(stepError.value), fatal: true });
 if (step.value?.isEnrolled && isEditable) useActiveTime(stepId!);
-/** How many runs are left today, for a student. A new day gives new ones. */
-const dailyRuns = computed(() => (isEditable && step.value?.dailyRuns) || null);
-const isOutOfRuns = computed(() => !!dailyRuns.value && dailyRuns.value.used >= dailyRuns.value.limit);
-watch(() => dailyRuns.value?.resetsAt, (resetsAt, _, onCleanup) => {
-  if (!resetsAt) return;
-  const timer = setTimeout(() => refreshStep(), new Date(resetsAt).getTime() - Date.now() + 1000);
-  onCleanup(() => clearTimeout(timer));
-}, { immediate: true });
+/** A student can start only so many runs a day in a course. The footer shows how many are left. */
+const { data: today, refresh: refreshToday } = useRunsToday();
+const isOutOfRuns = computed(() => isEditable && !!today.value?.courses.some((course) => course.id === step.value?.courseId && course.used >= course.limit));
 const isStepOpen = ref(!!stepId && window.innerWidth >= 768);
 const confirmStartOver = useOverlay().create(ConfirmStartOver);
 async function startOver() {
@@ -44,7 +38,11 @@ async function startOver() {
   }
 }
 // NodePen has its own class for dark mode. Its colours come from the variables that the user's theme puts on <html>.
-useHead({ title: name, htmlAttrs: { class: () => (mode.value === "dark" ? "np-theme-dark" : undefined) } });
+usePage(() => ({
+  title: name.value, isFull: true, courseId: step.value?.courseId,
+  parent: step.value ? { label: step.value.course, to: `/courses/${step.value.courseId}` } : { label: "Definitions", to: "/definitions" },
+}));
+useHead({ htmlAttrs: { class: () => (mode.value === "dark" ? "np-theme-dark" : undefined) } });
 
 // ---- Workspace --------------------------------------------------------------------------------------------
 const { data: workspaces } = await useFetch("/api/workspaces", { key: "workspaces" });
@@ -101,7 +99,10 @@ watch(runs, (list) => {
   if (before && before !== running.value && list.find((run) => run.id === before)?.status === "succeeded") showResults(before);
 }, { immediate: true });
 // For the runs of today, and a step that needs a successful one.
-watch(running, () => { if (stepId) refreshStep(); });
+watch(running, () => {
+  refreshToday();
+  if (stepId) refreshStep();
+});
 // The panel says at once when a run ends. This is for when it is closed, shows another run or loses its connection.
 watch(running, (run, _, onCleanup) => {
   if (!run) return;
@@ -119,6 +120,7 @@ async function run() {
     await refreshRuns();
   } catch (e) {
     toast.add({ title: "Couldn't start the run", description: errorText(e), color: "error" });
+    refreshToday();
   } finally {
     isStarting.value = false;
   }
@@ -140,7 +142,7 @@ function download() {
 </script>
 
 <template>
-  <div class="flex h-dvh flex-col">
+  <div class="flex h-full flex-col">
     <header class="flex flex-wrap items-center gap-2 border-b-2 border-(--outline) bg-default px-3 py-2">
       <UButton v-if="step" :to="`/courses/${step.courseId}`" icon="i-lucide-arrow-left" color="neutral" variant="ghost" :aria-label="`Back to ${step.course}`" />
       <UButton v-else to="/definitions" icon="i-lucide-arrow-left" color="neutral" variant="ghost" aria-label="Back to definitions" />
@@ -150,15 +152,11 @@ function download() {
       <span v-if="isEditable" class="w-16 text-sm" :class="state === 'conflict' || state === 'error' ? 'text-error' : 'text-muted'" role="status">{{ saveLabel }}</span>
       <div class="ml-auto flex flex-wrap items-center gap-2">
         <USelect v-if="!stepId" v-model="workspaceId" icon="i-lucide-blocks" class="w-56" aria-label="Workspace" :disabled="isLocked" :items="workspaces?.map((workspace) => ({ label: workspace.name, value: workspace.id })) ?? []" />
-        <RingStat v-if="components" :value="components.placed" :max="components.total" label="Components" :text="`${components.placed}/${components.total}`" :color="components.placed === components.total ? 'success' : 'primary'">
+        <RingStat v-if="components" :value="components.placed" :max="components.total" label="Components" :text="`${components.placed}/${components.total}`" color="success">
           {{ components.placed === components.total ? "All of them are there. Now check how they are connected." : `${components.total - components.placed} to go until ${isEditable ? "you have" : "they have"} what the finished version has. Others don't count.` }}
-        </RingStat>
-        <RingStat v-if="dailyRuns" :value="dailyRuns.used" :max="dailyRuns.limit" label="Runs today" :color="isOutOfRuns ? 'error' : dailyRuns.used >= dailyRuns.limit * 0.8 ? 'warning' : 'primary'">
-          {{ isOutOfRuns ? "You can run again" : "In this course. You get new ones" }} at {{ new Date(dailyRuns.resetsAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) }}.
         </RingStat>
         <UTooltip v-if="isEditable" text="Arrange all, or the nodes you select"><UButton icon="i-lucide-workflow" color="neutral" variant="ghost" aria-label="Arrange nodes" :disabled="isLocked || !templates" @click="arrange" /></UTooltip>
         <UTooltip text="Download as a NodePen file"><UButton icon="i-lucide-download" color="neutral" variant="ghost" aria-label="Download as a NodePen file" @click="download" /></UTooltip>
-        <ColorModeButton />
         <UTooltip text="Runs and results"><UButton icon="i-lucide-panel-right" color="neutral" variant="ghost" active-variant="soft" :active="isPanelOpen" aria-label="Runs and results" :aria-expanded="isPanelOpen" @click="isPanelOpen = !isPanelOpen" /></UTooltip>
         <UButton v-if="isEditable" label="Run" icon="i-lucide-play" :loading="isRunning" :disabled="isOutOfRuns && !isRunning" class="mb-1" @click="run" />
       </div>

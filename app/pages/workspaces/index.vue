@@ -1,5 +1,5 @@
 <script setup lang="ts">
-useHead({ title: "Workspaces" });
+usePage("Workspaces");
 const { data: workspaces, error } = useFetch("/api/workspaces", { key: "workspaces" });
 const { data: spend } = useFetch("/api/spend", { key: "spend", getCachedData: () => undefined });
 const spentIn = (id: string) => {
