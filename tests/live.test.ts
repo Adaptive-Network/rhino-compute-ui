@@ -12,8 +12,8 @@ import type { Role } from "../shared/roles";
 // Nitro provides these everywhere on the server.
 vi.stubGlobal("createError", (options: { statusMessage: string }) => new Error(options.statusMessage));
 for (const [name, value] of Object.entries({ ...access, ...input })) vi.stubGlobal(name, value);
-const { componentsToGo } = await import("../server/utils/courses");
-vi.stubGlobal("componentsToGo", componentsToGo);
+const { matchOf } = await import("../server/utils/courses");
+vi.stubGlobal("matchOf", matchOf);
 const { addComment, leave, meet, removeComment, resolveComment } = await import("../server/utils/live");
 
 /** A new request each time, because one request asks OpenFGA only once. */

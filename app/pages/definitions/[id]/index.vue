@@ -13,7 +13,7 @@ const mode = useColorMode();
 const { data: loaded, error: loadError } = await useFetch(`/api/definitions/${id}`, { key: `definition-${id}`, getCachedData: () => undefined });
 if (!loaded.value) throw createError({ statusCode: loadError.value?.status ?? 500, statusMessage: errorText(loadError.value), fatal: true });
 const definition = useDefinition(loaded.value as unknown as Parameters<typeof useDefinition>[0]);
-const { document, name, workspaceId, revision, components, state, error } = definition;
+const { document, name, workspaceId, revision, match, state, error } = definition;
 /** False for an instructor who looks at a student's work. */
 const { isEditable, learner } = loaded.value;
 
@@ -44,6 +44,24 @@ usePage(() => ({
 }));
 useHead({ htmlAttrs: { class: () => (mode.value === "dark" ? "np-theme-dark" : undefined) } });
 
+/** Whoever teaches the step can see what differs from its finished version. Students get only the numbers. */
+const canCompare = computed(() => !!step.value?.setup?.solutionId);
+const matchParts = computed(() => match.value && [
+  { label: "Components", ...match.value.parts.components },
+  { label: "Connections", ...match.value.parts.connections },
+  { label: "Values and settings", ...match.value.parts.values },
+].filter((part) => part.total));
+/** Selects nodes and brings them to the middle of the canvas. */
+function findNodes(nodeIds: string[]) {
+  const nodes = nodeIds.map((nodeId) => document.value.nodes[nodeId]).filter(Boolean);
+  if (!nodes.length) return;
+  const middle = (axis: "x" | "y", size: "width" | "height") => nodes.reduce((sum, node) => sum + node.position[axis] + node.dimensions[size] / 2, 0) / nodes.length;
+  const { dispatch } = store.getState();
+  dispatch.selectNodes(nodes.map((node) => node.instanceId), "set");
+  // The camera's y goes up, and that of nodes down.
+  dispatch.setCameraPosition(middle("x", "width"), -middle("y", "height"));
+}
+
 // ---- Workspace --------------------------------------------------------------------------------------------
 const { data: workspaces } = await useFetch("/api/workspaces", { key: "workspaces" });
 const { theme } = useUser();
@@ -71,7 +89,10 @@ const arrange = () => store.getState().dispatch.arrangeNodes();
 // ---- Running -------------------------------------------------------------------------------------------------
 const { solution, skipped, show } = useSolution(() => highlightOf(theme.value, mode.value === "dark"));
 const { data: runs, refresh: refreshRuns } = useFetch("/api/runs", { key: `runs-${id}`, query: { definitionId: id } });
-const isPanelOpen = ref(false);
+/** What is at the right of the editor. */
+const panel = ref<"runs" | "compare" | "comments" | null>(null);
+const isPanelOpen = computed({ get: () => panel.value === "runs", set: (isOpen) => { panel.value = isOpen ? "runs" : null; } });
+const toggle = (name: "runs" | "compare" | "comments") => { panel.value = panel.value === name ? null : name; };
 const runId = ref<string | null>(null);
 const isStarting = ref(false);
 /** The run that is executing. It changes only when there is a list, so a request that fails doesn't unlock the editor. */
@@ -143,23 +164,10 @@ async function followRun() {
   // One that was seen running shows its results by itself.
   if (last.status === "succeeded" && last.id !== before) showResults(last.id);
 }
-const isCommentsOpen = ref(false);
-watch(isCommentsOpen, (isOpen) => { if (isOpen) isPanelOpen.value = false; });
-watch(isPanelOpen, (isOpen) => { if (isOpen) isCommentsOpen.value = false; });
 const nodeName = (node: string) => {
   const found = document.value.nodes[node];
   return found ? (templates.value?.find((template) => template.guid === found.templateId)?.name ?? "Node") : null;
 };
-/** Selects the nodes that a comment is about, and moves them into view. */
-function showNodes(nodeIds: string[]) {
-  const there = nodeIds.map((node) => document.value.nodes[node]).filter(Boolean);
-  if (!there.length) return;
-  const middle = (axis: "x" | "y") => there.reduce((sum, node) => sum + node.position[axis], 0) / there.length;
-  const { dispatch } = store.getState();
-  dispatch.selectNodes(there.map((node) => node.instanceId), "set");
-  // The camera's y goes up, and that of the nodes down.
-  dispatch.setCameraPosition(middle("x"), -middle("y"));
-}
 
 // ---- Leaving ---------------------------------------------------------------------------------------------------
 onBeforeRouteLeave(async () => (await definition.flush()) || window.confirm("Your last changes aren't saved. Leave anyway?"));
@@ -183,12 +191,16 @@ function download() {
       <span v-if="isEditable" class="w-16 text-sm" :class="state === 'conflict' || state === 'error' ? 'text-error' : 'text-muted'" role="status">{{ saveLabel }}</span>
       <div class="ml-auto flex flex-wrap items-center gap-2">
         <USelect v-if="!stepId" v-model="workspaceId" icon="i-lucide-blocks" class="w-56" aria-label="Workspace" :disabled="isLocked" :items="workspaces?.map((workspace) => ({ label: workspace.name, value: workspace.id })) ?? []" />
-        <RingStat v-if="components" :value="components.placed" :max="components.total" label="Components" :text="`${components.placed}/${components.total}`" color="success">
-          {{ components.placed === components.total ? "All of them are there. Now check how they are connected." : `${components.total - components.placed} to go until ${isEditable ? "you have" : "they have"} what the finished version has. Others don't count.` }}
+        <RingStat v-if="match" :value="match.placed" :max="match.total" label="Like the finished version" :text="`${match.placed}/${match.total}`" color="success">
+          <dl class="grid grid-cols-[1fr_auto] gap-x-4 tabular-nums">
+            <template v-for="{ label, placed, total } in matchParts" :key="label"><dt>{{ label }}</dt><dd>{{ placed }} of {{ total }}</dd></template>
+          </dl>
+          <p>{{ isEditable ? "Your script" : "A script" }} can differ and still be right. Extras and positions don't count.</p>
         </RingStat>
+        <UButton v-if="canCompare" label="Compare" icon="i-lucide-git-compare" color="neutral" variant="ghost" active-variant="soft" :active="panel === 'compare'" :aria-expanded="panel === 'compare'" @click="toggle('compare')" />
         <UTooltip v-if="isEditable" text="Arrange all, or the nodes you select"><UButton icon="i-lucide-workflow" color="neutral" variant="ghost" aria-label="Arrange nodes" :disabled="isLocked || !templates" @click="arrange" /></UTooltip>
         <UTooltip text="Download as a NodePen file"><UButton icon="i-lucide-download" color="neutral" variant="ghost" aria-label="Download as a NodePen file" @click="download" /></UTooltip>
-        <UTooltip v-if="live" text="Comments"><UButton icon="i-lucide-message-square" :label="live.openCount.value ? String(live.openCount.value) : undefined" color="neutral" variant="ghost" active-variant="soft" :active="isCommentsOpen" :aria-label="`Comments, ${live.openCount.value} open`" :aria-expanded="isCommentsOpen" @click="isCommentsOpen = !isCommentsOpen" /></UTooltip>
+        <UTooltip v-if="live" text="Comments"><UButton icon="i-lucide-message-square" :label="live.openCount.value ? String(live.openCount.value) : undefined" color="neutral" variant="ghost" active-variant="soft" :active="panel === 'comments'" :aria-label="`Comments, ${live.openCount.value} open`" :aria-expanded="panel === 'comments'" @click="toggle('comments')" /></UTooltip>
         <UTooltip text="Runs and results"><UButton icon="i-lucide-panel-right" color="neutral" variant="ghost" active-variant="soft" :active="isPanelOpen" aria-label="Runs and results" :aria-expanded="isPanelOpen" @click="isPanelOpen = !isPanelOpen" /></UTooltip>
         <UButton v-if="isEditable" label="Run" icon="i-lucide-play" :loading="isRunning" :disabled="isOutOfRuns && !isRunning" class="mb-1" @click="run" />
       </div>
@@ -244,8 +256,11 @@ function download() {
         </div>
       </div>
       <div v-else class="flex-1" />
-      <aside v-if="live && isCommentsOpen" class="w-96 shrink-0 overflow-y-auto border-l-2 border-(--outline) bg-default p-4 max-md:absolute max-md:inset-y-0 max-md:right-0 max-md:z-10" aria-label="Comments">
-        <CommentsPanel :live="live" :node-name="nodeName" @close="isCommentsOpen = false" @show="showNodes" />
+      <aside v-if="live && panel === 'comments'" class="w-96 shrink-0 overflow-y-auto border-l-2 border-(--outline) bg-default p-4 max-md:absolute max-md:inset-y-0 max-md:right-0 max-md:z-10" aria-label="Comments">
+        <CommentsPanel :live="live" :node-name="nodeName" @close="panel = null" @show="findNodes" />
+      </aside>
+      <aside v-if="panel === 'compare' && canCompare" class="w-96 shrink-0 space-y-4 overflow-y-auto border-l-2 border-(--outline) bg-default p-4 max-md:absolute max-md:inset-y-0 max-md:right-0 max-md:z-10" aria-label="Compared with the finished version">
+        <ScriptDifferences :definition-id="id" :solution-id="step!.setup!.solutionId!" :revision="revision" @find="findNodes([$event])" @close="panel = null" />
       </aside>
       <aside v-if="isPanelOpen" class="w-96 shrink-0 space-y-4 overflow-y-auto border-l-2 border-(--outline) bg-default p-4 max-md:absolute max-md:inset-y-0 max-md:right-0 max-md:z-10" aria-label="Runs and results">
         <div class="flex items-center gap-2">

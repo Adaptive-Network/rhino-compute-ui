@@ -45,7 +45,7 @@ export async function meet(event: H3Event, id: string, { revision, comments: ver
     };
   });
   const { name, revision: latest, ...rest } = answer;
-  return { ...rest, ...(document && { script: { document, name: name!, revision: latest!, components: await componentsToGo(stepId!, document) } }) };
+  return { ...rest, ...(document && { script: { document, name: name!, revision: latest!, match: await matchOf(stepId!, document) } }) };
 }
 
 /** The others see at once that the user left, instead of after a while. */

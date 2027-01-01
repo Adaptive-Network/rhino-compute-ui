@@ -1,4 +1,5 @@
 // What two people who look at the same script tell each other, shared by the API and the page.
+import type { Match } from "./compare";
 import type { NodePenDocument } from "./nodepen";
 
 export const MAX_COMMENT = 2000;
@@ -33,7 +34,7 @@ export type LiveAnswer = {
   people: Person[];
   /** The latest run with its state, so the page knows when to load the list. */
   lastRun: string;
-  script?: { document: NodePenDocument; name: string; revision: number; components: { placed: number; total: number } | null };
+  script?: { document: NodePenDocument; name: string; revision: number; match: Match | null };
   comments?: { version: string; list: ScriptComment[] };
 };
 

@@ -87,23 +87,7 @@ export function nudgeItem(tree: CourseItem[], id: string, by: -1 | 1): CourseIte
   return next ? enter(next) : tree;
 }
 
-// ---- Rings and insights ------------------------------------------------------------------------------------
-
-/**
- * How many of the components in the finished version are in a student's work. Counts each type up to as often as the
- * finished version has it, so extras don't count. Null when there is nothing to compare with.
- */
-// @lat: [[courses#Courses#Components to go]]
-export function componentsPlaced(work: Pick<NodePenDocument, "nodes">, finished: Pick<NodePenDocument, "nodes"> | undefined) {
-  const countOf = (document?: Pick<NodePenDocument, "nodes">) => {
-    const counts = new Map<string, number>();
-    for (const node of Object.values(document?.nodes ?? {})) counts.set(node.templateId, (counts.get(node.templateId) ?? 0) + 1);
-    return counts;
-  };
-  const [mine, goal] = [countOf(work), countOf(finished)];
-  const total = [...goal.values()].reduce((sum, count) => sum + count, 0);
-  return total ? { total, placed: [...goal].reduce((sum, [type, count]) => sum + Math.min(count, mine.get(type) ?? 0), 0) } : null;
-}
+// ---- Insights ----------------------------------------------------------------------------------------------
 
 /** After this many days without work, a student who isn't finished counts as quiet. */
 export const QUIET_DAYS = 7;
