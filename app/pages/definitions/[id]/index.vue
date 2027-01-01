@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { store } from "@adaptive-network/nodepen-core";
 import type { Document, DocumentSolutionData, NodeTemplate as EditorTemplate } from "@adaptive-network/nodepen-core";
 import type { NodePenDocument, NodeTemplate } from "#shared/nodepen";
 import { highlightOf } from "#shared/themes";
@@ -37,6 +38,10 @@ const unknownNodes = computed(() => {
   return Object.values(document.value.nodes).filter((node) => node.templateId !== "cluster" && !known.has(node.templateId)).length;
 });
 const saveLabel = computed(() => ({ saved: "Saved", saving: "Saving", unsaved: "Editing", conflict: "Not saved", error: "Not saved" })[state.value]);
+
+// The editor answers with update:document, like any other edit, so it is saved and can be undone.
+// @lat: [[editors#Editors#Arranging]]
+const arrange = () => store.getState().dispatch.arrangeNodes();
 
 // ---- Running -------------------------------------------------------------------------------------------------
 const { solution, skipped, show } = useSolution(() => highlightOf(theme.value, mode.value === "dark"));
@@ -112,6 +117,7 @@ function download() {
       <span class="w-16 text-sm" :class="state === 'conflict' || state === 'error' ? 'text-error' : 'text-muted'" role="status">{{ saveLabel }}</span>
       <div class="ml-auto flex flex-wrap items-center gap-2">
         <USelect v-model="workspaceId" icon="i-lucide-blocks" class="w-56" aria-label="Workspace" :disabled="isLocked" :items="workspaces?.map((workspace) => ({ label: workspace.name, value: workspace.id })) ?? []" />
+        <UTooltip text="Arrange all, or the nodes you select"><UButton icon="i-lucide-workflow" color="neutral" variant="ghost" aria-label="Arrange nodes" :disabled="isLocked || !templates" @click="arrange" /></UTooltip>
         <UTooltip text="Download as a NodePen file"><UButton icon="i-lucide-download" color="neutral" variant="ghost" aria-label="Download as a NodePen file" @click="download" /></UTooltip>
         <ColorModeButton />
         <UTooltip text="Runs and results"><UButton icon="i-lucide-panel-right" color="neutral" variant="ghost" active-variant="soft" :active="isPanelOpen" aria-label="Runs and results" :aria-expanded="isPanelOpen" @click="isPanelOpen = !isPanelOpen" /></UTooltip>

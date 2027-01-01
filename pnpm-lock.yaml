@@ -5,18 +5,18 @@ settings:
   excludeLinksFromLockfile: false
 
 overrides:
-  '@adaptive-network/nodepen-core': file:vendor/adaptive-network-nodepen-core-0.0.1-prerelease.1.tgz
+  '@adaptive-network/nodepen-core': file:vendor/adaptive-network-nodepen-core-0.0.1-arrange.3.tgz
 
 importers:
 
   .:
     dependencies:
       '@adaptive-network/nodepen-core':
-        specifier: file:vendor/adaptive-network-nodepen-core-0.0.1-prerelease.1.tgz
-        version: file:vendor/adaptive-network-nodepen-core-0.0.1-prerelease.1.tgz(react@19.3.1)
+        specifier: file:vendor/adaptive-network-nodepen-core-0.0.1-arrange.3.tgz
+        version: file:vendor/adaptive-network-nodepen-core-0.0.1-arrange.3.tgz(react@19.3.1)
       '@adaptive-network/nodepen-nuxt':
-        specifier: file:vendor/adaptive-network-nodepen-nuxt-0.0.1-prerelease.1.tgz
-        version: file:vendor/adaptive-network-nodepen-nuxt-0.0.1-prerelease.1.tgz(a274299605d98c498bf420c5e561c6e2)
+        specifier: file:vendor/adaptive-network-nodepen-nuxt-0.0.1-arrange.3.tgz
+        version: file:vendor/adaptive-network-nodepen-nuxt-0.0.1-arrange.3.tgz(a274299605d98c498bf420c5e561c6e2)
       '@electric-sql/pglite':
         specifier: ^0.6.4
         version: 0.6.4
@@ -87,13 +87,13 @@ importers:
 
 packages:
 
-  '@adaptive-network/nodepen-core@file:vendor/adaptive-network-nodepen-core-0.0.1-prerelease.1.tgz':
-    resolution: {integrity: sha512-8NMYPyrbzqzxuO43hiCk7zYNZe8E3ND7J9v7Yf9jgPVYwuNOMirmUIp/oF09OvQ6VMpxKCbWouIe52cEsMadvg==, tarball: file:vendor/adaptive-network-nodepen-core-0.0.1-prerelease.1.tgz}
-    version: 0.0.1-prerelease.1
+  '@adaptive-network/nodepen-core@file:vendor/adaptive-network-nodepen-core-0.0.1-arrange.3.tgz':
+    resolution: {integrity: sha512-9p/x6QTpX84FBLWV++rd5qGdxIrQjVmbpfL7+FRoOL35JfwLXFkl1LeNoQWuN737toKP/pQcgoO5dB0W4atpdg==, tarball: file:vendor/adaptive-network-nodepen-core-0.0.1-arrange.3.tgz}
+    version: 0.0.1-arrange.3
 
-  '@adaptive-network/nodepen-nuxt@file:vendor/adaptive-network-nodepen-nuxt-0.0.1-prerelease.1.tgz':
-    resolution: {integrity: sha512-tkPfAB7XscBK1tKivyoFRsxIc8mLSh9lKAFQADGtusHESey7digC8WcAiaB76lSGSBDLCxfBulaYe0GuylqXDg==, tarball: file:vendor/adaptive-network-nodepen-nuxt-0.0.1-prerelease.1.tgz}
-    version: 0.0.1-prerelease.1
+  '@adaptive-network/nodepen-nuxt@file:vendor/adaptive-network-nodepen-nuxt-0.0.1-arrange.3.tgz':
+    resolution: {integrity: sha512-0fQallt0pemrYjOzM8fbq+iHfC0sVUK4zP+uzAlxKtm8u+B0+7+1bPxxuzB9zlz18DivlJawmxDIbpzMMT4oHA==, tarball: file:vendor/adaptive-network-nodepen-nuxt-0.0.1-arrange.3.tgz}
+    version: 0.0.1-arrange.3
     peerDependencies:
       nuxt: ^4.7.1
       vue: ^3.5.48
@@ -368,6 +368,12 @@ packages:
   '@csstools/css-tokenizer@4.0.3':
     resolution: {integrity: sha512-gdkFe/Z4KU1q8Y5S3GYScXGcOnO56dgWwIs5+97Ij1VIKISItOIUlCXUq4VLbdnRclF+SSQ49sLsn3KeV111AA==}
     engines: {node: '>=20.19.0'}
+
+  '@dagrejs/dagre@3.1.5':
+    resolution: {integrity: sha512-KPbJ8C3/hnevW2itK2B9+xXd8lL6Z6zYqQiMWQ1syhSPSpjP//JOAGPz+jK2aJpfdc6JFAF8gAXIZEohacVJrw==}
+
+  '@dagrejs/graphlib@4.1.0':
+    resolution: {integrity: sha512-7oFU4fumrAOl2Rb2Gj9IjxYPyhZNqBd5upBVy/uYjQ3dRaPBccjmgvEeaWTAcFBemhFzUkv6EvPUhCiYrpZIpg==}
 
   '@devframes/hub-ui-onboard@1.6.0':
     resolution: {integrity: sha512-TeIHLBIDwPrDajmxqsRhDF52qMK776qwLithhosSvKVQkpn7a1LdXcWxdhPjKx8AIfX8zKYZDr9dou5Hhob+hA==}
@@ -5380,8 +5386,9 @@ packages:
 
 snapshots:
 
-  '@adaptive-network/nodepen-core@file:vendor/adaptive-network-nodepen-core-0.0.1-prerelease.1.tgz(react@19.3.1)':
+  '@adaptive-network/nodepen-core@file:vendor/adaptive-network-nodepen-core-0.0.1-arrange.3.tgz(react@19.3.1)':
     dependencies:
+      '@dagrejs/dagre': 3.1.5
       '@selvajs/visualization': 1.8.3(three@0.187.0)
       immer: 10.2.0
       three: 0.187.0
@@ -5390,9 +5397,9 @@ snapshots:
       - '@types/react'
       - react
 
-  '@adaptive-network/nodepen-nuxt@file:vendor/adaptive-network-nodepen-nuxt-0.0.1-prerelease.1.tgz(a274299605d98c498bf420c5e561c6e2)':
+  '@adaptive-network/nodepen-nuxt@file:vendor/adaptive-network-nodepen-nuxt-0.0.1-arrange.3.tgz(a274299605d98c498bf420c5e561c6e2)':
     dependencies:
-      '@adaptive-network/nodepen-core': file:vendor/adaptive-network-nodepen-core-0.0.1-prerelease.1.tgz(react@19.3.1)
+      '@adaptive-network/nodepen-core': file:vendor/adaptive-network-nodepen-core-0.0.1-arrange.3.tgz(react@19.3.1)
       '@ui-sdk/core': 0.1.0-beta.26
       '@ui-sdk/vue': 0.1.0-beta.26(385f8c785b3820ed2d57ede17e01431e)
       nuxt: 4.7.1(@babel/plugin-syntax-jsx@7.29.17(@babel/core@7.29.21))(@babel/plugin-syntax-typescript@7.29.17(@babel/core@7.29.21))(@electric-sql/pglite@0.6.4)(@oxc-project/types@0.164.0)(@types/node@24.19.5)(@vercel/blob@3.0.1)(@vercel/functions@3.13.0(ws@8.23.4))(@vue/compiler-sfc@3.5.48)(acorn@8.19.2)(bare-buffer@3.7.4)(confbox@0.3.2)(db0@0.3.4(@electric-sql/pglite@0.6.4)(drizzle-orm@0.45.4(@electric-sql/pglite@0.6.4)(kysely@0.29.10)(postgres@4.4.0)))(dotenv@17.4.2)(drizzle-orm@0.45.4(@electric-sql/pglite@0.6.4)(kysely@0.29.10)(postgres@4.4.0))(esbuild@0.28.2)(giget@3.3.2)(lightningcss@1.33.0)(mlly@1.8.2)(rolldown@1.6.0)(rollup-plugin-visualizer@7.3.0(rolldown@1.6.0)(rollup@4.71.1))(rollup@4.71.1)(srvx@1.0.11)(terser@5.51.4)(tsx@4.23.18)(typescript@6.0.3)(vite@8.4.6(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.18))(vue-tsc@3.4.5(typescript@6.0.3))
@@ -5698,6 +5705,12 @@ snapshots:
   '@colordx/core@7.6.1': {}
 
   '@csstools/css-tokenizer@4.0.3': {}
+
+  '@dagrejs/dagre@3.1.5':
+    dependencies:
+      '@dagrejs/graphlib': 4.1.0
+
+  '@dagrejs/graphlib@4.1.0': {}
 
   '@devframes/hub-ui-onboard@1.6.0':
     dependencies:
