@@ -42,6 +42,24 @@ What a student's own copy uses is included too, because NodePen can't draw a nod
 
 The step text is shown with Nuxt UI's editor in its read-only state. It builds the page from the parts that it knows, so HTML or scripts in a step don't run for its readers.
 
+## Instructions
+
+A step can have instructions for the editor, such as "drag a wire from the slider to Addition". A pointer demonstrates each one on the student's own canvas, in place of a video, and the next one comes once the student has done it.
+
+NodePen's `<NodePenInstructions>` shows them, in the `overlay` slot of the editor ([[editors#Editors#Over the canvas]]). A demonstration changes nothing in the student's script. Students can skip one, close them all, and open them again with the button in the header. Following them doesn't mark the step as done.
+
+They are in the step as a list. [[server/utils/input.ts#toInstructions]] checks it and keeps only what an instruction has. Where a student is isn't stored, because it follows from their script. Nodes of the starting definition keep their ids in a student's copy, so the page also gets those ids, to tell what the student added.
+
+[[server/utils/courses.ts#stepTemplates]] includes the components that instructions add, so that students can always follow them.
+
+### Builder
+
+The instructor makes them by doing them, on [[app/pages/steps/[id]/instructions.vue]]. It opens a copy of the starting definition, and every component and wire that they add there becomes an instruction. Nothing in the definition itself changes.
+
+[[shared/instructions.ts#recordInstructions]] compares the script before and after each edit. Undoing an edit takes its instruction back. A click leaves nothing in the script, so the instructor presses **Add a click** first. Each instruction can get their own words, and a finished version can fill in the whole list.
+
+The order can change. When a wire ends up before the component that it goes to, [[shared/instructions.ts#isPossible]] notices, and the page says so, and [[shared/instructions.ts#removeInstruction]] also removes what depended on the instruction.
+
 ## Work
 
 Opening a step with an editor gives the student their own copy of the starting definition, made once by [[server/utils/courses.ts#startWork]]. It opens on the same page as any definition, with the step beside it.
@@ -66,7 +84,7 @@ Nothing judges whether the work is right: that is up to the instructor, who can 
 
 A ring in the editor shows how much of the finished version a student has, such as 12 of 20. Pressing it splits that into components, connections, and values and settings. Without a finished version there is no ring.
 
-[[server/utils/courses.ts#matchOf]] counts after each save and sends only numbers, because what is missing would give the finished version away. The ring is a hint: it doesn't decide whether a step is done, as another script can be right too.
+[[server/utils/courses.ts#matchOf]] counts after each save and sends only numbers, because what is missing would give the finished version away. When every output is worked out in the same way, the ring is full, however the script is built. The ring is a hint: it doesn't decide whether a step is done, as another script can be right too.
 
 ## Comparing scripts
 
@@ -82,11 +100,29 @@ Before anything can be compared, each node needs its counterpart. Two nodes of o
 
 Likeness spreads one wire further each round, so that two equal sliders are told apart by what they lead to. Between lookalikes, the one beside a pair that is already made goes first. The same id only tips the balance, since students start from a copy. In very large scripts only what the nodes hold is used, to keep saving fast.
 
+### Outputs
+
+Two scripts can be laid out differently and work out the same. So each output of the finished version is also traced back through everything that leads to it, to the values at the start.
+
+An output is a node that leads nowhere, or what a panel at the end shows. [[shared/compare.ts#meaningsOf]] gives nodes of both scripts one number when their component, settings and inputs work out the same. One shared slider or two with the same value, and a slider or a typed value, make no difference.
+
+The student's script has an output if any of its nodes works it out, so going on from there is fine. When the starting script has all of them already, outputs say nothing about the work and don't fill the ring. Different components that happen to give the same are only recognised by their results.
+
+### Results
+
+What came out of the last runs is compared too, as [[shared/compare.ts#compareResults]] does, because other components can give the same result. It starts no run itself, since those cost something.
+
+[[server/utils/courses.ts#resultsOf]] needs a successful run of both scripts as they are now, so the instructor runs the finished version once after changing it. Numbers may differ by rounding, and how values are grouped has to match. Surfaces, meshes and free curves are blocks of data: equal ones are the same, and others can't be told apart from another way to make one shape, so they show as not comparable.
+
+An equal result can be luck, such as with one slider value, so it is shown beside the ring and doesn't fill it. Students get only how many are the same.
+
 ### Differences
 
-Whoever teaches the step can press **Compare** in a student's work, and sees each difference with what the student has and what the finished version has. Pressing one selects its node on the canvas.
+Whoever teaches the step can press **Compare** in a student's work, and sees each difference with what the student has and what the finished version has. Pressing one selects its node on the canvas and brings it into view.
 
-[[server/api/definitions/[id]/differences.get.ts]] gives them to nobody else, because they are the answer. It asks for both: seeing the work and teaching the course. An instructor who tries their own step has the button too.
+While the comparison is open, the nodes it is about have an outline, in one colour for differences, one for extra nodes and one for outputs that are worked out in the same way. These are NodePen's highlights, so they don't touch the script or the selection.
+
+[[server/api/definitions/[id]/differences.get.ts]] gives them to nobody else, because they are the answer. It includes the outputs and their results. It asks for both: seeing the work and teaching the course. An instructor who tries their own step has the button too.
 
 ## Runs per day
 

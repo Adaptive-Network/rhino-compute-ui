@@ -152,6 +152,14 @@ The editor offers what the instructor's two scripts use, follows their changes, 
 
 Students can't read the finished version, and it can't be someone else's.
 
+### Recording instructions
+
+Adding components and wires gives instructions that lead to the same script. Undoing takes them back, and removing one also removes what can't be done without it.
+
+### Valid instructions
+
+The server refuses a list with an unknown kind, a missing node or too many entries, and drops fields that an instruction doesn't have.
+
 ### Moving in the tree
 
 Dragging and the arrow keys put chapters, lessons and steps only where they can be, and dropping something into itself changes nothing.
@@ -162,7 +170,7 @@ An order with something missing, twice, in the wrong place or from another cours
 
 ### Parts to go
 
-A student's page gets numbers and nothing else. The differences are for who teaches the step, and not for the student, other instructors or an admin who can't see the work.
+A student's page gets numbers and nothing else. The differences are for who teaches the step, and not for the student, other instructors or an admin who can't see the work. Results count only while both runs are of the scripts as they are now.
 
 ### Another workspace
 
@@ -203,6 +211,14 @@ Relays, swapped inputs of an addition, notes, and 1.0 for 1 make no difference. 
 ### Differences
 
 A wrong value, a missing wire, a missing or extra component and a setting each give one difference, without more for what hangs on them.
+
+### Same outputs, other layout
+
+Shared or repeated sliders, typed values, a panel at the end and going on from there don't change an output. Another value, component or graft does.
+
+### Results of runs
+
+Rounding and the names of branches make no difference, but order and grouping do. Geometry in other data is unclear instead of wrong.
 
 ### Counting components
 

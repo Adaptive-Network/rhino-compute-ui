@@ -16,7 +16,6 @@ const markers = computed(() => {
   }
   return [...at];
 });
-const outlined = computed(() => [...new Set(open.value.flatMap((thread) => thread.nodeIds))]);
 
 const isWriting = ref(false);
 /** Stays what it was when writing began, whatever is selected meanwhile. */
@@ -33,9 +32,6 @@ async function send(text: string) {
 </script>
 
 <template>
-  <NodePenNodeAnchor v-for="id in outlined" :key="`outline-${id}`" :node-id="id" placement="cover">
-    <div class="pointer-events-none size-full rounded-(--card-radius) outline-2 outline-offset-4 outline-dashed outline-warning" />
-  </NodePenNodeAnchor>
   <NodePenNodeAnchor v-for="[id, list] in markers" :key="id" :node-id="id">
     <UPopover :ui="{ content: 'w-80 max-h-96 space-y-4 overflow-y-auto p-3' }">
       <UButton icon="i-lucide-message-square" :label="String(list.length)" size="xs" color="warning" class="rounded-full" :aria-label="`${list.length} ${list.length === 1 ? 'comment' : 'comments'} on ${nodeName(id)}`" />

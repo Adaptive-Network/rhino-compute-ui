@@ -28,6 +28,8 @@ The policies of `definitions` decide who can read and write comments: the studen
 
 ## On the canvas
 
-Nodes with an open comment have a dashed outline and a marker with the number of comments, which opens them. Instructors get a button at what they select to write one there.
+Nodes with an open comment have an outline and a marker with the number of comments, which opens them. Instructors get a button at what they select to write one there.
+
+The outline is NodePen's own highlight, and makes way for that of the comparison while it is open ([[courses#Courses#Comparing scripts#Differences]]).
 
 [[app/components/CommentMarkers.vue]] is in the editor's overlay, which keeps it on the nodes. Resolved comments are only in the panel.
