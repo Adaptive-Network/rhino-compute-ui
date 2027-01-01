@@ -1,12 +1,14 @@
 <script setup lang="ts">
+import { DEFAULT_DAILY_RUNS, MAX_DAILY_RUNS } from "#shared/courses";
+
 /** Adds a course, or changes `course`. */
-const props = defineProps<{ course?: { id: string; title: string; description: string } }>();
+const props = defineProps<{ course?: { id: string; title: string; description: string; dailyRuns: number } }>();
 const emit = defineEmits<{ saved: [id: string] }>();
 const isOpen = defineModel<boolean>("open", { default: false });
 const toast = useToast();
-const form = reactive({ title: "", description: "" });
+const form = reactive({ title: "", description: "", dailyRuns: DEFAULT_DAILY_RUNS });
 const isBusy = ref(false);
-watch(isOpen, (value) => value && Object.assign(form, { title: props.course?.title ?? "", description: props.course?.description ?? "" }));
+watch(isOpen, (value) => value && Object.assign(form, { title: props.course?.title ?? "", description: props.course?.description ?? "", dailyRuns: props.course?.dailyRuns ?? DEFAULT_DAILY_RUNS }));
 
 async function save() {
   isBusy.value = true;
@@ -28,6 +30,7 @@ async function save() {
       <form id="course" class="space-y-4" @submit.prevent="save">
         <UFormField label="Title"><UInput v-model="form.title" autofocus class="w-full" maxlength="200" placeholder="Introduction to Grasshopper" /></UFormField>
         <UFormField label="Description" hint="Optional"><UTextarea v-model="form.description" class="w-full" :rows="3" maxlength="2000" /></UFormField>
+        <UFormField label="Runs per day" help="How often each student can run their definitions in this course in a day."><UInputNumber v-model="form.dailyRuns" :min="1" :max="MAX_DAILY_RUNS" class="w-36" /></UFormField>
       </form>
     </template>
     <template #footer>

@@ -1,4 +1,5 @@
 import type { H3Event } from "h3";
+import { MAX_DAILY_RUNS } from "#shared/courses";
 import type { NodePenDocument, NodeTemplate } from "#shared/nodepen";
 import { COLORS, type Colors, MAX_CORNERS, type Theme, isThemeId } from "#shared/themes";
 import { ROLES, type Role } from "#shared/roles";
@@ -76,6 +77,22 @@ export function toPackages(value: unknown): Package[] {
 export function toComponentFilter(value: unknown): ComponentFilter {
   if (value !== "all" && value !== "marked") throw invalid("Show all plugin components, or only the marked ones");
   return value;
+}
+
+/** What is in a course by id, with what is in that. */
+type Order = { id: string; items: Order[] };
+export function toOrder(value: unknown, depth = 0): Order[] {
+  // Chapters, lessons and steps.
+  if (!Array.isArray(value) || (depth > 2 && value.length)) throw invalid("The order must be a list of chapters, lessons and steps");
+  return value.map((item: unknown) => {
+    if (!isObject(item)) throw invalid("The order must be a list of chapters, lessons and steps");
+    return { id: toUuid(item.id, "An item"), items: toOrder(item.items ?? [], depth + 1) };
+  });
+}
+
+export function toDailyRuns(value: unknown) {
+  if (!Number.isInteger(value) || (value as number) < 1 || (value as number) > MAX_DAILY_RUNS) throw invalid(`Runs per day must be between 1 and ${MAX_DAILY_RUNS}`);
+  return value as number;
 }
 
 /** The colours end up in a style attribute, so nothing but `#rrggbb` gets through. */

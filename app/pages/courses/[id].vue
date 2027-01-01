@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ConfirmDelete } from "#components";
-import { nextLesson } from "#shared/courses";
+import { type CourseItem, nextStep, stepsIn } from "#shared/courses";
 
 const id = useRoute().params.id as string;
 const toast = useToast();
@@ -10,13 +10,13 @@ const { data: course, error, refresh } = await useFetch(`/api/courses/${id}`, { 
 if (!course.value) throw createError({ statusCode: error.value?.status ?? 500, statusMessage: errorText(error.value), fatal: true });
 useHead({ title: () => course.value?.title });
 
-const lessons = computed(() => course.value?.lessons ?? []);
-const doneCount = computed(() => lessons.value.filter((lesson) => lesson.state === "done").length);
-const next = computed(() => nextLesson(lessons.value));
+const tree = computed(() => (course.value?.tree ?? []) as CourseItem[]);
+const steps = computed(() => stepsIn(tree.value));
+const doneCount = computed(() => steps.value.filter((step) => step.state === "done").length);
+const next = computed(() => nextStep(steps.value));
 const canOpen = computed(() => course.value?.isEnrolled || course.value?.isTaught);
 const isEditing = ref(false);
 const isBusy = ref(false);
-const newTitle = ref("");
 
 /** One change at a time, and then what the server made of it. */
 async function change(action: () => Promise<unknown>) {
@@ -33,24 +33,14 @@ async function change(action: () => Promise<unknown>) {
 }
 const put = (body: Record<string, unknown>) => change(() => $fetch(`/api/courses/${id}`, { method: "PUT", body }));
 const join = () => change(() => $fetch(`/api/courses/${id}/enrol`, { method: "POST" }));
-function move(from: number, to: number) {
-  const ids = lessons.value.map((lesson) => lesson.id);
-  ids.splice(to, 0, ...ids.splice(from, 1));
-  return put({ lessonIds: ids });
-}
-const addLesson = () => newTitle.value.trim() && change(async () => {
-  const lesson = await $fetch<{ id: string }>(`/api/courses/${id}/lessons` as string, { method: "POST", body: { title: newTitle.value } });
-  await navigateTo(`/lessons/${lesson.id}/edit`);
-});
 async function remove() {
-  if (!(await confirm.open({ name: course.value!.title, description: "Its lessons and the work of students go too. This can't be undone." }).result)) return;
+  if (!(await confirm.open({ name: course.value!.title, description: "What is in it and the work of students go too. This can't be undone." }).result)) return;
   await change(async () => {
     await $fetch(`/api/courses/${id}`, { method: "DELETE" });
     await navigateTo("/");
   });
 }
-const icons = { new: "i-lucide-circle", started: "i-lucide-circle-dot", done: "i-lucide-circle-check" };
-const states = { new: "Not started", started: "Started", done: "Done" };
+const tabs = [{ label: "Contents", slot: "contents" as const, icon: "i-lucide-list-tree" }, { label: "Students", slot: "students" as const, icon: "i-lucide-users" }, { label: "Insights", slot: "insights" as const, icon: "i-lucide-chart-column" }];
 </script>
 
 <template>
@@ -61,42 +51,25 @@ const states = { new: "Not started", started: "Started", done: "Done" };
         <p v-if="course.description" class="whitespace-pre-line text-muted">{{ course.description }}</p>
       </div>
       <div v-if="course.isTaught" class="flex items-center gap-2">
-        <UButton :label="course.isPublished ? 'Unpublish' : 'Publish'" :color="course.isPublished ? 'neutral' : 'primary'" :variant="course.isPublished ? 'outline' : 'solid'" :disabled="isBusy || (!course.isPublished && !lessons.length)" @click="put({ isPublished: !course.isPublished })" />
+        <UButton :label="course.isPublished ? 'Unpublish' : 'Publish'" :color="course.isPublished ? 'neutral' : 'primary'" :variant="course.isPublished ? 'outline' : 'solid'" :disabled="isBusy || (!course.isPublished && !steps.length)" @click="put({ isPublished: !course.isPublished })" />
         <UButton icon="i-lucide-pencil" color="neutral" variant="ghost" aria-label="Edit title and description" @click="isEditing = true" />
         <UButton icon="i-lucide-trash-2" color="error" variant="ghost" aria-label="Delete course" @click="remove" />
       </div>
       <UButton v-if="!course.isEnrolled && can.learn.value && course.isPublished" label="Join course" size="lg" :loading="isBusy" @click="join" />
-      <UButton v-else-if="course.isEnrolled && next" :to="`/lessons/${next.id}`" :label="doneCount === lessons.length ? 'Look again' : doneCount || next.state === 'started' ? 'Continue' : 'Start'" trailing-icon="i-lucide-arrow-right" size="lg" />
+      <UButton v-else-if="course.isEnrolled && next" :to="`/steps/${next.id}`" :label="doneCount === steps.length ? 'Look again' : doneCount || next.state === 'started' ? 'Continue' : 'Start'" trailing-icon="i-lucide-arrow-right" size="lg" />
     </div>
     <CourseForm v-if="course.isTaught" v-model:open="isEditing" :course="course" @saved="refresh()" />
 
-    <div v-if="course.isEnrolled && lessons.length" class="space-y-2">
-      <p>{{ doneCount }} of {{ formatLessons(lessons.length) }} done</p>
-      <UProgress :model-value="doneCount" :max="lessons.length" aria-label="Your progress" />
+    <div v-if="course.isEnrolled && steps.length" class="space-y-2">
+      <p>{{ doneCount }} of {{ formatSteps(steps.length) }} done</p>
+      <UProgress :model-value="doneCount" :max="steps.length" aria-label="Your progress" />
     </div>
 
-    <section class="space-y-4">
-      <h2 class="text-lg font-semibold text-highlighted">Lessons</h2>
-      <ol v-if="lessons.length" class="node-card divide-y divide-default overflow-hidden">
-        <li v-for="(lesson, i) in lessons" :key="lesson.id" class="relative flex items-center gap-3 px-4 py-3" :class="canOpen && 'hover:bg-muted'">
-          <UIcon v-if="course.isEnrolled" :name="icons[lesson.state]" class="size-5 shrink-0" :class="lesson.state === 'new' ? 'text-dimmed' : 'text-success'" role="img" :aria-label="states[lesson.state]" />
-          <span class="w-5 shrink-0 text-muted tabular-nums">{{ i + 1 }}</span>
-          <NuxtLink v-if="canOpen" :to="course.isTaught ? `/lessons/${lesson.id}/edit` : `/lessons/${lesson.id}`" class="min-w-0 flex-1 font-semibold text-highlighted after:absolute after:inset-0">{{ lesson.title }}</NuxtLink>
-          <span v-else class="min-w-0 flex-1 font-semibold">{{ lesson.title }}</span>
-          <span class="flex items-center gap-1.5 text-sm text-muted"><UIcon :name="lesson.hasEditor ? 'i-lucide-workflow' : 'i-lucide-book-open'" class="size-4" /> {{ lesson.hasEditor ? "Exercise" : "Reading" }}</span>
-          <div v-if="course.isTaught" class="relative flex">
-            <UButton icon="i-lucide-arrow-up" size="sm" color="neutral" variant="ghost" :disabled="isBusy || !i" :aria-label="`Move ${lesson.title} up`" @click="move(i, i - 1)" />
-            <UButton icon="i-lucide-arrow-down" size="sm" color="neutral" variant="ghost" :disabled="isBusy || i === lessons.length - 1" :aria-label="`Move ${lesson.title} down`" @click="move(i, i + 1)" />
-          </div>
-        </li>
-      </ol>
-      <p v-else-if="!course.isTaught" class="text-muted">This course has no lessons yet.</p>
-      <form v-if="course.isTaught" class="flex gap-2" @submit.prevent="addLesson">
-        <UInput v-model="newTitle" placeholder="Title of a new lesson" aria-label="Title of a new lesson" class="w-full max-w-sm" maxlength="200" />
-        <UButton type="submit" label="Add lesson" icon="i-lucide-plus" color="neutral" variant="outline" :disabled="!newTitle.trim() || isBusy" />
-      </form>
-    </section>
-
-    <CourseStudents v-if="course.isTaught" :course-id="id" :lessons="lessons" />
+    <UTabs v-if="course.isTaught" :items="tabs" variant="link" color="primary" :ui="{ content: 'pt-4' }">
+      <template #contents><CourseTree :course-id="id" :tree="tree" @changed="refresh()" /></template>
+      <template #students><CourseStudents :course-id="id" :tree="tree" :daily-runs="course.dailyRuns" /></template>
+      <template #insights><CourseInsights :course-id="id" /></template>
+    </UTabs>
+    <CourseContents v-else :tree="tree" :can-open="!!canOpen" :has-progress="course.isEnrolled" />
   </div>
 </template>

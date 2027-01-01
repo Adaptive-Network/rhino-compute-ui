@@ -1,6 +1,6 @@
 # Editors
 
-The app has one NodePen editor, the component of NodePen's Nuxt layer. Every definition opens in it, with the components of its workspace, or of its lesson ([[courses]]), and in the theme of who looks at it.
+The app has one NodePen editor, the component of NodePen's Nuxt layer. Every definition opens in it, with the components of its workspace, or of its step in a course ([[courses]]), and in the theme of who looks at it.
 
 ## The component
 

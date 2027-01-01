@@ -7,7 +7,7 @@ export default defineEventHandler(async (event) => {
   const body = await readObject(event);
   if (!Number.isInteger(body.revision)) throw invalid("The body needs the revision it is based on");
   if (body.workspaceId !== undefined) await ownWorkspace(event, String(body.workspaceId));
-  return asUser(event, async (db) => {
+  const saved = await asUser(event, async (db) => {
     const own = editableBy(db, requireUser(event));
     const [saved] = await db.update(tables.definitions).set({
       ...(body.document !== undefined && { document: toDocument(body.document) }),
@@ -16,12 +16,14 @@ export default defineEventHandler(async (event) => {
       revision: sql`${tables.definitions.revision} + 1`,
       updatedAt: new Date(),
     }).where(and(eq(tables.definitions.id, id), own, eq(tables.definitions.revision, body.revision as number),
-      // Work on a lesson stays in the workspace of the lesson.
+      // Work on a step stays in the workspace of the step.
       body.workspaceId !== undefined ? isNull(tables.definitions.learnerId) : undefined))
-      .returning({ revision: tables.definitions.revision, updatedAt: tables.definitions.updatedAt });
-    if (saved && body.workspaceId !== undefined) await moveWork(db, eq(tables.lessons.definitionId, id), String(body.workspaceId));
+      .returning({ revision: tables.definitions.revision, updatedAt: tables.definitions.updatedAt, stepId: tables.definitions.stepId });
+    if (saved && body.workspaceId !== undefined) await moveWork(db, eq(tables.steps.definitionId, id), String(body.workspaceId));
     if (saved) return saved;
     const [exists] = await db.select({ id: tables.definitions.id }).from(tables.definitions).where(and(eq(tables.definitions.id, id), own));
     throw exists ? createError({ statusCode: 409, statusMessage: "This definition was changed somewhere else" }) : notFound("Definition");
   });
+  // The page shows how many are left, which only the server can count.
+  return { ...saved, components: saved.stepId && body.document !== undefined ? await componentsToGo(saved.stepId, toDocument(body.document)) : undefined };
 });

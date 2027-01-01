@@ -32,8 +32,8 @@ const sections = computed(() => {
           </div>
           <p v-if="course.description" class="line-clamp-3 text-sm text-muted">{{ course.description }}</p>
           <div class="mt-auto space-y-2 pt-2 text-sm">
-            <p>{{ course.isEnrolled ? `${course.doneCount} of ${formatLessons(course.lessonCount)} done` : formatLessons(course.lessonCount) }}</p>
-            <UProgress v-if="course.isEnrolled && course.lessonCount" :model-value="course.doneCount" :max="course.lessonCount" :aria-label="`Progress in ${course.title}`" />
+            <p>{{ course.isEnrolled ? `${course.doneCount} of ${formatSteps(course.stepCount)} done` : `${formatLessons(course.lessonCount)}, ${formatSteps(course.stepCount)}` }}</p>
+            <UProgress v-if="course.isEnrolled && course.stepCount" :model-value="course.doneCount" :max="course.stepCount" :aria-label="`Progress in ${course.title}`" />
           </div>
         </li>
       </ul>

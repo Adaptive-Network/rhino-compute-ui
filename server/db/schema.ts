@@ -1,5 +1,6 @@
 import { type SQL, sql } from "drizzle-orm";
 import { type AnyPgColumn, bigint, boolean, customType, doublePrecision, index, integer, jsonb, pgPolicy, pgRole, pgTable, primaryKey, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
+import { DEFAULT_DAILY_RUNS } from "../../shared/courses.ts";
 import type { LibraryTemplate, NodePenDocument, NodeTemplate } from "../../shared/nodepen.ts";
 import type { Theme } from "../../shared/themes.ts";
 import type { Role } from "../../shared/roles.ts";
@@ -109,13 +110,13 @@ export const definitions = pgTable("definitions", {
   editorVersion: text().notNull().$default(() => "vue"),
   /** Goes up with every save, so that a second tab can't silently overwrite the first. */
   revision: integer().notNull().default(1),
-  /** Set for a student's work on a lesson. It stays in the instructor's workspace, which has the plugins. */
-  lessonId: uuid().references((): AnyPgColumn => lessons.id, { onDelete: "cascade" }),
+  /** Set for a student's work on a step. It stays in the instructor's workspace, which has the plugins. */
+  stepId: uuid().references((): AnyPgColumn => steps.id, { onDelete: "cascade" }),
   learnerId: text().references(() => users.id),
   createdAt,
   updatedAt,
 }, (table) => [
-  unique().on(table.lessonId, table.learnerId),
+  unique().on(table.stepId, table.learnerId),
   own(sql`${table.workspaceId} in ${myWorkspaces}`),
   // Only the server itself adds these, see `startWork` in server/utils/courses.ts.
   pgPolicy("learner reads", { for: "select", to: appUser, using: sql`${table.learnerId} = ${me}` }),
@@ -129,35 +130,69 @@ export const courses = pgTable("courses", {
   description: text().notNull().default(""),
   /** Students only see published courses. */
   isPublished: boolean().notNull().default(false),
+  /** How many runs a student can start here in a day, because someone pays for each. */
+  dailyRuns: integer().notNull().default(DEFAULT_DAILY_RUNS),
   createdAt,
   updatedAt,
 }, (table) => [index().on(table.instructorId), own(taught), readable(sql`${table.isPublished}`)]);
 
+const taughtLessons = sql`(select "id" from "lessons" where "course_id" in ${taughtCourses})`;
 const isMineOrNone = (definitionId: AnyPgColumn) => sql`(${definitionId} is null or ${definitionId} in (select "id" from "definitions" where "workspace_id" in ${myWorkspaces}))`;
+
+// A course has chapters, they have lessons, and those have steps. A lesson can also stand between the chapters.
+
+const publishedCourses = sql`(select "id" from "courses" where "is_published")`;
+
+export const chapters = pgTable("chapters", {
+  id: uuid().primaryKey().defaultRandom(),
+  courseId: uuid().notNull().references(() => courses.id, { onDelete: "cascade" }),
+  /** Among the other chapters and the lessons without one. */
+  position: integer().notNull(),
+  title: text().notNull(),
+  createdAt,
+}, (table) => [index().on(table.courseId, table.position), own(sql`${table.courseId} in ${taughtCourses}`), readable(sql`${table.courseId} in ${publishedCourses}`)]);
 
 export const lessons = pgTable("lessons", {
   id: uuid().primaryKey().defaultRandom(),
   courseId: uuid().notNull().references(() => courses.id, { onDelete: "cascade" }),
+  chapterId: uuid().references(() => chapters.id, { onDelete: "set null" }),
+  /** Within its chapter, or among the chapters. */
+  position: integer().notNull(),
+  title: text().notNull(),
+  createdAt,
+}, (table) => [
+  index().on(table.courseId, table.position),
+  pgPolicy("own", {
+    for: "all", to: appUser, using: sql`${table.courseId} in ${taughtCourses}`,
+    withCheck: sql`${table.courseId} in ${taughtCourses} and (${table.chapterId} is null or (${table.chapterId}, ${table.courseId}) in (select "id", "course_id" from "chapters"))`,
+  }),
+  readable(sql`${table.courseId} in ${publishedCourses}`),
+]);
+
+/** Where students work. */
+export const steps = pgTable("steps", {
+  id: uuid().primaryKey().defaultRandom(),
+  lessonId: uuid().notNull().references(() => lessons.id, { onDelete: "cascade" }),
   position: integer().notNull(),
   title: text().notNull(),
   /** Markdown. */
   content: text().notNull().default(""),
-  /** The definition of the instructor that students start from. Its workspace is the lesson's. Without it, there is no editor. */
+  /** The definition of the instructor that students start from. Its workspace is the step's. Without it, there is no editor. */
   definitionId: uuid().references((): AnyPgColumn => definitions.id),
   /** The instructor's finished version, which students never see. They get the components of both. */
   solutionId: uuid().references((): AnyPgColumn => definitions.id),
-  /** Whether the lesson can only be done after a run that succeeded. */
+  /** Whether the step can only be done after a run that succeeded. */
   needsRun: boolean().notNull().default(false),
   createdAt,
   updatedAt,
 }, (table) => [
-  index().on(table.courseId, table.position),
+  index().on(table.lessonId, table.position),
   // Students work in the workspace of the starting definition, and get the components of both, so neither can be someone else's.
   pgPolicy("own", {
-    for: "all", to: appUser, using: sql`${table.courseId} in ${taughtCourses}`,
-    withCheck: sql`${table.courseId} in ${taughtCourses} and (${hasRole("admin")} or (${isMineOrNone(table.definitionId)} and ${isMineOrNone(table.solutionId)}))`,
+    for: "all", to: appUser, using: sql`${table.lessonId} in ${taughtLessons}`,
+    withCheck: sql`${table.lessonId} in ${taughtLessons} and (${hasRole("admin")} or (${isMineOrNone(table.definitionId)} and ${isMineOrNone(table.solutionId)}))`,
   }),
-  readable(sql`${table.courseId} in (select "id" from "courses" where "is_published")`),
+  readable(sql`${table.lessonId} in (select "id" from "lessons" where "course_id" in ${publishedCourses})`),
 ]);
 
 /** Who takes which course. */
@@ -172,19 +207,23 @@ export const enrolments = pgTable("enrolments", {
   pgPolicy("taught", { for: "select", to: appUser, using: sql`${table.courseId} in ${taughtCourses}` }),
 ]);
 
-/** A lesson that a student has opened, and when they finished it. */
+/** A step that a student has opened, and when they finished it. */
 export const progress = pgTable("progress", {
-  lessonId: uuid().notNull().references(() => lessons.id, { onDelete: "cascade" }),
+  stepId: uuid().notNull().references(() => steps.id, { onDelete: "cascade" }),
   userId: text().notNull().references(() => users.id),
   startedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   completedAt: timestamp({ withTimezone: true }),
+  /** How long the student worked on it until it was done, without the time that they were away. */
+  activeSeconds: integer().notNull().default(0),
+  /** When they last worked on it. */
+  activeAt: timestamp({ withTimezone: true }),
 }, (table) => [
-  primaryKey({ columns: [table.lessonId, table.userId] }),
+  primaryKey({ columns: [table.stepId, table.userId] }),
   pgPolicy("own", {
     for: "all", to: appUser, using: sql`${table.userId} = ${me}`,
-    withCheck: sql`${table.userId} = ${me} and ${table.lessonId} in (select "id" from "lessons" where "course_id" in (select "course_id" from "enrolments" where "user_id" = ${me}))`,
+    withCheck: sql`${table.userId} = ${me} and ${table.stepId} in (select "id" from "steps" where "lesson_id" in (select "id" from "lessons" where "course_id" in (select "course_id" from "enrolments" where "user_id" = ${me})))`,
   }),
-  pgPolicy("taught", { for: "select", to: appUser, using: sql`${table.lessonId} in (select "id" from "lessons" where "course_id" in ${taughtCourses})` }),
+  pgPolicy("taught", { for: "select", to: appUser, using: sql`${table.stepId} in (select "id" from "steps" where "lesson_id" in ${taughtLessons})` }),
 ]);
 
 export const runs = pgTable("runs", {

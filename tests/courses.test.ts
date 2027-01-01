@@ -2,19 +2,20 @@ import { eq } from "drizzle-orm";
 import type { H3Event } from "h3";
 import { beforeAll, expect, it, vi } from "vitest";
 import { type Db, useDb } from "../server/db/index";
-import { courses, definitions, enrolments, lessons, progress, runs, sandboxes, users, workspaces } from "../server/db/schema";
+import { chapters, courses, definitions, enrolments, lessons, steps, progress, runs, sandboxes, users, workspaces } from "../server/db/schema";
 import { spendByWorkspace, spendElsewhere, usageOf } from "../server/compute/usage";
 import { defaultTemplates } from "../server/db/templates";
 import * as access from "../server/utils/access";
 import * as input from "../server/utils/input";
-import { nextLesson } from "../shared/courses";
+import { componentsPlaced, type CourseItem, moveItem, nextStep, nudgeItem, type Place } from "../shared/courses";
 import type { NodePenDocument } from "../shared/nodepen";
 import { ROLES, type Role, roleChoiceOf } from "../shared/roles";
 
 // Nitro provides these everywhere on the server.
 vi.stubGlobal("createError", (options: { statusMessage: string }) => new Error(options.statusMessage));
 for (const [name, value] of Object.entries({ ...access, ...input })) vi.stubGlobal(name, value);
-const { lessonTemplates, moveWork, openLesson, startWork, taughtCourse, taughtLesson } = await import("../server/utils/courses");
+const { checkDailyRuns, componentsToGo, courseTree, moveWork, openStep, runsToday, saveOrder, startWork, stepTemplates, taughtCourse, taughtStep } = await import("../server/utils/courses");
+const { addActiveTime, courseInsights, courseUse } = await import("../server/utils/course-insights");
 
 const eventOf = (id: string, ...roles: Role[]) => ({ context: { user: { id, email: null, roles } } }) as unknown as H3Event;
 const [teacher, other, student, stranger, admin] = [eventOf("teacher", "instructor"), eventOf("other", "instructor", "student"), eventOf("student", "student"), eventOf("stranger", "student"), eventOf("admin", "admin")];
@@ -25,7 +26,7 @@ const blocked = /row-level security/;
 
 const [used, added, hidden] = defaultTemplates.gh.map((template) => template.guid) as [string, string, string];
 const document = { meta: { name: "Start" }, nodes: { a: { templateId: used } } } as unknown as NodePenDocument;
-let start = "", course = "", draft = "", lesson = "", draftLesson = "";
+let start = "", course = "", draft = "", step = "", draftStep = "";
 
 beforeAll(async () => {
   process.env.PGLITE_DIR = "memory://";
@@ -39,9 +40,10 @@ beforeAll(async () => {
   }
   start = (await db.insert(definitions).values({ name: "Start", document, workspaceId: "ws-teacher" }).returning())[0]!.id;
   const add = async (isPublished: boolean) => (await db.insert(courses).values({ title: "Course", instructorId: "teacher", isPublished }).returning())[0]!.id;
-  const addLesson = async (courseId: string) => (await db.insert(lessons).values({ courseId, title: "Lesson", position: 0, definitionId: start }).returning())[0]!.id;
+const addLesson = async (courseId: string) => (await db.insert(lessons).values({ courseId, title: "Lesson", position: 0 }).returning())[0]!.id;
+  const addStep = async (courseId: string) => (await db.insert(steps).values({ lessonId: await addLesson(courseId), title: "Step", position: 0, definitionId: start }).returning())[0]!.id;
   [course, draft] = [await add(true), await add(false)];
-  [lesson, draftLesson] = [await addLesson(course), await addLesson(draft)];
+  [step, draftStep] = [await addStep(course), await addStep(draft)];
   await as(student, (tx) => tx.insert(enrolments).values({ courseId: course, userId: "student" }));
 });
 
@@ -72,34 +74,36 @@ it("lets only the instructor and admins change a course", async () => {
   for (const event of [teacher, admin]) expect((await taughtCourse(event, draft)).id).toBe(draft);
   for (const event of [other, student, eventOf("teacher", "student")]) {
     await expect(taughtCourse(event, course)).rejects.toThrow("not found");
-    await expect(taughtLesson(event, lesson)).rejects.toThrow("not found");
+    await expect(taughtStep(event, step)).rejects.toThrow("not found");
     // The same without the filters of the app.
     expect(await as(event, (db) => db.update(courses).set({ title: "Mine" }).returning())).toEqual([]);
-    expect(await as(event, (db) => db.delete(lessons).returning())).toEqual([]);
+    expect(await as(event, (db) => db.delete(steps).returning())).toEqual([]);
   }
   expect(await refusal(as(student, (db) => db.insert(courses).values({ title: "x", instructorId: "student" })))).toMatch(blocked);
   expect(await refusal(as(other, (db) => db.insert(courses).values({ title: "x", instructorId: "teacher" })))).toMatch(blocked);
   // Someone else's definition would bring their workspace, and their bill.
   const [mine] = await as(other, (db) => db.insert(courses).values({ title: "Other", instructorId: "other" }).returning());
-  expect(await refusal(as(other, (db) => db.insert(lessons).values({ courseId: mine!.id, title: "x", position: 0, definitionId: start })))).toMatch(blocked);
+  const [ofMine] = await as(other, (db) => db.insert(lessons).values({ courseId: mine!.id, title: "x", position: 0 }).returning());
+  expect(await refusal(as(other, (db) => db.insert(steps).values({ lessonId: ofMine!.id, title: "x", position: 0, definitionId: start })))).toMatch(blocked);
+  expect(await refusal(as(other, (db) => db.update(steps).set({ lessonId: ofMine!.id }).returning().then((rows) => { if (rows.length) throw new Error("took a step"); })))).toBe("allowed");
 });
 
 // @lat: [[tests#Tests#Courses#Drafts and joining]]
-it("opens lessons to those who joined, and drafts to nobody else", async () => {
-  expect(await openLesson(student, lesson)).toMatchObject({ isEnrolled: true, isTaught: false });
-  expect(await openLesson(teacher, draftLesson)).toMatchObject({ isEnrolled: false, isTaught: true });
-  await expect(openLesson(stranger, lesson)).rejects.toThrow("Join the course");
-  await expect(openLesson(student, draftLesson)).rejects.toThrow("not found");
+it("opens steps to those who joined, and drafts to nobody else", async () => {
+  expect(await openStep(student, step)).toMatchObject({ isEnrolled: true, isTaught: false });
+  expect(await openStep(teacher, draftStep)).toMatchObject({ isEnrolled: false, isTaught: true });
+  await expect(openStep(stranger, step)).rejects.toThrow("Join the course");
+  await expect(openStep(student, draftStep)).rejects.toThrow("not found");
   expect((await as(stranger, (db) => db.select().from(courses))).map((row) => row.id)).toEqual([course]);
-  expect((await as(stranger, (db) => db.select().from(lessons))).map((row) => row.id)).toEqual([lesson]);
+  expect((await as(stranger, (db) => db.select().from(steps))).map((row) => row.id)).toEqual([step]);
   expect(await refusal(as(stranger, (db) => db.insert(enrolments).values({ courseId: draft, userId: "stranger" })))).toMatch(blocked);
   expect(await refusal(as(stranger, (db) => db.insert(enrolments).values({ courseId: course, userId: "student" })))).toMatch(blocked);
-  expect(await refusal(as(stranger, (db) => db.insert(progress).values({ lessonId: lesson, userId: "stranger" })))).toMatch(blocked);
+  expect(await refusal(as(stranger, (db) => db.insert(progress).values({ stepId: step, userId: "stranger" })))).toMatch(blocked);
 });
 
-// @lat: [[tests#Tests#Courses#Work on a lesson]]
+// @lat: [[tests#Tests#Courses#Work on a step]]
 it("gives each student one copy, which only they change and the instructor sees", async () => {
-  const [first, second] = await Promise.all([startWork(lesson, "student"), startWork(lesson, "student")]);
+  const [first, second] = await Promise.all([startWork(step, "student"), startWork(step, "student")]);
   expect(first).toBe(second);
   const names = (event: H3Event) => as(event, async (db) => (await db.select({ id: definitions.id }).from(definitions).where(access.editableBy(db, event.context.user!))).map((row) => row.id));
   const seen = (event: H3Event) => as(event, async (db) => (await db.select({ id: definitions.id }).from(definitions).where(access.visibleTo(db, event.context.user!))).map((row) => row.id).sort());
@@ -143,12 +147,12 @@ it("counts a run for who started it, and builds for the workspace's owner", asyn
   vi.unstubAllEnvs();
 });
 
-// @lat: [[tests#Tests#Courses#Components of a lesson]]
+// @lat: [[tests#Tests#Courses#Components of a step]]
 it("offers the components in the instructor's script", async () => {
   const db = await useDb();
   const scriptOf = (...guids: string[]) => ({ ...document, nodes: Object.fromEntries(guids.map((templateId, i) => [i, { templateId }])) }) as unknown as NodePenDocument;
   const change = (script: NodePenDocument) => db.update(definitions).set({ document: script }).where(eq(definitions.id, start));
-  const offered = async (work?: NodePenDocument) => (await lessonTemplates(lesson, work)).map((template) => template.guid).sort();
+  const offered = async (work?: NodePenDocument) => (await stepTemplates(step, work)).map((template) => template.guid).sort();
   expect(await offered()).toEqual([used]);
   await change(scriptOf(used, added, added));
   expect(await offered()).toEqual([used, added].sort());
@@ -160,12 +164,12 @@ it("offers the components in the instructor's script", async () => {
   // The finished version adds its components, and stays out of sight.
   await change(document);
   const [solution] = await db.insert(definitions).values({ name: "Finished", document: scriptOf(used, added), workspaceId: "ws-teacher" }).returning();
-  await as(teacher, (tx) => tx.update(lessons).set({ solutionId: solution!.id }).where(eq(lessons.id, lesson)));
+  await as(teacher, (tx) => tx.update(steps).set({ solutionId: solution!.id }).where(eq(steps.id, step)));
   expect(await offered()).toEqual([used, added].sort());
   expect(await as(student, (tx) => tx.select().from(definitions).where(eq(definitions.id, solution!.id)))).toEqual([]);
   const [foreign] = await db.insert(definitions).values({ name: "Not theirs", document, workspaceId: "ws-other" }).returning();
-  expect(await refusal(as(teacher, (tx) => tx.update(lessons).set({ solutionId: foreign!.id }).where(eq(lessons.id, lesson))))).toMatch(blocked);
-  await as(teacher, (tx) => tx.update(lessons).set({ solutionId: null }).where(eq(lessons.id, lesson)));
+  expect(await refusal(as(teacher, (tx) => tx.update(steps).set({ solutionId: foreign!.id }).where(eq(steps.id, step))))).toMatch(blocked);
+  await as(teacher, (tx) => tx.update(steps).set({ solutionId: null }).where(eq(steps.id, step)));
   for (const { id } of [solution!, foreign!]) await db.delete(definitions).where(eq(definitions.id, id));
 
   await change(scriptOf());
@@ -174,29 +178,155 @@ it("offers the components in the instructor's script", async () => {
   await change(document);
 });
 
+/** "A(1(a b)) 2(c)": chapters in capitals, lessons as numbers, steps in small letters. */
+const show = (tree: CourseItem[]): string => tree.map((item) => (item.kind === "step" ? item.title : `${item.title}(${show(item.items)})`)).join(" ");
+const make = (kind: CourseItem["kind"], title: string, ...items: CourseItem[]): CourseItem => ({ id: title, title, kind, items });
+
+// @lat: [[tests#Tests#Courses#Moving in the tree]]
+it("moves items only to where they can be", () => {
+  const tree = [make("chapter", "A", make("lesson", "1", make("step", "a"), make("step", "b")), make("lesson", "2", make("step", "c"))), make("lesson", "3"), make("chapter", "B")];
+  expect(show(tree)).toBe("A(1(a b) 2(c)) 3() B()");
+  const move = (id: string, place: Place) => show(moveItem(tree, id, place));
+  const nudge = (id: string, by: -1 | 1) => show(nudgeItem(tree, id, by));
+  expect(move("a", { at: "after", id: "c" })).toBe("A(1(b) 2(c a)) 3() B()");
+  expect(move("a", { at: "before", id: "3" })).toBe("A(1(b) 2(c)) 3(a) B()");
+  expect(move("3", { at: "inside", id: "B" })).toBe("A(1(a b) 2(c)) B(3())");
+  expect(move("1", { at: "after", id: "c" })).toBe("A(2(c) 1(a b)) 3() B()");
+  expect(move("1", { at: "end" })).toBe("A(2(c)) 3() B() 1(a b)");
+  expect(move("B", { at: "before", id: "c" })).toBe("B() A(1(a b) 2(c)) 3()");
+  // Not into itself, and a step needs a lesson.
+  for (const same of [moveItem(tree, "A", { at: "inside", id: "1" }), moveItem(tree, "a", { at: "end" }), moveItem(tree, "a", { at: "inside", id: "B" }), moveItem(tree, "a", { at: "after", id: "a" }), moveItem(tree, "nope", { at: "end" })]) expect(same).toBe(tree);
+
+  expect([nudge("a", 1), nudge("b", 1), nudge("c", -1), nudge("c", 1)]).toEqual(["A(1(b a) 2(c)) 3() B()", "A(1(a) 2(b c)) 3() B()", "A(1(a b c) 2()) 3() B()", "A(1(a b) 2()) 3(c) B()"]);
+  expect([nudge("2", 1), nudge("3", -1), nudge("3", 1), nudge("1", -1)]).toEqual(["A(1(a b)) 2(c) 3() B()", "A(1(a b) 2(c) 3()) B()", "A(1(a b) 2(c)) B(3())", "1(a b) A(2(c)) 3() B()"]);
+  expect([nudgeItem(tree, "a", -1), nudgeItem(tree, "A", -1)]).toEqual([tree, tree]);
+});
+
+// @lat: [[tests#Tests#Courses#Saving the order]]
+it("saves the whole order of a course, or nothing", async () => {
+  const db = await useDb();
+  const [mine, theirs] = (await db.insert(courses).values([{ title: "Tree", instructorId: "teacher" }, { title: "Tree", instructorId: "other" }]).returning()).map((row) => row.id) as [string, string];
+  const [chapter, foreign] = (await db.insert(chapters).values([{ courseId: mine, title: "A", position: 0 }, { courseId: theirs, title: "X", position: 0 }]).returning()).map((row) => row.id) as [string, string];
+  const [one, two] = (await db.insert(lessons).values([{ courseId: mine, title: "1", position: 1 }, { courseId: mine, title: "2", position: 2 }]).returning()).map((row) => row.id) as [string, string];
+  const [a, b] = (await db.insert(steps).values([{ lessonId: one, title: "a", position: 0 }, { lessonId: one, title: "b", position: 1 }]).returning()).map((row) => row.id) as [string, string];
+  const now = async () => show(await as(teacher, (tx) => courseTree(tx, mine)));
+  const save = (order: Parameters<typeof saveOrder>[2], event = teacher) => as(event, (tx) => saveOrder(tx, mine, order));
+  const leaf = (id: string) => ({ id, items: [] });
+  expect(await now()).toBe("A() 1(a b) 2()");
+  await save([{ id: two, items: [leaf(b)] }, { id: chapter, items: [{ id: one, items: [leaf(a)] }] }]);
+  expect(await now()).toBe("2(b) A(1(a))");
+
+  for (const wrong of [[leaf(two)], [{ id: two, items: [leaf(b), leaf(b)] }, { id: chapter, items: [{ id: one, items: [leaf(a)] }] }], [leaf(foreign), leaf(chapter), { id: two, items: [leaf(a), leaf(b)] }, leaf(one)]]) await expect(save(wrong)).rejects.toThrow("changed somewhere else");
+  await expect(save([leaf(a), leaf(b), leaf(one), leaf(two), leaf(chapter)])).rejects.toThrow("can't be there");
+  await expect(save([leaf(two)], other)).rejects.toThrow();
+  expect(await now()).toBe("2(b) A(1(a))");
+  expect(await refusal(as(teacher, (tx) => tx.update(lessons).set({ chapterId: foreign }).where(eq(lessons.id, one))))).toMatch(blocked);
+  expect(() => input.toOrder([{ id: two, items: [{ id: one, items: [{ id: a, items: [leaf(b)] }] }] }])).toThrow("must be a list");
+  // Steps never go by accident.
+  await db.delete(chapters).where(eq(chapters.id, chapter));
+  expect(await now()).toContain("1(a)");
+  await db.delete(courses).where(eq(courses.id, mine));
+  await db.delete(courses).where(eq(courses.id, theirs));
+});
+
+// @lat: [[tests#Tests#Courses#Components to go]]
+it("counts components towards the finished version by type", async () => {
+  const scriptOf = (...guids: string[]) => ({ ...document, nodes: Object.fromEntries(guids.map((templateId, i) => [i, { templateId }])) }) as unknown as NodePenDocument;
+  const goal = scriptOf(used, added, added);
+  expect(componentsPlaced(scriptOf(), goal)).toEqual({ placed: 0, total: 3 });
+  // A third of the same and something else don't bring it closer.
+  expect(componentsPlaced(scriptOf(added, added, added, hidden), goal)).toEqual({ placed: 2, total: 3 });
+  expect(componentsPlaced(goal, goal)).toEqual({ placed: 3, total: 3 });
+  for (const none of [undefined, scriptOf()]) expect(componentsPlaced(goal, none)).toBeNull();
+  expect(await componentsToGo(step, goal)).toBeNull();
+});
+
 // @lat: [[tests#Tests#Courses#Another workspace]]
-it("moves students' work along when the lesson gets another workspace", async () => {
+it("moves students' work along when the step gets another workspace", async () => {
   const db = await useDb();
   await db.insert(workspaces).values({ id: "ws-second", name: "Second", ownerId: "teacher" });
-  await as(teacher, (tx) => moveWork(tx, eq(lessons.definitionId, start), "ws-second"));
+  await as(teacher, (tx) => moveWork(tx, eq(steps.definitionId, start), "ws-second"));
   const [work] = await as(student, (tx) => tx.select({ workspaceId: definitions.workspaceId }).from(definitions));
   expect(work!.workspaceId).toBe("ws-second");
 });
 
 // @lat: [[tests#Tests#Courses#Progress is the student's]]
 it("shows progress to the student and the instructor, with the student's address", async () => {
-  await as(student, (db) => db.insert(progress).values({ lessonId: lesson, userId: "student", completedAt: new Date() }));
+  await as(student, (db) => db.insert(progress).values({ stepId: step, userId: "student", completedAt: new Date() }));
   const count = async (event: H3Event) => (await as(event, (db) => db.select().from(progress))).length;
   expect([await count(student), await count(teacher), await count(admin), await count(other), await count(stranger)]).toEqual([1, 1, 1, 0, 0]);
   expect(await as(teacher, (db) => db.update(progress).set({ completedAt: null }).returning())).toEqual([]);
   const emails = async (event: H3Event) => (await as(event, (db) => db.select({ id: users.id }).from(users))).map((row) => row.id).sort();
   expect(await emails(teacher)).toEqual(["student", "teacher"]);
   expect(await emails(other)).toEqual(["other"]);
-  expect(nextLesson([{ id: 1, state: "done" }, { id: 2, state: "started" }, { id: 3, state: "new" }])).toMatchObject({ id: 2 });
+  expect(nextStep([{ id: 1, state: "done" }, { id: 2, state: "started" }, { id: 3, state: "new" }])).toMatchObject({ id: 2 });
+});
+
+// @lat: [[tests#Tests#Courses#Active time]]
+it("counts time on a step once, and until it is done", async () => {
+  const db = await useDb();
+  const at = (seconds: number) => new Date(Date.now() - seconds * 1000);
+  const seconds = async (set: Partial<typeof progress.$inferInsert>, sent: number) => {
+    await db.update(progress).set({ activeSeconds: 100, ...set });
+    await as(student, (tx) => addActiveTime(tx, step, "student", sent));
+    return (await db.select().from(progress))[0]!.activeSeconds;
+  };
+  expect(await seconds({ completedAt: null, startedAt: at(500), activeAt: null }, 30)).toBe(130);
+  // Another tab reported ten seconds ago.
+  expect(await seconds({ activeAt: at(10) }, 30)).toBe(110);
+  expect(await seconds({ activeAt: at(500) }, 100_000)).toBe(160);
+  expect(await seconds({ completedAt: new Date(), activeAt: at(500) }, 30)).toBe(100);
+});
+
+// @lat: [[tests#Tests#Courses#Runs per day]]
+it("stops a student at the limit of the day, also with many runs at once", async () => {
+  const db = await useDb();
+  const [work] = await db.select().from(definitions).where(eq(definitions.learnerId, "student"));
+  const run = { kind: "solve" as const, definitionId: work!.id, workspaceId: work!.workspaceId, userId: "student" };
+  const old = (await db.select().from(runs)).length;
+  const [yesterday, broken] = await db.insert(runs).values([{ ...run, createdAt: new Date(Date.now() - 86_400_000) }, { ...run, status: "failed" }]).returning();
+  const used = () => as(student, (tx) => runsToday(tx, course, "student"));
+  expect(await used()).toBe(old);
+  const tries = await Promise.all(Array.from({ length: 5 }, () => as(student, async (tx) => {
+    await checkDailyRuns(tx, course, "student", old + 2);
+    return (await tx.insert(runs).values(run).returning({ id: runs.id }))[0]!.id;
+  }).catch((error: Error) => error.message)));
+  expect(tries.filter((result) => result.includes("in this course for today"))).toHaveLength(3);
+  expect(await used()).toBe(old + 2);
+  expect(await openStep(student, step)).toMatchObject({ dailyRuns: 50 });
+  expect(await openStep(teacher, step)).toMatchObject({ dailyRuns: null });
+  expect(await as(student, (tx) => tx.update(courses).set({ dailyRuns: 1000 }).returning())).toEqual([]);
+  for (const bad of [0, 1.5, "50", 1001, null]) expect(() => input.toDailyRuns(bad)).toThrow("between 1 and 1000");
+  for (const id of [yesterday!.id, broken!.id, ...tries.filter((result) => !result.includes(" "))]) await db.delete(runs).where(eq(runs.id, id));
+});
+
+// @lat: [[tests#Tests#Courses#Insights]]
+it("tells an instructor how the course does and what each student used in it", async () => {
+  const db = await useDb();
+  vi.stubEnv("LOCAL_COMPUTE_URL", "");
+  const [work] = await db.select().from(definitions).where(eq(definitions.learnerId, "student"));
+  const [ok, failed] = await db.insert(runs).values((["succeeded", "failed"] as const).map((status) => ({ kind: "solve" as const, status, workflowRunId: "x", definitionId: work!.id, workspaceId: work!.workspaceId, userId: "student" }))).returning();
+  const box = { workspaceId: "ws-teacher", region: "iad1", vcpus: 1, memoryMb: 1, activeCpuMs: 1, durationMs: 1000, rhinoUsd: 1, vercelUsd: 2, createdAt: new Date() };
+  // The second is the build that the run needed, and the last is the student's own work elsewhere.
+  await db.insert(sandboxes).values([{ ...box, name: "i1", runId: ok!.id, userId: "student" }, { ...box, name: "i2", runId: ok!.id, userId: null }, { ...box, name: "i3", userId: "student", workspaceId: "ws-student" }]);
+  const { students } = await courseUse(course);
+  expect([...students.keys()]).toEqual(["student"]);
+  expect(students.get("student")).toMatchObject({ failedRuns: 1, computeMs: 1000, vercelUsd: 2, rhinoUsd: 1 });
+
+  await db.update(progress).set({ completedAt: new Date(), activeSeconds: 90 });
+  expect(await courseInsights(course)).toMatchObject({ students: 1, finished: 1, active: 1, averageLessonSeconds: 90, failedRuns: 1, source: "vercel", computeMs: 1000, spend: { vercelUsd: 2, rhinoUsd: 1 }, lessons: [{ started: 1, done: 1, averageSeconds: 90, stopped: 0, steps: [{ done: 1, failedRuns: 1 }] }] });
+  const long = new Date(Date.now() - 8 * 86_400_000);
+  await db.update(progress).set({ completedAt: null, startedAt: long, activeAt: long });
+  await db.update(enrolments).set({ createdAt: long });
+  await db.update(definitions).set({ updatedAt: long });
+  expect(await courseInsights(course)).toMatchObject({ finished: 0, active: 0, averageLessonSeconds: null, lessons: [{ done: 0, stopped: 1, averageSeconds: null }] });
+  for (const { id } of [ok!, failed!]) await db.delete(runs).where(eq(runs.id, id));
+  for (const name of ["i1", "i2", "i3"]) await db.delete(sandboxes).where(eq(sandboxes.name, name));
+  vi.unstubAllEnvs();
 });
 
 // @lat: [[tests#Tests#Courses#Deleting a course]]
-it("deletes lessons, work and progress with their course, and keeps the starting definition", async () => {
+it("deletes steps, work and progress with their course, and keeps the starting definition", async () => {
   await as(teacher, (db) => db.delete(courses).where(eq(courses.id, course)));
   const db = await useDb();
   expect((await db.select().from(definitions)).map((row) => row.id)).toEqual([start]);

@@ -56,7 +56,7 @@ Every run counts towards the usage and spend of the person who started it. For a
 
 The sandbox of a run has that person as a tag, and the copy in the database keeps it, so spend stays right when the run or course is deleted. Snapshots of a workspace have no such tag and count for its owner, also when a student's run happened to build one. Stored files count for the workspace too.
 
-[[server/compute/usage.ts#spendByWorkspace]] gives an owner their part of a workspace, and [[server/compute/usage.ts#spendElsewhere]] what someone spent on lessons. An instructor sees the runs of students, but not their cost. Nobody is charged: these are records to base that on.
+[[server/compute/usage.ts#spendByWorkspace]] gives an owner their part of a workspace, and [[server/compute/usage.ts#spendElsewhere]] what someone spent on lessons. An instructor sees what a student spent in their own courses ([[courses#Courses#Insights]]), and nothing else of it. Nobody is charged: these are records to base that on.
 
 A policy makes sure that a run starts on the user's own name, and `app_user` has no grant to change it afterwards.
 
