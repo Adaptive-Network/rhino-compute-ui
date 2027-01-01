@@ -34,6 +34,7 @@ const resetTime = computed(() => today.value && new Date(today.value.resetsAt).t
     <div class="ml-auto shrink-0">
       <RingStat v-if="course" :value="course.used" :max="course.limit" label="Runs today" :text="`${course.used}/${course.limit}`" size="sm" :color="isOut ? 'error' : isNear ? 'warning' : 'info'">
         <p>{{ course.title }}. {{ isOut ? "You can run again" : "You get new ones" }} at {{ resetTime }}.</p>
+        <p v-if="course.included !== null">{{ course.includedUsed < course.included ? `${course.included - course.includedUsed} of ${course.included} included runs left in this course.` : "You have used the runs that came with this course, so you pay for these." }}</p>
         <ul v-if="courses.length > 1" class="space-y-1 border-t border-default pt-2">
           <li v-for="item in courses" :key="item.id" class="flex justify-between gap-4">
             <NuxtLink :to="`/courses/${item.id}`" class="truncate hover:underline">{{ item.title }}</NuxtLink><span class="shrink-0 tabular-nums">{{ item.used }} of {{ item.limit }}</span>

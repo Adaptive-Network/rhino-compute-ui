@@ -1,11 +1,11 @@
 // What an instructor can learn from how students do. Everything is about the students who joined: trying a step as its
 // instructor doesn't count.
-import { and, count, eq, sql } from "drizzle-orm";
+import { and, count, eq, isNotNull, sql } from "drizzle-orm";
 import { isQuiet, lessonsIn, nextStep, stepState, stepsIn } from "#shared/courses";
 import { computeTarget } from "../compute/target";
 import { type Db, useDb } from "../db/index";
 import { definitions, enrolments, lessons, progress, runs, sandboxes, steps } from "../db/schema";
-import { courseTree, startedToday } from "./courses";
+import { courseTree, isIncluded, startedToday } from "./courses";
 
 /** The page reports every half minute, so more than this at once isn't right. */
 const MOST_SECONDS = 60;
@@ -31,10 +31,10 @@ const sumOf = (numbers: number[]) => numbers.reduce((total, number) => total + n
 /** Null without anything to take the average of. */
 const averageOf = (numbers: number[]) => (numbers.length ? Math.round(sumOf(numbers) / numbers.length) : null);
 
-export const noUse = { runs: 0, failedRuns: 0, runsToday: 0, computeMs: 0, vercelUsd: 0, rhinoUsd: 0 };
+export const noUse = { runs: 0, failedRuns: 0, runsToday: 0, includedRuns: 0, computeMs: 0, vercelUsd: 0, rhinoUsd: 0, includedUsd: 0 };
 
 /**
- * What students ran in a course, and what that cost them. Only their work here: what they do elsewhere is not for its
+ * What students ran in a course, and what that cost them, or the instructor for runs that come with it. Only their work here: what they do elsewhere is not for its
  * instructor. With a `group` only those students. Reads as the server itself, so call `taughtClass` first.
  */
 // @lat: [[courses#Courses#Insights]]
@@ -49,20 +49,21 @@ export async function courseUse(courseId: string, group: Class = {}) {
       stepId: steps.id, userId: enrolments.userId, runs: count(),
       failedRuns: number(sql`count(*) filter (where ${runs.status} = 'failed')`),
       runsToday: number(sql`count(*) filter (where ${startedToday})`),
+      includedRuns: number(sql`count(*) filter (where ${isIncluded})`),
       localMs: number(sql`sum((${runs.timings}->>'totalMs')::numeric)`),
     }).from(runs).innerJoin(definitions, eq(definitions.id, runs.definitionId)).innerJoin(steps, eq(steps.id, definitions.stepId)).innerJoin(lessons, inCourse).innerJoin(enrolments, isStudent)
       .groupBy(steps.id, enrolments.userId),
-    // A build that a run needed has no student on it: the instructor pays for that.
-    db.select({ userId: enrolments.userId, computeMs: number(sql`sum(${sandboxes.durationMs})`), vercelUsd: number(sql`sum(${sandboxes.vercelUsd})`), rhinoUsd: number(sql`sum(${sandboxes.rhinoUsd})`) })
-      .from(sandboxes).innerJoin(runs, eq(runs.id, sandboxes.runId)).innerJoin(definitions, and(eq(definitions.id, runs.definitionId), eq(definitions.learnerId, sandboxes.userId)))
+    // A build that a run needed has nobody on it, and isn't the student's use.
+    db.select({ userId: enrolments.userId, computeMs: number(sql`sum(${sandboxes.durationMs})`), vercelUsd: number(sql`sum(${sandboxes.vercelUsd})`), rhinoUsd: number(sql`sum(${sandboxes.rhinoUsd})`), includedUsd: number(sql`sum(${sandboxes.vercelUsd} + ${sandboxes.rhinoUsd}) filter (where ${runs.payerId} is not null)`) })
+      .from(sandboxes).innerJoin(runs, eq(runs.id, sandboxes.runId)).innerJoin(definitions, and(eq(definitions.id, runs.definitionId), isNotNull(sandboxes.userId)))
       .innerJoin(steps, eq(steps.id, definitions.stepId)).innerJoin(lessons, inCourse).innerJoin(enrolments, isStudent).groupBy(enrolments.userId),
   ]);
   const students = new Map([...new Set(ran.map((row) => row.userId))].map((id) => {
     const mine = ran.filter((row) => row.userId === id);
     const cost = spent.find((row) => row.userId === id);
     return [id, {
-      runs: sumOf(mine.map((row) => row.runs)), failedRuns: sumOf(mine.map((row) => row.failedRuns)), runsToday: sumOf(mine.map((row) => row.runsToday)),
-      computeMs: isVercel ? (cost?.computeMs ?? 0) : sumOf(mine.map((row) => row.localMs)), vercelUsd: cost?.vercelUsd ?? 0, rhinoUsd: cost?.rhinoUsd ?? 0,
+      runs: sumOf(mine.map((row) => row.runs)), failedRuns: sumOf(mine.map((row) => row.failedRuns)), runsToday: sumOf(mine.map((row) => row.runsToday)), includedRuns: sumOf(mine.map((row) => row.includedRuns)),
+      computeMs: isVercel ? (cost?.computeMs ?? 0) : sumOf(mine.map((row) => row.localMs)), vercelUsd: cost?.vercelUsd ?? 0, rhinoUsd: cost?.rhinoUsd ?? 0, includedUsd: cost?.includedUsd ?? 0,
     }];
   }));
   return { ran, students, source: isVercel ? ("vercel" as const) : ("local" as const) };
@@ -115,6 +116,8 @@ export async function courseInsights(courseId: string, group: Class = {}) {
     source: use.source,
     computeMs: sumOf(used.map((item) => item.computeMs)),
     spend: { vercelUsd: sumOf(used.map((item) => item.vercelUsd)), rhinoUsd: sumOf(used.map((item) => item.rhinoUsd)) },
+    /** The part of that for runs that came with the course. */
+    includedUsd: sumOf(used.map((item) => item.includedUsd)),
     lessons: parts.map(({ lesson, ...part }) => ({ id: lesson.id, title: lesson.title, ...show(part), steps: lesson.items.map(({ id, title }) => ({ id, title, ...show(about([id])) })) })),
   };
 }

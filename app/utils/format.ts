@@ -42,6 +42,7 @@ export const formatUsd = (amount: number | null | undefined) =>
   amount == null ? "–" : amount > 0 && amount < 0.0001 ? "< $0.0001" : amount > 0 && amount < 0.1 ? fine.format(amount) : cents.format(amount);
 
 export const formatLessons = (count: number) => `${count} ${count === 1 ? "lesson" : "lessons"}`;
+export const formatRuns = (count: number) => `${count} ${count === 1 ? "run" : "runs"}`;
 export const formatSteps = (count: number) => `${count} ${count === 1 ? "step" : "steps"}`;
 /** For time that people spend, which is never exact to the second. */
 export const formatDuration = (seconds: number | null | undefined) => {

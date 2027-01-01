@@ -16,7 +16,7 @@ import { ROLES, type Role, roleChoiceOf } from "../shared/roles";
 // Nitro provides these everywhere on the server.
 vi.stubGlobal("createError", (options: { statusMessage: string }) => new Error(options.statusMessage));
 for (const [name, value] of Object.entries({ ...access, ...input })) vi.stubGlobal(name, value);
-const { checkDailyRuns, courseTree, differencesOf, matchOf, resultsOf, moveWork, openStep, runsToday, saveOrder, startWork, stepTemplates, taughtCourse, taughtStep, usageToday } = await import("../server/utils/courses");
+const { checkDailyRuns, courseTree, differencesOf, matchOf, resultsOf, moveWork, openStep, payerOf, runsToday, saveOrder, startWork, stepTemplates, taughtCourse, taughtStep, usageToday, usedIncluded } = await import("../server/utils/courses");
 // What a route finds without an import.
 for (const [name, value] of Object.entries({ openStep, differencesOf, resultsOf, tables, defineEventHandler: (handler: unknown) => handler })) vi.stubGlobal(name, value);
 const { addActiveTime, courseInsights, courseUse } = await import("../server/utils/course-insights");
@@ -67,10 +67,14 @@ it("keeps roles to the four combinations, out of reach of users", async () => {
   expect((await access.ensureUser(first)).roles).toEqual(["admin"]);
   await expect(access.setRoles("first", ["student"])).rejects.toThrow("always an admin");
   const guest = { id: "guest", email: "guest@example.com" };
-  expect((await access.ensureUser(guest)).roles).toEqual(["student"]);
-  expect(await access.setRoles("guest", ["student", "instructor"])).toBe(true);
-  // At once, although the user is known already.
+  // Anyone can teach in the global organisation, until an admin takes that away.
+  const mayTeach = async () => access.isAllowedTo(eventOf("guest", ...(await access.ensureUser(guest)).roles), "can_teach", "app:main");
   expect((await access.ensureUser(guest)).roles).toEqual(["student", "instructor"]);
+  expect(await mayTeach()).toBe(true);
+  expect(await access.setRoles("guest", ["student"])).toBe(true);
+  // At once, although the user is known already.
+  expect((await access.ensureUser(guest)).roles).toEqual(["student"]);
+  expect(await mayTeach()).toBe(false);
   expect(await access.setRoles("nobody", ["admin"])).toBe(false);
   vi.unstubAllEnvs();
 });
@@ -349,7 +353,7 @@ it("stops a student at the limit of the day, also with many runs at once", async
   expect(await used()).toBe(old + 2);
   // The footer shows the same number, and only for courses with a limit for this user.
   const shown = (event: H3Event) => as(event, (tx) => usageToday(tx, event.context.user!));
-  expect(await shown(student)).toEqual({ total: old + 2, courses: [{ id: course, title: "Course", limit: 50, used: old + 2 }] });
+  expect(await shown(student)).toEqual({ total: old + 2, courses: [{ id: course, title: "Course", limit: 50, used: old + 2, included: null, includedUsed: 0 }] });
   expect((await shown(teacher)).courses).toEqual([]);
   expect((await shown(stranger)).courses).toEqual([]);
   expect(await openStep(student, step)).toMatchObject({ dailyRuns: 50 });
@@ -357,6 +361,60 @@ it("stops a student at the limit of the day, also with many runs at once", async
   expect(await as(student, (tx) => tx.update(courses).set({ dailyRuns: 1000 }).returning())).toEqual([]);
   for (const bad of [0, 1.5, "50", 1001, null]) expect(() => input.toDailyRuns(bad)).toThrow("between 1 and 1000");
   for (const id of [yesterday!.id, broken!.id, ...tries.filter((result) => !result.includes(" "))]) await db.delete(runs).where(eq(runs.id, id));
+});
+
+// @lat: [[tests#Tests#Courses#Runs that come with a course]]
+it("puts a student's included runs on the instructor's spend, and further ones on their own", async () => {
+  const db = await useDb();
+  vi.stubEnv("LOCAL_COMPUTE_URL", "");
+  const [work] = await db.select().from(definitions).where(eq(definitions.learnerId, "student"));
+  const run = { kind: "solve" as const, workflowRunId: "x", definitionId: work!.id, workspaceId: work!.workspaceId, userId: "student" };
+  const mine = eq(enrolments.userId, "student");
+  const quota = async () => (await db.select({ runs: enrolments.includedRuns }).from(enrolments).where(mine))[0]!.runs;
+  // Without a quota, nobody else can be made to pay.
+  expect(await refusal(as(student, (tx) => tx.insert(runs).values({ ...run, payerId: "teacher" })))).toMatch(blocked);
+
+  await as(teacher, (tx) => tx.update(courses).set({ includedRuns: 2 }).where(eq(courses.id, course)));
+  // Nobody gives themselves more than the course has.
+  const join = (includedRuns: number | null) => refusal(as(stranger, (tx) => tx.insert(enrolments).values({ courseId: course, userId: "stranger", includedRuns })));
+  expect(await join(3)).toMatch(blocked);
+  expect(await join(2)).toBe("allowed");
+  await db.delete(enrolments).where(eq(enrolments.userId, "stranger"));
+  expect(await refusal(as(student, (tx) => tx.update(enrolments).set({ includedRuns: 100 })))).toMatch(/permission denied/);
+  // Theirs to keep, whatever the instructor does later.
+  await db.update(enrolments).set({ includedRuns: 2 }).where(mine);
+  await as(teacher, (tx) => tx.update(courses).set({ includedRuns: 1 }).where(eq(courses.id, course)));
+  expect(await quota()).toBe(2);
+
+  const add = () => as(student, async (tx) => {
+    const open = { courseId: course, courseInstructorId: "teacher", includedRuns: await quotaIn(tx) };
+    await checkDailyRuns(tx, course, "student", 1000);
+    return (await tx.insert(runs).values({ ...run, payerId: await payerOf(tx, open, "student") }).returning({ id: runs.id, payerId: runs.payerId }))[0]!;
+  });
+  const quotaIn = async (tx: Db) => (await tx.select({ runs: enrolments.includedRuns }).from(enrolments).where(mine))[0]!.runs;
+  const made = await Promise.all([add(), add(), add()]);
+  expect(made.map((row) => row.payerId).sort()).toEqual(["teacher", "teacher", null].sort());
+  expect(await as(student, (tx) => usedIncluded(tx, course, "student"))).toBe(2);
+  expect(await refusal(as(student, (tx) => tx.insert(runs).values({ ...run, payerId: "other" })))).toMatch(blocked);
+  expect(await refusal(as(student, (tx) => tx.update(runs).set({ payerId: null })))).toMatch(/permission denied/);
+  expect(await openStep(student, step)).toMatchObject({ includedRuns: 2, courseInstructorId: "teacher" });
+  expect(await openStep(teacher, step)).toMatchObject({ includedRuns: null });
+  for (const bad of [0, 1.5, "5", 10_001]) expect(() => input.toIncludedRuns(bad)).toThrow("between 1 and 10000");
+  expect(input.toIncludedRuns(null)).toBeNull();
+
+  // The sandbox has who pays. The instructor sees what each student used, whoever paid.
+  const box = { workspaceId: "ws-teacher", region: "iad1", vcpus: 1, memoryMb: 1, activeCpuMs: 1, durationMs: 1000, rhinoUsd: 1, vercelUsd: 2, createdAt: new Date() };
+  const spent = async (event: H3Event, id: string) => as(event, async (tx) => (await spendByWorkspace(["ws-teacher"], id, tx, id === "teacher"))["ws-teacher"]?.vercelUsd ?? 0);
+  const before = [await spent(teacher, "teacher"), await spent(student, "student")];
+  await db.insert(sandboxes).values(made.map(({ id, payerId }, i) => ({ ...box, name: `q${i}`, runId: id, userId: payerId ?? "student" })));
+  expect([await spent(teacher, "teacher"), await spent(student, "student")]).toEqual([before[0]! + 4, before[1]! + 2]);
+  expect((await courseUse(course)).students.get("student")).toMatchObject({ includedRuns: 2, includedUsd: 6, vercelUsd: 6, rhinoUsd: 3 });
+
+  for (const { id } of made) await db.delete(runs).where(eq(runs.id, id));
+  for (const i of [0, 1, 2]) await db.delete(sandboxes).where(eq(sandboxes.name, `q${i}`));
+  await db.update(enrolments).set({ includedRuns: null }).where(mine);
+  await db.update(courses).set({ includedRuns: null }).where(eq(courses.id, course));
+  vi.unstubAllEnvs();
 });
 
 // @lat: [[tests#Tests#Courses#Insights]]

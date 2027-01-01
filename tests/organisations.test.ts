@@ -44,8 +44,8 @@ beforeEach(async () => {
 
 // @lat: [[tests#Tests#Organisations#Invitations]]
 it("lets in only the person with the invited address, in the role they were invited for", async () => {
-  await expect(createOrganisation(by("teacher"), "Mine")).rejects.toThrow("Only admins of the app");
-  const { id } = await createOrganisation(by("root"), "New");
+  await expect(createOrganisation(by("teacher"), "Mine", "business")).rejects.toThrow("Only admins of the app");
+  const { id } = await createOrganisation(by("root"), "New", "business");
   await expect(invite(by("pupil"), school, "outsider@example.com", ["student"])).rejects.toThrow("Only admins of the organisation");
   await expect(invite(by("outsider"), school, "outsider@example.com", ["owner"])).rejects.toThrow("not found");
   await expect(invite(by("head"), school, "pupil@example.com", ["student"])).rejects.toThrow("already");
@@ -166,4 +166,36 @@ it("can fill an empty OpenFGA from the database", async () => {
   delete (globalThis as { __fgaStore?: unknown }).__fgaStore;
   expect(await Promise.all(["head", "teacher", "pupil"].map(spaces))).toEqual([["shared"], ["private", "shared"], []]);
   expect((await access.accessOf(by("root"))).organisations_manage).toEqual([school]);
+});
+
+// @lat: [[tests#Tests#Organisations#A kind that is off]]
+it("hides a kind that is switched off from everyone, and loses nothing", async () => {
+  const db = await useDb();
+  const [course] = await db.insert(courses).values({ title: "Inside", instructorId: "teacher", organisationId: school, isPublished: true }).returning();
+  const seen = async (id: string) => {
+    const { organisations_view, courses_view, workspaces_use } = await access.accessOf(by(id));
+    return [organisations_view.includes(school), courses_view.includes(course!.id), workspaces_use.includes("shared")];
+  };
+  await invite(by("head"), school, "outsider@example.com", ["student"]);
+  const [invitation] = await invitationsOf(by("outsider"));
+  expect(await seen("teacher")).toEqual([true, true, true]);
+
+  // The school is a business here, as its type says.
+  vi.stubEnv("ORGANISATION_KINDS", "Education, nonsense");
+  expect(access.organisationKinds()).toEqual(["education"]);
+  for (const id of ["teacher", "head", "root"]) expect(await seen(id)).toEqual([false, false, false]);
+  expect(await spaces("teacher")).toEqual(["private"]);
+  expect(await as("teacher", (tx) => tx.select({ id: courses.id }).from(courses))).toEqual([]);
+  expect(await invitationsOf(by("outsider"))).toEqual([]);
+  await expect(acceptInvitation(by("outsider"), invitation!.id)).rejects.toThrow("Invitation");
+  await expect(toOrganisation(by("teacher"), school)).rejects.toThrow("Organisation");
+  await expect(createOrganisation(by("root"), "Office", "business")).rejects.toThrow("switched off");
+  // Without the setting, everything but the global one is off.
+  vi.stubEnv("ORGANISATION_KINDS", undefined);
+  await expect(createOrganisation(by("root"), "University", "education")).rejects.toThrow("switched off");
+
+  vi.stubEnv("ORGANISATION_KINDS", "business");
+  expect(await seen("teacher")).toEqual([true, true, true]);
+  expect(await invitationsOf(by("outsider"))).toHaveLength(1);
+  vi.unstubAllEnvs();
 });

@@ -20,7 +20,7 @@ async function setRole(id: string, role: RoleChoice) {
   <div class="space-y-6">
     <div class="space-y-1">
       <h1 class="text-2xl font-semibold text-highlighted">People</h1>
-      <p class="text-muted">Everyone who has signed in. New people start as students.</p>
+      <p class="text-muted">Everyone who has signed in, and what they are in the global organisation. New people can join courses there and make their own. To stop someone from teaching, make them a student.</p>
     </div>
     <UAlert v-if="error" color="error" variant="subtle" :description="errorText(error)" />
     <ul v-if="people?.length" class="node-card divide-y divide-default">

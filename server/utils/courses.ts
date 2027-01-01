@@ -47,7 +47,7 @@ export async function taughtStep(event: H3Event, id: string) {
 export async function openStep(event: H3Event, id: string) {
   const user = requireUser(event);
   const [row] = await asUser(event, (db) => db.select({
-    step: steps, courseId: courses.id, course: courses.title, dailyRuns: courses.dailyRuns, organisationId: courses.organisationId, isPublished: courses.isPublished,
+    step: steps, courseId: courses.id, course: courses.title, courseInstructorId: courses.instructorId, dailyRuns: courses.dailyRuns, includedRuns: enrolments.includedRuns, organisationId: courses.organisationId, isPublished: courses.isPublished,
     isTaught: sql<boolean>`${taughtBy(user)}`, isEnrolled: sql<boolean>`${enrolments.userId} is not null and ${openTo()}`, isAssisted: sql<boolean>`${assistedBy()}`,
     cohort: { name: cohorts.name, startsAt: cohorts.startsAt, endsAt: cohorts.endsAt },
   }).from(steps).innerJoin(lessons, eq(lessons.id, steps.lessonId)).innerJoin(courses, eq(courses.id, lessons.courseId))
@@ -63,6 +63,9 @@ export async function openStep(event: H3Event, id: string) {
     isStaff,
     /** Only for students: whoever teaches the course can also change the limit. */
     dailyRuns: isEnrolled && !row.isTaught ? row.dailyRuns : null,
+    /** The runs that they got with the course, also only for students, and who pays for those. */
+    includedRuns: isEnrolled && !row.isTaught ? row.includedRuns : null,
+    courseInstructorId: row.courseInstructorId,
     /** The student's, unless they teach here as well. */
     cohort: isEnrolled && !isStaff ? cohort : null,
   };
@@ -136,14 +139,16 @@ export async function runsToday(db: Db, courseId: string, userId: string) {
 }
 /** All runs that a user started today, and those in each course where they have a limit. */
 export async function usageToday(db: Db, user: User) {
-  const taken = await db.select({ id: courses.id, title: courses.title, limit: courses.dailyRuns }).from(enrolments).innerJoin(courses, eq(courses.id, enrolments.courseId))
+  const taken = await db.select({ id: courses.id, title: courses.title, limit: courses.dailyRuns, included: enrolments.includedRuns }).from(enrolments).innerJoin(courses, eq(courses.id, enrolments.courseId))
     .where(and(eq(enrolments.userId, user.id), openTo(), sql`not ${taughtBy(user)}`)).orderBy(asc(courses.title));
   const ran = await db.select({ courseId: lessons.courseId, used: count() }).from(runs).leftJoin(definitions, eq(definitions.id, runs.definitionId))
     .leftJoin(steps, and(eq(steps.id, definitions.stepId), eq(definitions.learnerId, user.id))).leftJoin(lessons, eq(lessons.id, steps.lessonId))
     .where(and(eq(runs.userId, user.id), startedToday)).groupBy(lessons.courseId);
+  const withRuns = taken.filter((course) => course.included !== null).map((course) => course.id);
+  const came = withRuns.length ? await includedIn(db, withRuns, user.id) : [];
   return {
     total: ran.reduce((sum, row) => sum + row.used, 0),
-    courses: taken.map((course) => ({ ...course, used: ran.find((row) => row.courseId === course.id)?.used ?? 0 })),
+    courses: taken.map((course) => ({ ...course, used: ran.find((row) => row.courseId === course.id)?.used ?? 0, includedUsed: came.find((row) => row.courseId === course.id)?.used ?? 0 })),
   };
 }
 export const startedToday = sql`(${runs.createdAt} >= date_trunc('day', now() at time zone 'UTC') at time zone 'UTC' and not (${runs.status} = 'failed' and ${runs.workflowRunId} is null))`;
@@ -153,6 +158,26 @@ export const nextDay = (now = new Date()) => new Date(Date.UTC(now.getUTCFullYea
 export async function checkDailyRuns(db: Db, courseId: string, userId: string, limit: number) {
   await db.execute(sql`select pg_advisory_xact_lock(hashtextextended(${courseId + userId}, 0))`);
   if ((await runsToday(db, courseId, userId)) >= limit) throw createError({ statusCode: 429, statusMessage: `You have used your ${limit} ${limit === 1 ? "run" : "runs"} in this course for today` });
+}
+
+// ---- Runs that come with the course -------------------------------------------------------------------------
+
+/** One that never got as far as starting doesn't count. */
+export const isIncluded = sql`(${runs.payerId} is not null and not (${runs.status} = 'failed' and ${runs.workflowRunId} is null))`;
+const includedIn = (db: Db, courseIds: string[], userId: string) => db.select({ courseId: lessons.courseId, used: count() }).from(runs)
+  .innerJoin(definitions, eq(definitions.id, runs.definitionId)).innerJoin(steps, eq(steps.id, definitions.stepId)).innerJoin(lessons, eq(lessons.id, steps.lessonId))
+  .where(and(inArray(lessons.courseId, courseIds), eq(runs.userId, userId), isIncluded)).groupBy(lessons.courseId);
+/** How many of a course's included runs a student has used, ever. */
+export const usedIncluded = async (db: Db, courseId: string, userId: string) => (await includedIn(db, [courseId], userId))[0]?.used ?? 0;
+
+/**
+ * Who pays for a student's next run if it isn't the student: the instructor, while there are included runs left. Call it
+ * after `checkDailyRuns`, whose lock also keeps two runs at once from both being the last included one.
+ */
+// @lat: [[courses#Courses#Who pays for runs]]
+export async function payerOf(db: Db, step: { courseId: string; courseInstructorId: string; includedRuns: number | null }, userId: string) {
+  if (step.includedRuns === null || (await usedIncluded(db, step.courseId, userId)) >= step.includedRuns) return null;
+  return step.courseInstructorId;
 }
 
 /** Students' work follows its step to another workspace, because its components and plugins are there. */

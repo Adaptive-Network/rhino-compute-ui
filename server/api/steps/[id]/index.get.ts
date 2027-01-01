@@ -4,7 +4,7 @@ import { pathTo, stepState, stepsIn } from "#shared/courses";
 /** A step with its place in the course. Its setup is only for who may change it. */
 export default defineEventHandler(async (event) => {
   const user = requireUser(event);
-  const { definitionId, solutionId, organisationId, dailyRuns: _limit, cohort: _cohort, isStaff, position: _, createdAt: __, updatedAt: ___, instructions: all, ...step } = await openStep(event, uuidParam(event));
+  const { definitionId, solutionId, organisationId, dailyRuns: _limit, includedRuns: _included, courseInstructorId: _instructor, cohort: _cohort, isStaff, position: _, createdAt: __, updatedAt: ___, instructions: all, ...step } = await openStep(event, uuidParam(event));
   const instructions = definitionId ? all : [];
   /** To tell what a student added from what they got. */
   const startNodeIds = instructions.length ? await startNodes(step.id) : [];

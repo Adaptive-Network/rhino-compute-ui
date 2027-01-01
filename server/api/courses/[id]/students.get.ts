@@ -10,7 +10,7 @@ export default defineEventHandler(async (event) => {
   const { users, enrolments, cohorts, streams, classList, lessons, steps, progress, definitions, presence } = tables;
   return asUser(event, async (db) => {
     const ofCourse = db.select({ id: steps.id }).from(steps).innerJoin(lessons, eq(lessons.id, steps.lessonId)).where(eq(lessons.courseId, id));
-    const students = await db.select({ id: users.id, email: users.email, name: classList.name, cohort: cohorts.name, stream: streams.name, joinedAt: enrolments.createdAt }).from(enrolments).innerJoin(users, eq(users.id, enrolments.userId))
+    const students = await db.select({ id: users.id, email: users.email, name: classList.name, cohort: cohorts.name, stream: streams.name, joinedAt: enrolments.createdAt, includedRuns: enrolments.includedRuns }).from(enrolments).innerJoin(users, eq(users.id, enrolments.userId))
       .leftJoin(cohorts, eq(cohorts.id, enrolments.cohortId)).leftJoin(streams, eq(streams.id, enrolments.streamId)).leftJoin(classList, and(eq(classList.cohortId, enrolments.cohortId), eq(classList.email, sql`lower(${users.email})`)))
       .where(and(eq(enrolments.courseId, id), ofClass(group))).orderBy(asc(sql`coalesce(nullif(${classList.name}, ''), ${users.email})`));
     const marks = await db.select().from(progress).where(inArray(progress.stepId, ofCourse));

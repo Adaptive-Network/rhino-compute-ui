@@ -34,6 +34,7 @@ const rows = computed(() => data.value?.lessons.flatMap((lesson, i) => [{ ...les
       <p class="text-sm text-muted">
         Compute is what students ran in this course, without your own tries. Costs are estimates from list prices.
         <template v-if="data?.source === 'local'"> Runs on your own Compute have no cost.</template>
+        <template v-if="data?.includedUsd"> {{ formatUsd(data.includedUsd) }} is for runs that come with the course, which its instructor pays.</template>
         Time counts while a student is at work on a step, until they mark it as done.
       </p>
       <div v-if="rows?.length" class="node-card overflow-x-auto">

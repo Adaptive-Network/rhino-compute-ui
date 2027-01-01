@@ -6,14 +6,14 @@ import type { Db } from "../db/index";
 import type { runs } from "../db/schema";
 import { buildWorkspace, solveDefinition } from "../workflows/run";
 
-/** Saves a run of the user, who pays for it, and starts its workflow. `check` can refuse it, in the same transaction. */
-export async function startRun(event: H3Event, values: Omit<typeof runs.$inferInsert, "id" | "userId">, check?: (db: Db) => Promise<void>) {
+/** Saves a run of the user and starts its workflow. `check` can refuse it, or say who else pays for it, in the same transaction. */
+export async function startRun(event: H3Event, values: Omit<typeof runs.$inferInsert, "id" | "userId" | "payerId">, check?: (db: Db) => Promise<string | null>) {
   const missing = missingSettings();
   if (missing.length) throw createError({ statusCode: 503, statusMessage: `Runs aren't set up yet. Missing: ${missing.join(", ")}` });
 
   const [run] = await asUser(event, async (db) => {
-    await check?.(db);
-    return db.insert(tables.runs).values({ ...values, userId: requireUser(event).id }).returning({ id: tables.runs.id });
+    const payerId = (await check?.(db)) ?? null;
+    return db.insert(tables.runs).values({ ...values, userId: requireUser(event).id, payerId }).returning({ id: tables.runs.id });
   });
   const update = (set: Partial<typeof runs.$inferInsert>) => asUser(event, (db) => db.update(tables.runs).set(set).where(eq(tables.runs.id, run!.id)));
   try {

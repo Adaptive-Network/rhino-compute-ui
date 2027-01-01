@@ -157,7 +157,7 @@ async function planStep(runId: string): Promise<Plan> {
   return {
     target: computeTarget(),
     workspaceId: workspace.id,
-    userId: run.userId,
+    userId: run.payerId ?? run.userId,
     packages: workspace.packages,
     plugins: plugins.map(({ id, fileName }) => ({ id, workspaceId: workspace.id, fileName })),
     base: baseName(vmVersion),

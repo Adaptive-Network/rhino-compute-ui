@@ -1,5 +1,5 @@
 // Who is asking, and what is theirs. Definitions, runs and plugins belong to whoever owns their workspace.
-import { and, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
+import { type SQLWrapper, and, eq, inArray, isNotNull, isNull, not, or, sql } from "drizzle-orm";
 import type { H3Event } from "h3";
 import type { AnyPgColumn, PgTable } from "drizzle-orm/pg-core";
 import { type Db, useDb } from "../db/index";
@@ -7,7 +7,7 @@ import { type AccessList, appUser, cohorts, courses, definitions, organisations,
 import { defaultTemplates } from "../db/templates";
 import { check, fgaUrl, listObjects } from "../fga/client";
 import { syncedStore } from "../fga/sync";
-import type { Role } from "../../shared/roles";
+import { ORGANISATION_TYPES, type OrganisationType, type Role } from "../../shared/roles";
 
 type Account = { id: string; email: string | null };
 export type User = Account & { roles: Role[] };
@@ -82,6 +82,31 @@ export function requireUser(event: H3Event): User {
   return event.context.user;
 }
 
+/** Which kinds of organisation are switched on, by `ORGANISATION_KINDS`. None by default, which leaves only the global one. */
+// @lat: [[organisations#Organisations#Switched off]]
+export function organisationKinds() {
+  const named = (process.env.ORGANISATION_KINDS ?? "").split(",").map((entry) => entry.trim().toLowerCase());
+  return (Object.keys(ORGANISATION_TYPES) as OrganisationType[]).filter((type) => named.includes(type));
+}
+/** Whether what belongs to this organisation, or to none, is there for users now. */
+export const isSwitchedOn = (organisationId: SQLWrapper) => sql`(${organisationId} is null or ${organisationId} in (select ${organisations.id} from ${organisations} where ${inArray(organisations.type, organisationKinds())}))`;
+
+/** What belongs to organisations of a kind that is off. Nothing of it is deleted. */
+async function switchedOff() {
+  if (organisationKinds().length === Object.keys(ORGANISATION_TYPES).length) return new Set<string>();
+  const db = await useDb();
+  const ofCourse = not(isSwitchedOn(courses.organisationId));
+  // One after the other, as they are few and quick.
+  const found = [
+    await db.select({ id: organisations.id }).from(organisations).where(not(isSwitchedOn(organisations.id))),
+    await db.select({ id: workspaces.id }).from(workspaces).where(not(isSwitchedOn(workspaces.organisationId))),
+    await db.select({ id: courses.id }).from(courses).where(ofCourse),
+    await db.select({ id: cohorts.id }).from(cohorts).innerJoin(courses, eq(courses.id, cohorts.courseId)).where(ofCourse),
+    await db.select({ id: streams.id }).from(streams).innerJoin(cohorts, eq(cohorts.id, streams.cohortId)).innerJoin(courses, eq(courses.id, cohorts.courseId)).where(ofCourse),
+  ];
+  return new Set(found.flat().map((row) => row.id));
+}
+
 /** What the user may reach, by the relations of openfga/model.fga. Each list is a setting that Postgres' policies read. */
 export type Access = Record<AccessList, string[]>;
 const QUESTIONS: Record<AccessList, [relation: string, type: string, table: () => PgTable & { id: AnyPgColumn }]> = {
@@ -118,12 +143,15 @@ export function accessOf(event: H3Event): Promise<Access> {
   const user = requireUser(event);
   return (event.context.access ??= (async () => {
     const entries = Object.entries(QUESTIONS) as [AccessList, (typeof QUESTIONS)[AccessList]][];
+    // Taken out here, so that the policies don't let any query near it either.
+    const off = await switchedOff();
+    const shown = (ids: string[]) => ids.filter((id) => !off.has(id));
     if (isAlone(user)) {
       const db = await useDb();
-      return Object.fromEntries(await Promise.all(entries.map(async ([list, [, , table]]) => [list, (await db.select({ id: table().id }).from(table())).map((row) => String(row.id))]))) as Access;
+      return Object.fromEntries(await Promise.all(entries.map(async ([list, [, , table]]) => [list, shown((await db.select({ id: table().id }).from(table())).map((row) => String(row.id)))]))) as Access;
     }
     const store = await fgaStore();
-    return Object.fromEntries(await Promise.all(entries.map(async ([list, [relation, type]]) => [list, await listObjects(store, `user:${user.id}`, relation, type)]))) as Access;
+    return Object.fromEntries(await Promise.all(entries.map(async ([list, [relation, type]]) => [list, shown(await listObjects(store, `user:${user.id}`, relation, type))]))) as Access;
   })().catch((error) => {
     throw error.statusCode ? error : unreachable(error);
   }));

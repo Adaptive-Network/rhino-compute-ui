@@ -4,7 +4,7 @@ import type { Instruction } from "@adaptive-network/nodepen-core";
 import { DEFAULT_DAILY_RUNS } from "../../shared/courses.ts";
 import type { LibraryTemplate, NodePenDocument, NodeTemplate } from "../../shared/nodepen.ts";
 import type { Theme } from "../../shared/themes.ts";
-import type { OrganisationRole, OrganisationType, Role } from "../../shared/roles.ts";
+import { FIRST_ROLES, type OrganisationRole, type OrganisationType, type Role } from "../../shared/roles.ts";
 import type { ComponentFilter, Package, RunKind, RunStatus, RunTimings } from "../../shared/runs.ts";
 
 /** The settings of a transaction that hold ids, see `accessOf` in server/utils/access.ts. */
@@ -59,7 +59,7 @@ export const users = pgTable("users", {
   id: text().primaryKey(),
   email: text(),
   /** `app_user` has no grant to change these, so no query of a user can raise their own. See `setRoles`. */
-  roles: text().array().$type<Role[]>().notNull().default(["student"]),
+  roles: text().array().$type<Role[]>().notNull().default(FIRST_ROLES),
   theme: jsonb().$type<Theme>().notNull().default({ preset: "default" }),
   createdAt,
 }, (table) => [own(sql`${table.id} = ${me}`), pgPolicy("taught", { for: "select", to: appUser, using: sql`${hasRole("admin")} or ${table.id} in ${taughtStudents} or ${table.id} in ${myMembers} or ${table.id} in (select "user_id" from "cohort_instructors") or ${table.id} in (select "tutor_id" from "streams" where "cohort_id" in ${taughtCohorts} or "course_of_cohort"("cohort_id") in ${taughtCourses})` })]);
@@ -69,8 +69,8 @@ export const users = pgTable("users", {
 export const organisations = pgTable("organisations", {
   id: uuid().primaryKey().defaultRandom(),
   name: text().notNull(),
-  /** What it can use: only an educational one has streams. An admin of the app decides. */
-  type: text().$type<OrganisationType>().notNull().default("general"),
+  /** What it can use: only a teaching institution has streams. An admin of the app decides. */
+  type: text().$type<OrganisationType>().notNull().default("business"),
   createdAt,
 }, (table) => [readable(sql`${table.id} in ${allowed("organisations_view")}`)]);
 
@@ -222,6 +222,8 @@ export const courses = pgTable("courses", {
   isOpen: boolean().notNull().default(true),
   /** How many runs a student can start here in a day, because someone pays for each. */
   dailyRuns: integer().notNull().default(DEFAULT_DAILY_RUNS),
+  /** How many runs each new student gets with the course, on the spend of its instructor. Without it, students pay for all of theirs. */
+  includedRuns: integer(),
   createdAt,
   updatedAt,
 }, (table) => [index().on(table.instructorId), index().on(table.organisationId),
@@ -360,13 +362,15 @@ export const enrolments = pgTable("enrolments", {
   cohortId: uuid().references(() => cohorts.id, { onDelete: "set null" }),
   /** The same as on the class list, here for the policies. See `syncStreams` in server/utils/cohorts.ts. */
   streamId: uuid().references(() => streams.id, { onDelete: "set null" }),
+  /** The runs that they got with the course. Their own copy, so that a change to the course takes nothing away. */
+  includedRuns: integer(),
   createdAt,
 }, (table) => [
   primaryKey({ columns: [table.courseId, table.userId] }),
   index().on(table.userId),
   index().on(table.cohortId),
   index().on(table.streamId),
-  pgPolicy("own", { for: "all", to: appUser, using: sql`${table.userId} = ${me}`, withCheck: sql`${table.userId} = ${me} and ${table.courseId} in ${allowed("courses_join")} and ${table.cohortId} is null and ${table.streamId} is null` }),
+  pgPolicy("own", { for: "all", to: appUser, using: sql`${table.userId} = ${me}`, withCheck: sql`${table.userId} = ${me} and ${table.courseId} in ${allowed("courses_join")} and ${table.cohortId} is null and ${table.streamId} is null and (${table.includedRuns} is null or (${table.courseId}, ${table.includedRuns}) in (select "id", "included_runs" from "courses"))` }),
   pgPolicy("taught", { for: "select", to: appUser, using: sql`${table.courseId} in ${taughtCourses} or ${table.cohortId} in ${taughtCohorts} or ${table.streamId} in ${taughtStreams}` }),
 ]);
 
@@ -437,8 +441,10 @@ export const runs = pgTable("runs", {
   workflowRunId: text(),
   definitionId: uuid().references(() => definitions.id, { onDelete: "cascade" }),
   workspaceId: text().notNull().references(() => workspaces.id, { onDelete: "cascade" }),
-  /** Who started it, and whose spend it is. Empty for runs from before this was kept, which were all by the workspace's owner. */
+  /** Who started it, and whose spend it is unless there is a payer. Empty for runs from before this was kept, which were all by the workspace's owner. */
   userId: text().references(() => users.id),
+  /** The instructor, for a run that came with their course. Decided when the run starts, and never changed. */
+  payerId: text().references(() => users.id),
   /** What was run, because the definition may change meanwhile. */
   document: jsonb().$type<NodePenDocument>(),
   revision: integer(),
@@ -450,8 +456,12 @@ export const runs = pgTable("runs", {
   createdAt,
   finishedAt: timestamp({ withTimezone: true }),
 }, (table) => [index().on(table.definitionId, table.createdAt), index().on(table.createdAt), own(sql`${table.workspaceId} in ${myWorkspaces} and (${table.definitionId} is null or ${table.definitionId} in (select "id" from "definitions"))`),
-  // On top of the others: nobody starts a run on someone else's spend. Updates have no grant for this column.
-  pgPolicy("starter", { as: "restrictive", for: "insert", to: appUser, withCheck: sql`${table.userId} = ${me}` }),
+  // On top of the others: nobody starts a run on someone else's spend, except a student whose course has runs in it.
+  // Updates have no grant for these columns.
+  pgPolicy("starter", {
+    as: "restrictive", for: "insert", to: appUser,
+    withCheck: sql`${table.userId} = ${me} and (${table.payerId} is null or (${table.payerId}, (select "course_of_step"("step_id") from "definitions" where "id" = ${table.definitionId} and "learner_id" = ${me})) in (select "instructor_id", "id" from "courses" where "id" in (select "course_id" from "enrolments" where "user_id" = ${me} and "included_runs" is not null)))`,
+  }),
   pgPolicy("cohort reads", { for: "select", to: appUser, using: sql`${table.definitionId} in (select "id" from "definitions" where ${sql.raw('("learner_id", "course_of_step"("step_id"))')} in (select "user_id", "course_id" from "enrolments" where ${inMyClass}))` }),
   // A student's work runs in the workspace that it is in, and in no other.
   pgPolicy("learner", {
@@ -487,7 +497,7 @@ export const sandboxes = pgTable("sandboxes", {
   createdAt: timestamp({ withTimezone: true }).notNull(),
   /** Or `SHARED`, for the base snapshot that every workspace uses. */
   workspaceId: text().notNull(),
-  /** Whose spend this is: who started the run. Empty for snapshots and older rows, which are the workspace owner's. */
+  /** Whose spend this is: who started the run, or the instructor whose course it came with. Empty for snapshots and older rows, which are the workspace owner's. */
   userId: text(),
   runId: uuid(),
   region: text().notNull(),

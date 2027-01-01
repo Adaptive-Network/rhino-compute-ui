@@ -13,9 +13,14 @@ async function need(event: H3Event, id: string, relation: "can_manage" | "can_ch
   if (!(await isAllowedTo(event, relation, `organisation:${id}`))) throw forbidden(relation === "can_add_content" ? "Only instructors and admins of the organisation can add to it" : relation === "can_manage" ? "Only admins of the organisation can do this" : "Only owners can decide who is an owner");
 }
 
+function needKind(type: OrganisationType) {
+  if (!organisationKinds().includes(type)) throw forbidden("This kind of organisation is switched off");
+}
+
 /** Whoever makes it is its first owner. */
-export async function createOrganisation(event: H3Event, name: string, type: OrganisationType = "general") {
+export async function createOrganisation(event: H3Event, name: string, type: OrganisationType) {
   if (!(await isAllowedTo(event, "admin", "app:main"))) throw forbidden("Only admins of the app can make organisations");
+  needKind(type);
   const added = await (await useDb()).transaction(async (tx) => {
     const [organisation] = await tx.insert(organisations).values({ name, type }).returning({ id: organisations.id });
     await tx.insert(members).values({ organisationId: organisation!.id, userId: requireUser(event).id, roles: ["owner"] });
@@ -35,6 +40,7 @@ export async function renameOrganisation(event: H3Event, id: string, name: strin
 export async function setOrganisationType(event: H3Event, id: string, type: OrganisationType) {
   await need(event, id, "can_manage");
   if (!(await isAllowedTo(event, "admin", "app:main"))) throw forbidden("Only admins of the app can change the type of an organisation");
+  needKind(type);
   await (await useDb()).transaction(async (tx) => {
     await tx.select().from(organisations).where(eq(organisations.id, id)).for("update");
     const [used] = type === "education" ? [] : await tx.select({ id: streams.id }).from(streams).innerJoin(cohorts, eq(cohorts.id, streams.cohortId)).innerJoin(courses, eq(courses.id, cohorts.courseId)).where(eq(courses.organisationId, id)).limit(1);
@@ -80,7 +86,7 @@ export async function invitationsOf(event: H3Event) {
   const email = requireUser(event).email?.toLowerCase();
   if (!email) return [];
   const list = await (await useDb()).select({ id: invitations.id, organisation: organisations.name, roles: invitations.roles }).from(invitations)
-    .innerJoin(organisations, eq(organisations.id, invitations.organisationId)).where(eq(invitations.email, email)).orderBy(asc(organisations.name));
+    .innerJoin(organisations, eq(organisations.id, invitations.organisationId)).where(and(eq(invitations.email, email), isSwitchedOn(invitations.organisationId))).orderBy(asc(organisations.name));
   return list.map(({ roles, ...invitation }) => ({ ...invitation, role: organisationRoleOf(roles) }));
 }
 
@@ -91,7 +97,7 @@ const isFor = (event: H3Event, invitation: { email: string }) => requireUser(eve
 export async function acceptInvitation(event: H3Event, id: string) {
   const db = await useDb();
   const organisationId = await db.transaction(async (tx) => {
-    const [invitation] = await tx.delete(invitations).where(eq(invitations.id, id)).returning();
+    const [invitation] = await tx.delete(invitations).where(and(eq(invitations.id, id), isSwitchedOn(invitations.organisationId))).returning();
     // Also when it is someone else's. The error undoes the delete.
     if (!invitation || !isFor(event, invitation)) throw notFound("Invitation");
     const { organisationId, roles } = invitation;

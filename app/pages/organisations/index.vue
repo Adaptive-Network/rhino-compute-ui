@@ -1,15 +1,15 @@
 <script setup lang="ts">
-import { ORGANISATION_ROLES, ORGANISATION_TYPES, type OrganisationType } from "#shared/roles";
+import { GLOBAL_ORGANISATION, ORGANISATION_ROLES, ORGANISATION_TYPES, type OrganisationType } from "#shared/roles";
 
 usePage("Organisations");
 const toast = useToast();
-const { organisations, invitations, canCreate, error, refresh } = useOrganisations();
+const { organisations, invitations, types, canCreate, error, refresh } = useOrganisations();
 onMounted(refresh);
+watch(types, (list) => (type.value ??= list[0]?.value));
 
 const isCreating = ref(false);
 const name = ref("");
-const type = ref<OrganisationType>("general");
-const types = Object.entries(ORGANISATION_TYPES).map(([value, rest]) => ({ value: value as OrganisationType, ...rest }));
+const type = ref<OrganisationType>();
 const busy = ref("");
 async function attempt(key: string, title: string, action: () => Promise<unknown>) {
   busy.value = key;
@@ -52,13 +52,17 @@ const answer = (id: string, accept: boolean) => attempt(id, "Couldn't answer the
       </ul>
     </section>
 
-    <ul v-if="organisations.length" class="grid gap-6 sm:grid-cols-2">
-      <li v-for="organisation in organisations" :key="organisation.id" class="node-card relative flex items-center justify-between gap-2 p-4 hover:bg-muted">
+    <ul class="grid gap-6 sm:grid-cols-2">
+      <li class="node-card relative space-y-1 p-4 hover:bg-muted">
+        <h2 class="flex items-center gap-2"><UIcon name="i-lucide-globe" class="size-4 text-muted" /><NuxtLink to="/" class="font-semibold text-highlighted after:absolute after:inset-0">{{ GLOBAL_ORGANISATION.label }}</NuxtLink></h2>
+        <p class="text-sm text-muted">{{ GLOBAL_ORGANISATION.description }}</p>
+      </li>
+      <li v-for="organisation in organisations" :key="organisation.id" class="node-card relative space-y-1 p-4 hover:bg-muted">
         <h2><NuxtLink :to="`/organisations/${organisation.id}`" class="font-semibold text-highlighted after:absolute after:inset-0">{{ organisation.name }}</NuxtLink></h2>
-        <span class="text-sm text-muted">{{ organisation.role ? ORGANISATION_ROLES[organisation.role].label : "Not a member" }}</span>
+        <p class="text-sm text-muted">{{ ORGANISATION_TYPES[organisation.type].label }}, {{ organisation.role ? `you are ${ORGANISATION_ROLES[organisation.role].label.toLowerCase()}` : "not a member" }}</p>
       </li>
     </ul>
-    <p v-else-if="!invitations.length" class="node-card px-6 py-16 text-center text-muted">{{ canCreate ? "Make an organisation to share workspaces and courses with its members." : "You aren't in an organisation. When someone invites you, you'll find it here." }}</p>
+    <p v-if="!organisations.length && !invitations.length" class="text-muted">{{ canCreate ? "Make an organisation to share workspaces and courses with its members only." : "When a school or company invites you to theirs, you'll find it here." }}</p>
 
     <UModal v-model:open="isCreating" title="New organisation" description="Its members share workspaces and courses. You can invite them next.">
       <template #body>

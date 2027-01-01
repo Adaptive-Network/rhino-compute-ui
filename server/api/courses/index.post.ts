@@ -8,6 +8,7 @@ export default defineEventHandler(async (event) => {
     id, organisationId, instructorId: user.id, title: toName(body.title), description: toText(body.description ?? "", 2000),
     ...(body.isOpen !== undefined && { isOpen: toBoolean(body.isOpen) }),
     ...(body.dailyRuns !== undefined && { dailyRuns: toDailyRuns(body.dailyRuns) }),
+    ...(body.includedRuns !== undefined && { includedRuns: toIncludedRuns(body.includedRuns) }),
   };
   const [course] = await asUser(event, (db) => db.insert(tables.courses).values(values).returning({ id: tables.courses.id }), { courses_edit: id });
   return course;

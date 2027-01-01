@@ -232,7 +232,7 @@ it("opens an organisation's course to a cohort without making its students membe
   await db.delete(organisations);
 });
 
-/** A course of an educational organisation with one cohort, two streams and a student in each. */
+/** A course of a teaching institution with one cohort, two streams and a student in each. */
 async function university() {
   const db = await useDb();
   const { id: uni } = await createOrganisation(by("root"), "University", "education");
@@ -333,22 +333,44 @@ it("gives each stream one tutor, and each student one stream", async () => {
   await close();
 });
 
-// @lat: [[tests#Tests#Cohorts#Only educational organisations]]
-it("offers streams in educational organisations only, and lets only an admin of the app say which those are", async () => {
+// @lat: [[tests#Tests#Cohorts#Only teaching institutions]]
+it("offers streams in teaching institutions only, and lets only an admin of the app say which those are", async () => {
   const { db, uni, monday, friday, close } = await university();
   const stream = { name: "Tuesday", tutor: "tutor@example.com" };
   await db.insert(members).values({ organisationId: uni, userId: "ann", roles: ["owner"] });
-  await expect(setOrganisationType(by("ann"), uni, "general")).rejects.toThrow("Only admins of the app");
-  await expect(setOrganisationType(by("root"), uni, "general")).rejects.toThrow("Delete the streams");
+  await expect(setOrganisationType(by("ann"), uni, "business")).rejects.toThrow("Only admins of the app");
+  await expect(setOrganisationType(by("root"), uni, "business")).rejects.toThrow("Delete the streams");
   for (const id of [monday, friday]) await deleteStream(by("teacher"), autumn, id);
-  await setOrganisationType(by("root"), uni, "general");
+  await setOrganisationType(by("root"), uni, "business");
   expect(await cohortDetails(by("teacher"), autumn)).toMatchObject({ hasStreams: false });
-  await expect(saveStream(by("teacher"), autumn, stream)).rejects.toThrow("Only educational organisations");
+  await expect(saveStream(by("teacher"), autumn, stream)).rejects.toThrow("Only teaching institutions");
   await setOrganisationType(by("root"), uni, "education");
   await saveStream(by("teacher"), autumn, stream);
   // A course that belongs to one person has none either.
   await db.update(courses).set({ organisationId: null });
-  await expect(saveStream(by("teacher"), autumn, { ...stream, name: "Friday" })).rejects.toThrow("Only educational organisations");
-  expect(() => input.toOrganisationType("university")).toThrow("Unknown type");
+  await expect(saveStream(by("teacher"), autumn, { ...stream, name: "Friday" })).rejects.toThrow("Only teaching institutions");
+  expect(() => input.toOrganisationType("global")).toThrow("Unknown type");
   await close();
+});
+
+// @lat: [[tests#Tests#Cohorts#An institution that is switched off]]
+it("closes the class list and the link while teaching institutions are off, and gives included runs on joining", async () => {
+  const db = await useDb();
+  const { id: uni } = await createOrganisation(by("root"), "University", "education");
+  await db.insert(members).values({ organisationId: uni, userId: "teacher", roles: ["instructor"] });
+  const [inside] = await db.insert(courses).values({ title: "Inside", instructorId: "teacher", organisationId: uni, isPublished: true, includedRuns: 20 }).returning();
+  const { id } = await addCohort(by("teacher"), inside!.id, { name: "Autumn", startsAt: null, endsAt: null });
+  await addToClassList(by("teacher"), id, [{ email: "ann@example.com", name: "", stream: "" }]);
+  const { joinCode } = await setJoinLink(by("teacher"), id, true);
+
+  vi.stubEnv("ORGANISATION_KINDS", "");
+  expect(await waitingCohorts(by("ann"))).toEqual([]);
+  await expect(joinAsListed(by("ann"), id)).rejects.toThrow("not found");
+  await expect(joinByLink(by("ben"), joinCode!)).rejects.toThrow("doesn't work any more");
+  await expect(cohortDetails(by("teacher"), id)).rejects.toThrow("not found");
+  vi.unstubAllEnvs();
+
+  await joinAsListed(by("ann"), id);
+  await joinByLink(by("ben"), joinCode!);
+  expect((await db.select({ runs: enrolments.includedRuns }).from(enrolments).where(eq(enrolments.courseId, inside!.id))).map((row) => row.runs)).toEqual([20, 20]);
 });
