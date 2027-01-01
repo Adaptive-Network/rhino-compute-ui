@@ -56,7 +56,9 @@ They are in the step as a list. [[server/utils/input.ts#toInstructions]] checks 
 
 The instructor makes them by doing them, on [[app/pages/steps/[id]/instructions.vue]]. It opens a copy of the starting definition, and every component and wire that they add there becomes an instruction. Nothing in the definition itself changes.
 
-[[shared/instructions.ts#recordInstructions]] compares the script before and after each edit. Undoing an edit takes its instruction back. A click leaves nothing in the script, so the instructor presses **Add a click** first. Each instruction can get their own words, and a finished version can fill in the whole list.
+[[shared/instructions.ts#recordInstructions]] compares the script before and after each edit. Undoing an edit takes its instruction back. There are two ways to add a component: dragging it from the sidebar, and double-clicking the canvas to search for it. The editor tells which one the instructor used, and the demonstration shows that one. They can switch it in the list, and students may use either.
+
+A click leaves nothing in the script, so the instructor presses **Add a click** first. Each instruction can get their own words, and a finished version can fill in the whole list.
 
 The order can change. When a wire ends up before the component that it goes to, [[shared/instructions.ts#isPossible]] notices, and the page says so, and [[shared/instructions.ts#removeInstruction]] also removes what depended on the instruction.
 

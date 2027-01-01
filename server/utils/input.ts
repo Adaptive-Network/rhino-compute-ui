@@ -118,9 +118,10 @@ export function toInstructions(value: unknown): Instruction[] {
     if (!isObject(item)) throw bad;
     const base = { id: toId(item.id), ...(item.text !== undefined && { text: toText(item.text, 500) }) };
     if (item.type === "add") {
-      const { position } = item;
+      const { position, via } = item;
+      if (via !== undefined && via !== "library" && via !== "search") throw bad;
       if (position !== undefined && !(isObject(position) && Number.isFinite(position.x) && Number.isFinite(position.y))) throw bad;
-      return { ...base, type: "add", node: toNode(item.node), ...(position !== undefined && { position: { x: Number(position.x), y: Number(position.y) } }) };
+      return { ...base, type: "add", node: toNode(item.node), ...(via !== undefined && { via }), ...(position !== undefined && { position: { x: Number(position.x), y: Number(position.y) } }) };
     }
     if (item.type === "connect") return { ...base, type: "connect", from: toEnd(item.from), to: toEnd(item.to) };
     if (item.type !== "click") throw bad;

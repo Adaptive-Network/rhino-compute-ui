@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { findInstructionNodes, getInstructionNodes, getInstructionsBetween, getInstructionText, store } from "@adaptive-network/nodepen-core";
-import type { Document, Instruction, NodeTemplate } from "@adaptive-network/nodepen-core";
+import type { AddMethod, Document, Instruction, NodeTemplate } from "@adaptive-network/nodepen-core";
 import { MAX_INSTRUCTIONS } from "#shared/courses";
 import { followInstructions, isPossible, recordInstructions, removeInstruction } from "#shared/instructions";
 
@@ -43,7 +43,12 @@ function go(from: Work[], to: Work[]) {
 const undo = () => go(past, future);
 const redo = () => go(future, past);
 
-const record = (document: Document) => change({ document, list: recordInstructions(list.value, work.value.document, document) });
+/** The nodes that the instructor added with a double click. Students are shown the same way. */
+const searched = new Set<string>();
+const onNodeAdded = ({ nodeInstanceId, via }: { nodeInstanceId: string; via: AddMethod }) => { if (via === "search") searched.add(nodeInstanceId); };
+const record = (document: Document) => change({ document, list: recordInstructions(list.value, work.value.document, document, searched) });
+const WAYS = [{ label: "Drag it from the sidebar", value: "library" }, { label: "Double-click the canvas", value: "search" }] satisfies { label: string; value: AddMethod }[];
+const setVia = (index: number, via: AddMethod) => change({ ...work.value, list: list.value.with(index, { ...list.value[index]!, via } as Instruction) });
 /** After a change in the list itself, the script follows. */
 const setList = (next: Instruction[]) => change({ list: next, document: followInstructions(start, next, templates, work.value.document) });
 const move = (index: number, by: -1 | 1) => setList(list.value.toSpliced(index, 1).toSpliced(index + by, 0, list.value[index]!));
@@ -157,6 +162,7 @@ onBeforeRouteLeave(() => !isChanged.value || window.confirm("Your changes to the
                 <UButton icon="i-lucide-trash-2" color="neutral" variant="ghost" size="xs" :aria-label="`Delete instruction ${index + 1}`" :disabled="!!trial" @click="setList(removeInstruction(list, item.id))" />
               </div>
             </div>
+            <USelect v-if="item.type === 'add'" :model-value="item.via ?? 'library'" :items="WAYS" size="sm" class="w-full" :aria-label="`How to add the component in instruction ${index + 1}`" :disabled="!!trial" @update:model-value="setVia(index, $event as AddMethod)" />
             <UInput :model-value="item.text ?? ''" placeholder="Your own words (optional)" size="sm" class="w-full" maxlength="500" :aria-label="`Your own words for instruction ${index + 1}`" :disabled="!!trial" @change="describe(index, ($event.target as HTMLInputElement).value)" />
             <p v-if="!isPossible(list, index, start)" class="text-sm text-warning">{{ getInstructionNodes(item).every((node) => start.nodes[node.id] || list.some((other) => other.type === "add" && other.node.id === node.id)) ? "This comes before its component is added. Move it down." : "Its component isn't in the starting definition any more." }}</p>
           </li>
@@ -164,7 +170,7 @@ onBeforeRouteLeave(() => !isChanged.value || window.confirm("Your changes to the
         <p v-else class="text-sm text-muted">No instructions yet.</p>
       </aside>
       <div class="relative min-h-0 min-w-0 flex-1" :class="{ 'cursor-crosshair': isPicking }" @pointerdown.capture="pick">
-        <NodePenEditor :document="document" :templates="templates" :panels="['library']" :model-view="false" @update:document="onDocument" @undo="trial || undo()" @redo="trial || redo()">
+        <NodePenEditor :document="document" :templates="templates" :panels="['library']" :model-view="false" @node-added="onNodeAdded" @update:document="onDocument" @undo="trial || undo()" @redo="trial || redo()">
           <template #overlay>
             <NodePenInstructions v-if="trial" :instructions="list" :initial-node-ids="Object.keys(start.nodes)" :start-at="0" @close="toggleTrial" />
           </template>
