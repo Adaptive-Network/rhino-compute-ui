@@ -3,18 +3,17 @@ import { and, asc, eq, inArray, type SQL, sql } from "drizzle-orm";
 import type { H3Event } from "h3";
 import { usedComponents } from "#shared/courses";
 import type { NodePenDocument } from "#shared/nodepen";
-import { canLearn, canTeach, isAdminRole } from "#shared/roles";
 import { runPath } from "../compute/files";
 import { templatesOf } from "../compute/store";
 import { type Db, useDb } from "../db/index";
-import { courses, definitions, enrolments, lessons, runs, workspaces } from "../db/schema";
+import { allowed, courses, definitions, enrolments, lessons, runs, workspaces } from "../db/schema";
 import type { User } from "./access";
 
-/** Courses that the user may change: an instructor their own, and an admin all. */
+/** Courses that the user may change, as OpenFGA says. Only inside `asUser`, which has its answer: anywhere else this is none. */
 // @lat: [[courses#Courses#Who may do what]]
-export const taughtBy = (user: User) => (isAdminRole(user.roles) ? sql`true` : canTeach(user.roles) ? eq(courses.instructorId, user.id) : sql`false`);
-
-export const forbidden = (message: string) => createError({ statusCode: 403, statusMessage: message });
+export const taughtBy = (_user?: User) => sql`${courses.id} in ${allowed("courses_edit")}`;
+/** Courses that they may take, whether they have joined or not. */
+export const openTo = () => sql`${courses.id} in ${allowed("courses_join")}`;
 
 /** A course that the user may change. */
 export async function taughtCourse(event: H3Event, id: string) {
@@ -37,11 +36,11 @@ export async function openLesson(event: H3Event, id: string) {
   const user = requireUser(event);
   const [row] = await asUser(event, (db) => db.select({
     lesson: lessons, course: courses.title, isPublished: courses.isPublished,
-    isTaught: sql<boolean>`${taughtBy(user)}`, isEnrolled: sql<boolean>`${enrolments.userId} is not null`,
+    isTaught: sql<boolean>`${taughtBy(user)}`, isEnrolled: sql<boolean>`${enrolments.userId} is not null and ${openTo()}`,
   }).from(lessons).innerJoin(courses, eq(courses.id, lessons.courseId))
     .leftJoin(enrolments, and(eq(enrolments.courseId, courses.id), eq(enrolments.userId, user.id))).where(eq(lessons.id, id)));
   if (!row || !(row.isPublished || row.isTaught)) throw notFound("Lesson");
-  const isEnrolled = row.isEnrolled && row.isPublished && canLearn(user.roles);
+  const { isEnrolled } = row;
   if (!row.isTaught && !isEnrolled) throw forbidden("Join the course to open its lessons");
   return { ...row.lesson, course: row.course, isTaught: row.isTaught, isEnrolled };
 }

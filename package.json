@@ -11,6 +11,8 @@
     "nodepen:update": "node scripts/update-nodepen.mjs",
     "vm:embed": "node scripts/embed-vm.mjs",
     "vm:build": "pnpm run vm:embed && dotnet build vm/nodepen-solve -c Release",
+    "fga": "docker run --rm -p 8080:8080 openfga/openfga:v1.23.1 run --playground-enabled=false",
+    "fga:model": "node scripts/embed-model.mjs",
     "fake-compute": "node scripts/fake-compute.mjs",
     "fake-auth": "node scripts/fake-auth.mjs",
     "db:generate": "drizzle-kit generate",
@@ -38,6 +40,7 @@
     "workflow": "^5.13.2"
   },
   "devDependencies": {
+    "@openfga/syntax-transformer": "^0.2.3",
     "@selvajs/visualization": "^1.8.3",
     "@types/node": "^24.0.0",
     "@types/three": "^0.188.0",

@@ -1,0 +1,536 @@
+{
+ "schema_version": "1.1",
+ "type_definitions": [
+  {
+   "type": "user",
+   "relations": {},
+   "metadata": null
+  },
+  {
+   "type": "app",
+   "relations": {
+    "admin": {
+     "this": {}
+    },
+    "instructor": {
+     "this": {}
+    },
+    "student": {
+     "this": {}
+    },
+    "can_teach": {
+     "union": {
+      "child": [
+       {
+        "computedUserset": {
+         "relation": "admin"
+        }
+       },
+       {
+        "computedUserset": {
+         "relation": "instructor"
+        }
+       }
+      ]
+     }
+    }
+   },
+   "metadata": {
+    "relations": {
+     "admin": {
+      "directly_related_user_types": [
+       {
+        "type": "user"
+       }
+      ]
+     },
+     "instructor": {
+      "directly_related_user_types": [
+       {
+        "type": "user"
+       }
+      ]
+     },
+     "student": {
+      "directly_related_user_types": [
+       {
+        "type": "user"
+       }
+      ]
+     },
+     "can_teach": {
+      "directly_related_user_types": []
+     }
+    }
+   }
+  },
+  {
+   "type": "organisation",
+   "relations": {
+    "app": {
+     "this": {}
+    },
+    "owner": {
+     "this": {}
+    },
+    "admin": {
+     "union": {
+      "child": [
+       {
+        "this": {}
+       },
+       {
+        "computedUserset": {
+         "relation": "owner"
+        }
+       }
+      ]
+     }
+    },
+    "instructor": {
+     "this": {}
+    },
+    "student": {
+     "this": {}
+    },
+    "member": {
+     "union": {
+      "child": [
+       {
+        "computedUserset": {
+         "relation": "admin"
+        }
+       },
+       {
+        "computedUserset": {
+         "relation": "instructor"
+        }
+       },
+       {
+        "computedUserset": {
+         "relation": "student"
+        }
+       }
+      ]
+     }
+    },
+    "can_view": {
+     "union": {
+      "child": [
+       {
+        "computedUserset": {
+         "relation": "member"
+        }
+       },
+       {
+        "tupleToUserset": {
+         "computedUserset": {
+          "relation": "admin"
+         },
+         "tupleset": {
+          "relation": "app"
+         }
+        }
+       }
+      ]
+     }
+    },
+    "can_manage": {
+     "union": {
+      "child": [
+       {
+        "computedUserset": {
+         "relation": "admin"
+        }
+       },
+       {
+        "tupleToUserset": {
+         "computedUserset": {
+          "relation": "admin"
+         },
+         "tupleset": {
+          "relation": "app"
+         }
+        }
+       }
+      ]
+     }
+    },
+    "can_change_owners": {
+     "union": {
+      "child": [
+       {
+        "computedUserset": {
+         "relation": "owner"
+        }
+       },
+       {
+        "tupleToUserset": {
+         "computedUserset": {
+          "relation": "admin"
+         },
+         "tupleset": {
+          "relation": "app"
+         }
+        }
+       }
+      ]
+     }
+    },
+    "can_add_content": {
+     "union": {
+      "child": [
+       {
+        "computedUserset": {
+         "relation": "admin"
+        }
+       },
+       {
+        "computedUserset": {
+         "relation": "instructor"
+        }
+       }
+      ]
+     }
+    }
+   },
+   "metadata": {
+    "relations": {
+     "app": {
+      "directly_related_user_types": [
+       {
+        "type": "app"
+       }
+      ]
+     },
+     "owner": {
+      "directly_related_user_types": [
+       {
+        "type": "user"
+       }
+      ]
+     },
+     "admin": {
+      "directly_related_user_types": [
+       {
+        "type": "user"
+       }
+      ]
+     },
+     "instructor": {
+      "directly_related_user_types": [
+       {
+        "type": "user"
+       }
+      ]
+     },
+     "student": {
+      "directly_related_user_types": [
+       {
+        "type": "user"
+       }
+      ]
+     },
+     "member": {
+      "directly_related_user_types": []
+     },
+     "can_view": {
+      "directly_related_user_types": []
+     },
+     "can_manage": {
+      "directly_related_user_types": []
+     },
+     "can_change_owners": {
+      "directly_related_user_types": []
+     },
+     "can_add_content": {
+      "directly_related_user_types": []
+     }
+    }
+   }
+  },
+  {
+   "type": "workspace",
+   "relations": {
+    "organisation": {
+     "this": {}
+    },
+    "owner": {
+     "this": {}
+    },
+    "can_manage": {
+     "union": {
+      "child": [
+       {
+        "computedUserset": {
+         "relation": "owner"
+        }
+       },
+       {
+        "tupleToUserset": {
+         "computedUserset": {
+          "relation": "admin"
+         },
+         "tupleset": {
+          "relation": "organisation"
+         }
+        }
+       }
+      ]
+     }
+    },
+    "can_use": {
+     "union": {
+      "child": [
+       {
+        "computedUserset": {
+         "relation": "can_manage"
+        }
+       },
+       {
+        "tupleToUserset": {
+         "computedUserset": {
+          "relation": "instructor"
+         },
+         "tupleset": {
+          "relation": "organisation"
+         }
+        }
+       }
+      ]
+     }
+    }
+   },
+   "metadata": {
+    "relations": {
+     "organisation": {
+      "directly_related_user_types": [
+       {
+        "type": "organisation"
+       }
+      ]
+     },
+     "owner": {
+      "directly_related_user_types": [
+       {
+        "type": "user"
+       }
+      ]
+     },
+     "can_manage": {
+      "directly_related_user_types": []
+     },
+     "can_use": {
+      "directly_related_user_types": []
+     }
+    }
+   }
+  },
+  {
+   "type": "course",
+   "relations": {
+    "app": {
+     "this": {}
+    },
+    "organisation": {
+     "this": {}
+    },
+    "teacher": {
+     "this": {}
+    },
+    "audience": {
+     "this": {}
+    },
+    "active_teacher": {
+     "union": {
+      "child": [
+       {
+        "intersection": {
+         "child": [
+          {
+           "computedUserset": {
+            "relation": "teacher"
+           }
+          },
+          {
+           "tupleToUserset": {
+            "computedUserset": {
+             "relation": "instructor"
+            },
+            "tupleset": {
+             "relation": "app"
+            }
+           }
+          }
+         ]
+        }
+       },
+       {
+        "intersection": {
+         "child": [
+          {
+           "computedUserset": {
+            "relation": "teacher"
+           }
+          },
+          {
+           "tupleToUserset": {
+            "computedUserset": {
+             "relation": "can_add_content"
+            },
+            "tupleset": {
+             "relation": "organisation"
+            }
+           }
+          }
+         ]
+        }
+       }
+      ]
+     }
+    },
+    "student_there": {
+     "union": {
+      "child": [
+       {
+        "tupleToUserset": {
+         "computedUserset": {
+          "relation": "student"
+         },
+         "tupleset": {
+          "relation": "app"
+         }
+        }
+       },
+       {
+        "tupleToUserset": {
+         "computedUserset": {
+          "relation": "student"
+         },
+         "tupleset": {
+          "relation": "organisation"
+         }
+        }
+       }
+      ]
+     }
+    },
+    "can_edit": {
+     "union": {
+      "child": [
+       {
+        "computedUserset": {
+         "relation": "active_teacher"
+        }
+       },
+       {
+        "tupleToUserset": {
+         "computedUserset": {
+          "relation": "admin"
+         },
+         "tupleset": {
+          "relation": "app"
+         }
+        }
+       },
+       {
+        "tupleToUserset": {
+         "computedUserset": {
+          "relation": "can_manage"
+         },
+         "tupleset": {
+          "relation": "organisation"
+         }
+        }
+       }
+      ]
+     }
+    },
+    "can_view": {
+     "union": {
+      "child": [
+       {
+        "computedUserset": {
+         "relation": "audience"
+        }
+       },
+       {
+        "computedUserset": {
+         "relation": "can_edit"
+        }
+       }
+      ]
+     }
+    },
+    "can_join": {
+     "intersection": {
+      "child": [
+       {
+        "computedUserset": {
+         "relation": "audience"
+        }
+       },
+       {
+        "computedUserset": {
+         "relation": "student_there"
+        }
+       }
+      ]
+     }
+    }
+   },
+   "metadata": {
+    "relations": {
+     "app": {
+      "directly_related_user_types": [
+       {
+        "type": "app"
+       }
+      ]
+     },
+     "organisation": {
+      "directly_related_user_types": [
+       {
+        "type": "organisation"
+       }
+      ]
+     },
+     "teacher": {
+      "directly_related_user_types": [
+       {
+        "type": "user"
+       }
+      ]
+     },
+     "audience": {
+      "directly_related_user_types": [
+       {
+        "type": "user",
+        "wildcard": {}
+       },
+       {
+        "type": "organisation",
+        "relation": "member"
+       }
+      ]
+     },
+     "active_teacher": {
+      "directly_related_user_types": []
+     },
+     "student_there": {
+      "directly_related_user_types": []
+     },
+     "can_edit": {
+      "directly_related_user_types": []
+     },
+     "can_view": {
+      "directly_related_user_types": []
+     },
+     "can_join": {
+      "directly_related_user_types": []
+     }
+    }
+   }
+  }
+ ]
+}

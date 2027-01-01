@@ -4,9 +4,10 @@ const props = defineProps<{ course?: { id: string; title: string; description: s
 const emit = defineEmits<{ saved: [id: string] }>();
 const isOpen = defineModel<boolean>("open", { default: false });
 const toast = useToast();
-const form = reactive({ title: "", description: "" });
+const { can } = useUser();
+const form = reactive({ title: "", description: "", organisationId: null as string | null });
 const isBusy = ref(false);
-watch(isOpen, (value) => value && Object.assign(form, { title: props.course?.title ?? "", description: props.course?.description ?? "" }));
+watch(isOpen, (value) => value && Object.assign(form, { title: props.course?.title ?? "", description: props.course?.description ?? "", organisationId: null }));
 
 async function save() {
   isBusy.value = true;
@@ -28,6 +29,7 @@ async function save() {
       <form id="course" class="space-y-4" @submit.prevent="save">
         <UFormField label="Title"><UInput v-model="form.title" autofocus class="w-full" maxlength="200" placeholder="Introduction to Grasshopper" /></UFormField>
         <UFormField label="Description" hint="Optional"><UTextarea v-model="form.description" class="w-full" :rows="3" maxlength="2000" /></UFormField>
+        <PlaceSelect v-if="!course" v-model="form.organisationId" :own="can.teach.value ? { label: 'Everyone', description: 'Any student in the app can join once it is published' } : undefined" help="Only its members can see and join the course. Its definitions come from the organisation's workspaces." />
       </form>
     </template>
     <template #footer>

@@ -65,7 +65,7 @@ describe("row-level security", () => {
     const blocked = /row-level security/;
     expect(await refusal(as("ann", (db) => db.insert(definitions).values({ name: "x", document, workspaceId: "ws-bob" })))).toMatch(blocked);
     expect(await refusal(as("ann", (db) => db.update(definitions).set({ workspaceId: "ws-bob" })))).toMatch(blocked);
-    expect(await refusal(as("ann", (db) => db.update(workspaces).set({ ownerId: "bob" })))).toMatch(blocked);
+    expect(await refusal(as("ann", (db) => db.update(workspaces).set({ ownerId: "bob" })))).toMatch(/permission denied/);
     // Bob's id among Ann's former workspaces would show her his spend.
     expect(await refusal(as("ann", (db) => db.insert(formerWorkspaces).values({ id: "ws-bob", ownerId: "ann" })))).toMatch(blocked);
     // Tables that only the server itself uses.
@@ -85,7 +85,7 @@ describe("row-level security", () => {
       expect(row.user || null).toBeNull();
       expect(row.workspaces).toBe(3);
     }
-    expect(await as("", (tx) => tx.select().from(workspaces))).toEqual([]);
+    expect(await as("nobody", (tx) => tx.select().from(workspaces))).toEqual([]);
   });
 
   // @lat: [[tests#Tests#Row-level security#No table without it]]

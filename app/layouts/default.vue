@@ -1,11 +1,13 @@
 <script setup lang="ts">
 const { user, can } = useUser();
+const { organisations, invitations } = useOrganisations();
 const { data: status } = useFetch("/api/status", { key: "status" });
 const links = computed(() => [
   { label: "Courses", to: "/", icon: "i-lucide-graduation-cap" },
   { label: "Definitions", to: "/definitions", icon: "i-lucide-workflow" },
   { label: "Workspaces", to: "/workspaces", icon: "i-lucide-blocks" },
   { label: "Runs", to: "/runs", icon: "i-lucide-activity" },
+  ...(can.manage.value || organisations.value.length || invitations.value.length ? [{ label: "Organisations", to: "/organisations", icon: "i-lucide-building-2", isNew: !!invitations.value.length }] : []),
   ...(can.manage.value ? [{ label: "People", to: "/people", icon: "i-lucide-users" }] : []),
 ]);
 </script>
@@ -17,7 +19,9 @@ const links = computed(() => [
       <div class="mx-auto flex h-14 max-w-5xl items-center gap-2 px-4 sm:gap-6">
         <NuxtLink to="/" aria-label="Rhino Compute, home"><AppLogo /></NuxtLink>
         <nav class="flex gap-1 overflow-x-auto">
-          <UButton v-for="link in links" :key="link.to" :to="link.to" :icon="link.icon" :label="link.label" color="neutral" variant="ghost" active-variant="soft" exact :ui="{ leadingIcon: 'max-sm:hidden' }" />
+          <UChip v-for="link in links" :key="link.to" :show="'isNew' in link && !!link.isNew" inset>
+            <UButton :to="link.to" :icon="link.icon" :label="link.label" color="neutral" variant="ghost" active-variant="soft" exact :ui="{ leadingIcon: 'max-sm:hidden' }" />
+          </UChip>
         </nav>
         <div class="ml-auto flex">
           <ColorModeButton />

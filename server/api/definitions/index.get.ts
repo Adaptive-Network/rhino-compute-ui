@@ -1,8 +1,9 @@
-import { and, desc, eq, isNull, sql } from "drizzle-orm";
+import { desc, eq, isNull, sql } from "drizzle-orm";
 
-/** The user's own definitions. Their work on lessons, and that of their students, is with the course. */
+/** The definitions in the user's workspaces, and in those that they share. Their work on lessons, and that of their students, is with the course. */
 export default defineEventHandler(async (event) => {
   const { definitions, workspaces, runs } = tables;
+  requireUser(event);
   return asUser(event, (db) => db.select({
     id: definitions.id,
     name: definitions.name,
@@ -12,5 +13,5 @@ export default defineEventHandler(async (event) => {
     updatedAt: definitions.updatedAt,
     nodeCount: sql<number>`(select count(*) from jsonb_object_keys(${definitions.document} -> 'nodes'))`.mapWith(Number),
     lastRun: sql<string | null>`(select status from ${runs} where ${runs.definitionId} = ${definitions.id} order by ${runs.createdAt} desc limit 1)`,
-  }).from(definitions).innerJoin(workspaces, eq(workspaces.id, definitions.workspaceId)).where(and(eq(workspaces.ownerId, requireUser(event).id), isNull(definitions.learnerId))).orderBy(desc(definitions.updatedAt)));
+  }).from(definitions).innerJoin(workspaces, eq(workspaces.id, definitions.workspaceId)).where(isNull(definitions.learnerId)).orderBy(desc(definitions.updatedAt)));
 });

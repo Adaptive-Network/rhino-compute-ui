@@ -18,3 +18,17 @@ export const canLearn = (roles: Role[]) => roles.includes("student");
 
 export const roleChoiceOf = (roles: Role[]): RoleChoice =>
   isAdminRole(roles) ? "admin" : roles.includes("instructor") ? (roles.includes("student") ? "both" : "instructor") : "student";
+
+/** What someone is in one organisation. An owner can do all that an admin can, and make others owners. */
+export type OrganisationRole = "owner" | "admin" | "instructor" | "student";
+export const ORGANISATION_ROLES = {
+  student: { label: "Student", roles: ["student"] },
+  instructor: { label: "Instructor", roles: ["instructor"] },
+  both: { label: "Student and instructor", roles: ["student", "instructor"] },
+  admin: { label: "Admin", roles: ["admin"] },
+  owner: { label: "Owner", roles: ["owner"] },
+} satisfies Record<string, { label: string; roles: OrganisationRole[] }>;
+export type OrganisationRoleChoice = keyof typeof ORGANISATION_ROLES;
+
+export const organisationRoleOf = (roles: OrganisationRole[]): OrganisationRoleChoice =>
+  roles.includes("owner") ? "owner" : roles.includes("admin") ? "admin" : roles.includes("instructor") ? (roles.includes("student") ? "both" : "instructor") : "student";

@@ -1,6 +1,8 @@
 <script setup lang="ts">
 useHead({ title: "Courses" });
 const { can } = useUser();
+const { places } = useOrganisations();
+const canCreate = computed(() => can.teach.value || places.value.length > 0);
 const { data: courses, error, status } = useFetch("/api/courses", { key: "courses", getCachedData: () => undefined });
 const isCreating = ref(false);
 const sections = computed(() => {
@@ -17,7 +19,7 @@ const sections = computed(() => {
   <div class="space-y-8">
     <div class="flex items-center justify-between gap-4">
       <h1 class="text-2xl font-semibold text-highlighted">Courses</h1>
-      <UButton v-if="can.teach.value" label="New course" icon="i-lucide-plus" @click="isCreating = true" />
+      <UButton v-if="canCreate" label="New course" icon="i-lucide-plus" @click="isCreating = true" />
     </div>
     <CourseForm v-model:open="isCreating" @saved="(id) => navigateTo(`/courses/${id}`)" />
     <UAlert v-if="error" color="error" variant="subtle" title="Couldn't load the courses" :description="errorText(error)" />
@@ -30,6 +32,7 @@ const sections = computed(() => {
             <h3><NuxtLink :to="`/courses/${course.id}`" class="font-semibold text-highlighted after:absolute after:inset-0">{{ course.title }}</NuxtLink></h3>
             <UBadge v-if="!course.isPublished" label="Draft" color="neutral" variant="subtle" />
           </div>
+          <p v-if="course.organisation" class="flex items-center gap-1.5 text-sm text-muted"><UIcon name="i-lucide-building-2" class="size-4" />{{ course.organisation }}</p>
           <p v-if="course.description" class="line-clamp-3 text-sm text-muted">{{ course.description }}</p>
           <div class="mt-auto space-y-2 pt-2 text-sm">
             <p>{{ course.isEnrolled ? `${course.doneCount} of ${formatLessons(course.lessonCount)} done` : formatLessons(course.lessonCount) }}</p>
@@ -38,6 +41,6 @@ const sections = computed(() => {
         </li>
       </ul>
     </section>
-    <p v-if="status === 'success' && !sections.length" class="node-card px-6 py-16 text-center text-muted">{{ can.teach.value ? "Make a course, add lessons, and publish it when it's ready." : "There are no courses yet." }}</p>
+    <p v-if="status === 'success' && !sections.length" class="node-card px-6 py-16 text-center text-muted">{{ canCreate ? "Make a course, add lessons, and publish it when it's ready." : "There are no courses yet." }}</p>
   </div>
 </template>

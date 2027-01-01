@@ -1,9 +1,12 @@
 import { type SQL, sql } from "drizzle-orm";
-import { type AnyPgColumn, bigint, boolean, customType, doublePrecision, index, integer, jsonb, pgPolicy, pgRole, pgTable, primaryKey, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
+import { type AnyPgColumn, bigint, bigserial, boolean, customType, doublePrecision, index, integer, jsonb, pgPolicy, pgRole, pgTable, primaryKey, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
 import type { LibraryTemplate, NodePenDocument, NodeTemplate } from "../../shared/nodepen.ts";
 import type { Theme } from "../../shared/themes.ts";
-import type { Role } from "../../shared/roles.ts";
+import type { OrganisationRole, Role } from "../../shared/roles.ts";
 import type { ComponentFilter, Package, RunKind, RunStatus, RunTimings } from "../../shared/runs.ts";
+
+/** The settings of a transaction that hold ids, see `accessOf` in server/utils/access.ts. */
+export type AccessList = "organisations_view" | "organisations_manage" | "workspaces_use" | "workspaces_manage" | "courses_edit" | "courses_view" | "courses_join";
 
 const createdAt = timestamp({ withTimezone: true }).notNull().defaultNow();
 const updatedAt = timestamp({ withTimezone: true }).notNull().defaultNow();
@@ -17,7 +20,12 @@ export const appUser = pgRole("app_user").existing();
 
 /** The user of this transaction. In a subquery, so that Postgres looks it up once and not for every row. */
 const me = sql.raw("(select current_setting('app.user_id', true))");
-const myWorkspaces = sql`(select "id" from "workspaces" where "owner_id" = ${me})`;
+/**
+ * What OpenFGA said the user may reach, for this transaction. The rules are only in openfga/model.fga, and Postgres
+ * holds every query to their outcome.
+ */
+export const allowed = (list: AccessList) => sql.raw(`(select unnest(string_to_array(current_setting('app.${list}', true), ',')${list.startsWith("workspaces") ? "" : "::uuid[]"}))`);
+const myWorkspaces = allowed("workspaces_use");
 const myFormerWorkspaces = sql`(select "id" from "former_workspaces" where "owner_id" = ${me})`;
 
 /** Reads and writes only what is the user's own. */
@@ -28,9 +36,9 @@ const ofMySpace = (workspaceId: AnyPgColumn) => sql`(${workspaceId} in ${myWorks
 
 const hasRole = (role: Role) => sql.raw(`(select '${role}' = any(string_to_array(current_setting('app.roles', true), ',')))`);
 /** The rows of `courses` that the user may change. */
-const taught = sql`(("instructor_id" = ${me} and ${hasRole("instructor")}) or ${hasRole("admin")})`;
-const taughtCourses = sql`(select "id" from "courses" where ${taught})`;
+const taughtCourses = allowed("courses_edit");
 const taughtStudents = sql`(select "user_id" from "enrolments" where "course_id" in ${taughtCourses})`;
+const myMembers = sql`(select "user_id" from "members" where "organisation_id" in ${allowed("organisations_manage")})`;
 
 /** What only the app knows about a user, and their address, so that a list of people needs nothing from Neon Auth. */
 export const users = pgTable("users", {
@@ -41,13 +49,67 @@ export const users = pgTable("users", {
   roles: text().array().$type<Role[]>().notNull().default(["student"]),
   theme: jsonb().$type<Theme>().notNull().default({ preset: "default" }),
   createdAt,
-}, (table) => [own(sql`${table.id} = ${me}`), pgPolicy("taught", { for: "select", to: appUser, using: sql`${hasRole("admin")} or ${table.id} in ${taughtStudents}` })]);
+}, (table) => [own(sql`${table.id} = ${me}`), pgPolicy("taught", { for: "select", to: appUser, using: sql`${hasRole("admin")} or ${table.id} in ${taughtStudents} or ${table.id} in ${myMembers}` })]);
+
+/** A school or office, whose members share workspaces and courses. Only the server itself changes these three tables. */
+// @lat: [[organisations#Organisations]]
+export const organisations = pgTable("organisations", {
+  id: uuid().primaryKey().defaultRandom(),
+  name: text().notNull(),
+  createdAt,
+}, (table) => [readable(sql`${table.id} in ${allowed("organisations_view")}`)]);
+
+export const members = pgTable("members", {
+  organisationId: uuid().notNull().references(() => organisations.id, { onDelete: "cascade" }),
+  userId: text().notNull().references(() => users.id),
+  roles: text().array().$type<OrganisationRole[]>().notNull(),
+  createdAt,
+}, (table) => [
+  primaryKey({ columns: [table.organisationId, table.userId] }),
+  index().on(table.userId),
+  readable(sql`${table.userId} = ${me} or ${table.organisationId} in ${allowed("organisations_manage")}`),
+]);
+
+/** Open until the person with this address accepts or declines it. */
+export const invitations = pgTable("invitations", {
+  id: uuid().primaryKey().defaultRandom(),
+  organisationId: uuid().notNull().references(() => organisations.id, { onDelete: "cascade" }),
+  /** In lower case. */
+  email: text().notNull(),
+  roles: text().array().$type<OrganisationRole[]>().notNull(),
+  invitedBy: text().notNull().references(() => users.id),
+  createdAt,
+}, (table) => [
+  unique().on(table.organisationId, table.email),
+  readable(sql`${table.organisationId} in ${allowed("organisations_manage")} or ${table.email} = (select lower("email") from "users" where "id" = ${me})`),
+]);
+
+/** Changes that OpenFGA hasn't heard of yet, in order. Triggers add them, see the migration. Only for the server itself. */
+// @lat: [[organisations#Organisations#Keeping OpenFGA in step]]
+export const fgaChanges = pgTable("fga_changes", {
+  id: bigserial({ mode: "number" }).primaryKey(),
+  isDelete: boolean().notNull(),
+  user: text().notNull(),
+  relation: text().notNull(),
+  object: text().notNull(),
+}).enableRLS();
+
+/** Where OpenFGA keeps each version of the model. An older deployment goes on with its own. */
+export const fgaModels = pgTable("fga_models", {
+  /** Of openfga/model.json. */
+  hash: text().primaryKey(),
+  storeId: text().notNull(),
+  modelId: text().notNull(),
+  createdAt,
+}).enableRLS();
 
 /** Grasshopper with a choice of plugins: what the editor offers, and what the sandbox of a run has installed. */
 export const workspaces = pgTable("workspaces", {
   id: text().primaryKey(),
-  /** Empty for what was made before there were accounts, until the admin signs in. */
+  /** Who made it, and who pays for its builds and storage. Empty for what was made before there were accounts, until the admin signs in. */
   ownerId: text().references(() => users.id),
+  /** Whose members share it. Without one it is its owner's alone. */
+  organisationId: uuid().references(() => organisations.id),
   name: text().notNull(),
   description: text().notNull().default(""),
   /** `gh` is Grasshopper 1. Grasshopper 2 (`ghz`) definitions can be edited, but the converter can't run them. */
@@ -68,7 +130,14 @@ export const workspaces = pgTable("workspaces", {
   isBuiltIn: boolean().notNull().default(false),
   createdAt,
   updatedAt,
-}, (table) => [index().on(table.ownerId), own(sql`${table.ownerId} = ${me}`)]);
+}, (table) => [
+  index().on(table.ownerId),
+  index().on(table.organisationId),
+  readable(sql`${table.id} in ${myWorkspaces}`),
+  pgPolicy("own", { for: "all", to: appUser, using: sql`${table.id} in ${allowed("workspaces_manage")}`, withCheck: sql`${table.id} in ${allowed("workspaces_manage")}` }),
+  // On top of that one: builds are on the spend of who made it.
+  pgPolicy("maker", { as: "restrictive", for: "insert", to: appUser, withCheck: sql`${table.ownerId} = ${me}` }),
+]);
 
 /** Whose a deleted workspace was, because what it cost still counts. */
 export const formerWorkspaces = pgTable("former_workspaces", {
@@ -76,8 +145,8 @@ export const formerWorkspaces = pgTable("former_workspaces", {
   ownerId: text().notNull().references(() => users.id),
 }, (table) => [
   readable(sql`${table.ownerId} = ${me}`),
-  // Someone else's id would open their spend, so it has to be the user's workspace until now.
-  pgPolicy("addable", { for: "insert", to: appUser, withCheck: sql`${table.ownerId} = ${me} and ${table.id} in ${myWorkspaces}` }),
+  // Its id opens spend to the owner that it names, so that has to be the one it had until now.
+  pgPolicy("addable", { for: "insert", to: appUser, withCheck: sql`(${table.id}, ${table.ownerId}) in (select "id", "owner_id" from "workspaces" where "id" in ${allowed("workspaces_manage")})` }),
 ]);
 
 const bytes = customType<{ data: Buffer; driverData: Uint8Array }>({ dataType: () => "bytea", fromDriver: (value) => Buffer.from(value) });
@@ -91,14 +160,14 @@ export const plugins = pgTable("plugins", {
   /** Set once every part has arrived and the file was checked. */
   sha256: text(),
   createdAt,
-}, (table) => [own(sql`${table.workspaceId} in ${myWorkspaces}`)]);
+}, (table) => [readable(sql`${table.workspaceId} in ${myWorkspaces}`), pgPolicy("own", { for: "all", to: appUser, using: sql`${table.workspaceId} in ${allowed("workspaces_manage")}`, withCheck: sql`${table.workspaceId} in ${allowed("workspaces_manage")}` })]);
 
 /** An upload that is still arriving: in parts, because Vercel takes at most 4.5 MB in one request. */
 export const pluginParts = pgTable("plugin_parts", {
   pluginId: uuid().notNull().references(() => plugins.id, { onDelete: "cascade" }),
   index: integer().notNull(),
   content: bytes().notNull(),
-}, (table) => [primaryKey({ columns: [table.pluginId, table.index] }), own(sql`${table.pluginId} in (select "id" from "plugins")`)]);
+}, (table) => [primaryKey({ columns: [table.pluginId, table.index] }), own(sql`${table.pluginId} in (select "id" from "plugins" where "workspace_id" in ${allowed("workspaces_manage")})`)]);
 
 export const definitions = pgTable("definitions", {
   id: uuid().primaryKey().defaultRandom(),
@@ -125,13 +194,19 @@ export const definitions = pgTable("definitions", {
 export const courses = pgTable("courses", {
   id: uuid().primaryKey().defaultRandom(),
   instructorId: text().notNull().references(() => users.id),
+  /** Whose members it is for. Without one, it is for everyone in the app. */
+  organisationId: uuid().references(() => organisations.id),
   title: text().notNull(),
   description: text().notNull().default(""),
   /** Students only see published courses. */
   isPublished: boolean().notNull().default(false),
   createdAt,
   updatedAt,
-}, (table) => [index().on(table.instructorId), own(taught), readable(sql`${table.isPublished}`)]);
+}, (table) => [index().on(table.instructorId), index().on(table.organisationId),
+  own(sql`${table.id} in ${taughtCourses}`),
+  readable(sql`${table.id} in ${allowed("courses_view")}`),
+  pgPolicy("maker", { as: "restrictive", for: "insert", to: appUser, withCheck: sql`${table.instructorId} = ${me}` }),
+]);
 
 const isMineOrNone = (definitionId: AnyPgColumn) => sql`(${definitionId} is null or ${definitionId} in (select "id" from "definitions" where "workspace_id" in ${myWorkspaces}))`;
 
@@ -157,7 +232,7 @@ export const lessons = pgTable("lessons", {
     for: "all", to: appUser, using: sql`${table.courseId} in ${taughtCourses}`,
     withCheck: sql`${table.courseId} in ${taughtCourses} and (${hasRole("admin")} or (${isMineOrNone(table.definitionId)} and ${isMineOrNone(table.solutionId)}))`,
   }),
-  readable(sql`${table.courseId} in (select "id" from "courses" where "is_published")`),
+  readable(sql`${table.courseId} in ${allowed("courses_view")}`),
 ]);
 
 /** Who takes which course. */
@@ -168,7 +243,7 @@ export const enrolments = pgTable("enrolments", {
 }, (table) => [
   primaryKey({ columns: [table.courseId, table.userId] }),
   index().on(table.userId),
-  pgPolicy("own", { for: "all", to: appUser, using: sql`${table.userId} = ${me}`, withCheck: sql`${table.userId} = ${me} and ${hasRole("student")} and ${table.courseId} in (select "id" from "courses" where "is_published")` }),
+  pgPolicy("own", { for: "all", to: appUser, using: sql`${table.userId} = ${me}`, withCheck: sql`${table.userId} = ${me} and ${table.courseId} in ${allowed("courses_join")}` }),
   pgPolicy("taught", { for: "select", to: appUser, using: sql`${table.courseId} in ${taughtCourses}` }),
 ]);
 

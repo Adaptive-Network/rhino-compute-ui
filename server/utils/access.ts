@@ -1,15 +1,18 @@
 // Who is asking, and what is theirs. Definitions, runs and plugins belong to whoever owns their workspace.
 import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import type { H3Event } from "h3";
+import type { AnyPgColumn, PgTable } from "drizzle-orm/pg-core";
 import { type Db, useDb } from "../db/index";
-import { appUser, definitions, runs, users, workspaces } from "../db/schema";
+import { type AccessList, appUser, courses, definitions, organisations, runs, users, workspaces } from "../db/schema";
 import { defaultTemplates } from "../db/templates";
+import { check, fgaUrl, listObjects } from "../fga/client";
+import { syncedStore } from "../fga/sync";
 import type { Role } from "../../shared/roles";
 
 type Account = { id: string; email: string | null };
 export type User = Account & { roles: Role[] };
 declare module "h3" {
-  interface H3EventContext { user?: User }
+  interface H3EventContext { user?: User; access?: Promise<Access> }
 }
 
 export type AuthSettings = { url: string; secret: string };
@@ -79,23 +82,85 @@ export function requireUser(event: H3Event): User {
   return event.context.user;
 }
 
-/**
- * Runs `work` in a transaction in which Postgres itself hides what isn't the user's. The settings end with it, so the
- * connection goes back to the pool as it was. Use only the given `db` inside, and nothing slow: `useDb` and `ownWorkspace`
- * would wait for a second connection, which PGlite doesn't have.
- */
-// @lat: [[accounts#Accounts#Row-level security]]
-export async function asUser<T>(event: H3Event, work: (db: Db) => Promise<T>): Promise<T> {
-  const { id, roles } = requireUser(event);
-  return (await useDb()).transaction(async (tx) => {
-    await tx.execute(sql`select set_config('app.user_id', ${id}, true), set_config('app.roles', ${roles.join(",")}, true), set_config('role', ${appUser.name}, true)`);
-    return work(tx);
-  });
+/** What the user may reach, by the relations of openfga/model.fga. Each list is a setting that Postgres' policies read. */
+export type Access = Record<AccessList, string[]>;
+const QUESTIONS: Record<AccessList, [relation: string, type: string, table: () => PgTable & { id: AnyPgColumn }]> = {
+  organisations_view: ["can_view", "organisation", () => organisations],
+  organisations_manage: ["can_manage", "organisation", () => organisations],
+  workspaces_use: ["can_use", "workspace", () => workspaces],
+  workspaces_manage: ["can_manage", "workspace", () => workspaces],
+  courses_edit: ["can_edit", "course", () => courses],
+  courses_view: ["can_view", "course", () => courses],
+  courses_join: ["can_join", "course", () => courses],
+};
+
+/** Without accounts there is one user, who may do everything, and no OpenFGA to ask. */
+const isAlone = (user: User) => user.id === LOCAL_USER.id;
+
+async function fgaStore() {
+  if (!fgaUrl()) throw createError({ statusCode: 503, statusMessage: "Permissions aren't set up yet. Missing: OPENFGA_URL" });
+  try {
+    return await syncedStore();
+  } catch (error) {
+    throw unreachable(error);
+  }
+}
+function unreachable(error: unknown) {
+  console.error(error);
+  return createError({ statusCode: 503, statusMessage: "Couldn't check your permissions. Try again in a moment" });
 }
 
-/** The ids of a user's workspaces, for `inArray`. */
+/** Asked once per request. The answers aren't kept for the next one, so what someone loses is gone at once. */
+// @lat: [[organisations#Organisations#One set of rules]]
+export function accessOf(event: H3Event): Promise<Access> {
+  const user = requireUser(event);
+  return (event.context.access ??= (async () => {
+    const entries = Object.entries(QUESTIONS) as [AccessList, (typeof QUESTIONS)[AccessList]][];
+    if (isAlone(user)) {
+      const db = await useDb();
+      return Object.fromEntries(await Promise.all(entries.map(async ([list, [, , table]]) => [list, (await db.select({ id: table().id }).from(table())).map((row) => String(row.id))]))) as Access;
+    }
+    const store = await fgaStore();
+    return Object.fromEntries(await Promise.all(entries.map(async ([list, [relation, type]]) => [list, await listObjects(store, `user:${user.id}`, relation, type)]))) as Access;
+  })().catch((error) => {
+    throw error.statusCode ? error : unreachable(error);
+  }));
+}
+
+/** For what isn't in those lists, such as `can_add_content` of an organisation. */
+export async function isAllowedTo(event: H3Event, relation: string, object: string) {
+  const user = requireUser(event);
+  if (isAlone(user)) return true;
+  const store = await fgaStore();
+  return check(store, { user: `user:${user.id}`, relation, object }).catch((error) => { throw unreachable(error); });
+}
+
+/** After something was added or changed in this request, for which the lists from before are wrong. */
+export const forgetAccess = (event: H3Event) => void (event.context.access = undefined);
+
+/**
+ * Runs `work` in a transaction in which Postgres itself hides what the user may not reach. The settings end with it, so
+ * the connection goes back to the pool as it was. Use only the given `db` inside, and nothing slow: `useDb` and
+ * `ownWorkspace` would wait for a second connection, which PGlite doesn't have. `adding` is the id of something that
+ * `work` adds, which OpenFGA can't know yet.
+ */
+// @lat: [[accounts#Accounts#Row-level security]]
+export async function asUser<T>(event: H3Event, work: (db: Db) => Promise<T>, adding: Partial<Record<AccessList, string>> = {}): Promise<T> {
+  const { id, roles } = requireUser(event);
+  const access = await accessOf(event);
+  const lists = (Object.keys(access) as AccessList[]).map((list) => sql`set_config(${`app.${list}`}, ${[...access[list], ...(adding[list] ? [adding[list]] : [])].join(",")}, true)`);
+  const result = await (await useDb()).transaction(async (tx) => {
+    await tx.execute(sql`select set_config('app.user_id', ${id}, true), set_config('app.roles', ${roles.join(",")}, true), ${sql.join(lists, sql`, `)}, set_config('role', ${appUser.name}, true)`);
+    return work(tx);
+  });
+  if (Object.keys(adding).length) forgetAccess(event);
+  return result;
+}
+
+/** The workspaces that the user may work in: their own, and those of organisations that they teach or manage. */
+// Postgres' policy leaves only those.
 // @lat: [[accounts#Accounts#What belongs to whom]]
-export const ownedBy = (db: Db, user: User) => db.select({ id: workspaces.id }).from(workspaces).where(eq(workspaces.ownerId, user.id));
+export const ownedBy = (db: Db, _user?: User) => db.select({ id: workspaces.id }).from(workspaces);
 
 /** Definitions that a user may change: their own, and their work on lessons. */
 export const editableBy = (db: Db, user: User) => or(and(inArray(definitions.workspaceId, ownedBy(db, user)), isNull(definitions.learnerId)), eq(definitions.learnerId, user.id));
@@ -105,10 +170,16 @@ export const visibleTo = (db: Db, user: User) => or(inArray(definitions.workspac
 export const runsOf = (db: Db, user: User) =>
   or(inArray(runs.workspaceId, ownedBy(db, user)), inArray(runs.definitionId, db.select({ id: definitions.id }).from(definitions).where(eq(definitions.learnerId, user.id))));
 
-/** One of the user's workspaces. Someone else's is as good as missing. */
+/** A workspace that the user may work in. Any other is as good as missing. */
 export async function ownWorkspace(event: H3Event, id: string) {
-  const [workspace] = await asUser(event, (db) => db.select({ id: workspaces.id, language: workspaces.language }).from(workspaces)
-    .where(and(eq(workspaces.id, id), eq(workspaces.ownerId, requireUser(event).id))));
+  const [workspace] = await asUser(event, (db) => db.select({ id: workspaces.id, language: workspaces.language, ownerId: workspaces.ownerId, organisationId: workspaces.organisationId }).from(workspaces).where(eq(workspaces.id, id)));
   if (!workspace) throw notFound("Workspace");
+  return workspace;
+}
+
+/** One whose settings, plugins and builds are the user's to decide on. */
+export async function managedWorkspace(event: H3Event, id: string) {
+  const workspace = await ownWorkspace(event, id);
+  if (!(await accessOf(event)).workspaces_manage.includes(id)) throw forbidden("Only admins of the organisation can change this workspace");
   return workspace;
 }
