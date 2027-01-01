@@ -2,8 +2,8 @@
 import { QUIET_DAYS } from "#shared/courses";
 
 /** How a course does, for its instructor. */
-const props = defineProps<{ courseId: string }>();
-const { data, error } = useFetch(`/api/courses/${props.courseId}/insights`, { key: `insights-${props.courseId}`, getCachedData: () => undefined });
+const props = defineProps<{ courseId: string; cohortId?: string }>();
+const { data, error } = useFetch(`/api/courses/${props.courseId}/insights`, { query: { cohortId: props.cohortId }, key: `insights-${props.courseId}-${props.cohortId ?? "all"}`, getCachedData: () => undefined });
 const percent = (part: number, whole: number) => (whole ? `${Math.round((part / whole) * 100)}%` : "–");
 const tiles = computed(() => {
   const it = data.value;

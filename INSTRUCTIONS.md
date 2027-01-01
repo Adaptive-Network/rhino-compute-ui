@@ -120,12 +120,22 @@ Every user picks a theme under **Settings**, and sees it everywhere. To add a pr
 
 1. Sign in with the first address of `ALLOWED_EMAILS`, which is the admin. Under **People**, give others a role. They need to have signed in once.
 2. Under **Definitions**, make the definition that students start from, in the workspace with the plugins they need.
-3. **Courses > New course**, add chapters, lessons and steps, and drag them into order. Press a step to write its text and choose the **Starting definition**. Students can use only the components that are in that definition. To leave something for them to work out, press **Make one** under **Finished version** and complete the script there: students get its components and see how many they have to go, but never see the script itself.
+3. **Courses > New course**, add chapters, lessons and steps, and drag them into order. Press a step to write its text and choose the **Starting definition**. Students can use only the components that are in that definition. To leave something for them to work out, press **Make one** under **Finished version** and complete the script there: students get its components and see how much they have to go, but never see the script itself. To see what a student has differently, open their work from the course and press **Compare**.
 4. Press **Try it** to see the step like a student does, then **Publish** the course.
 
 **Check:** sign in as a student in a private window, join the course, open a step and press **Run**. On the course page, the instructor sees the student's progress, runs and spend under **Students** and can open their work. **Insights** has the numbers of the whole course. The pencil beside the title changes how many runs each student gets per day.
 
 Each run counts towards the spend of who started it, which everyone finds under **Runs**. Builds of the workspace count for the instructor, so press **Build** before students start.
+
+### Run it for a class
+
+1. On the course page, press **Cohorts > New cohort**, and give it a name and, if you like, a first and last day.
+2. Press **Add students** and paste addresses, or open the CSV from your student system. Students find the course after signing in. Or press **Make a link** and share that.
+3. To keep everyone else out, press the pencil beside the course's title and turn off **Students can join on their own**.
+
+**Check:** the class list shows who joined, and who can't sign in yet because `ALLOWED_EMAILS` doesn't have them. For a whole school, add its domain there, such as `@example.edu`.
+
+> **Worth knowing:** `class_list` is keyed by address and `enrolments` by user, because someone can be on a list before they have an account. The two meet when that person, whose address Neon Auth has checked, presses **Join course**.
 
 ## 8. Share with an organisation
 

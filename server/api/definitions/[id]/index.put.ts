@@ -33,5 +33,5 @@ export default defineEventHandler(async (event) => {
     throw exists ? createError({ statusCode: 409, statusMessage: "This definition was changed somewhere else" }) : notFound("Definition");
   });
   // The page shows how many are left, which only the server can count.
-  return { ...saved, components: saved.stepId && body.document !== undefined ? await componentsToGo(saved.stepId, toDocument(body.document)) : undefined };
+  return { ...saved, match: saved.stepId && body.document !== undefined ? await matchOf(saved.stepId, toDocument(body.document)) : undefined };
 });

@@ -4,7 +4,7 @@ import { pathTo, stepState, stepsIn } from "#shared/courses";
 /** A step with its place in the course. Its setup is only for who may change it. */
 export default defineEventHandler(async (event) => {
   const user = requireUser(event);
-  const { definitionId, solutionId, organisationId, dailyRuns: _limit, position: _, createdAt: __, updatedAt: ___, ...step } = await openStep(event, uuidParam(event));
+  const { definitionId, solutionId, organisationId, dailyRuns: _limit, cohort: _cohort, isStaff, position: _, createdAt: __, updatedAt: ___, ...step } = await openStep(event, uuidParam(event));
   const { progress, runs, definitions } = tables;
   return asUser(event, async (db) => {
     const [mark] = await db.select({ completedAt: progress.completedAt }).from(progress).where(and(eq(progress.stepId, step.id), eq(progress.userId, user.id)));
@@ -16,6 +16,8 @@ export default defineEventHandler(async (event) => {
       ...step, chapter: path.find((item) => item.kind === "chapter")?.title ?? null, lesson: path.at(-2)!.title, hasEditor: !!definitionId, state: stepState(mark), hasRun: !!run,
       /** Of the whole course, so that the last one of a lesson leads to the next lesson. */
       steps: stepsIn(tree).map(({ id, title, lessonId }) => ({ id, title, lessonId })),
+      /** Whether the user can see what differs from a finished version. */
+      canCompare: isStaff && !!solutionId,
       setup: step.isTaught ? { definitionId, solutionId, organisationId } : null,
     };
   });

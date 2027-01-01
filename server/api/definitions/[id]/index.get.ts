@@ -7,5 +7,5 @@ export default defineEventHandler(async (event) => {
   if (!row) throw notFound("Definition");
   const { learnerId } = row.definition;
   // An instructor can look at a student's work, but not change it.
-  return { ...row.definition, learner: row.learner, isEditable: !learnerId || learnerId === user.id, components: row.definition.stepId ? await componentsToGo(row.definition.stepId, row.definition.document) : null };
+  return { ...row.definition, learner: row.learner, isEditable: !learnerId || learnerId === user.id, match: row.definition.stepId ? await matchOf(row.definition.stepId, row.definition.document) : null };
 });

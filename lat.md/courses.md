@@ -12,7 +12,7 @@ Only the instructor of a course can choose the starting definitions of its steps
 
 ## Joining
 
-Every signed-in student sees published courses with the titles of what is in them, and can join any of them. A course of an organisation is only there for its members. Steps open after that, as [[server/utils/courses.ts#openStep]] checks.
+Every signed-in student sees published courses with the titles of what is in them, and can join any of them, unless the course is only for [[cohorts]]. A course of an organisation is only there for its members and its cohorts. Steps open after that, as [[server/utils/courses.ts#openStep]] checks.
 
 A course starts as a draft, which only its instructor and admins see. Unpublishing closes it for its students too: their work and progress stay, but they can't open or run anything until it is published again.
 
@@ -48,7 +48,7 @@ Opening a step with an editor gives the student their own copy of the starting d
 
 Work is a definition with a step and a learner. It is in the workspace of the instructor, so it runs with the right plugins. The student pays for its runs, see [[workspaces#Workspaces#Who pays]]. When the step or its starting definition moves to another workspace, [[server/utils/courses.ts#moveWork]] moves the work too. It can only move within the same organisation, and not by someone who doesn't teach the course ([[server/utils/courses.ts#usesOf]]).
 
-Only the student can change or run their work. The instructor can open it to look. Colleagues who share the workspace can't. It isn't among anyone's own definitions, since it belongs with the course. Instructors can try their own step the same way, without being counted as a student.
+Only the student can change or run their work. The instructor can open it to look, and so can those of the student's cohort ([[cohorts#Cohorts#Who teaches one]]). Colleagues who share the workspace can't. It isn't among anyone's own definitions, since it belongs with the course. Instructors can try their own step the same way, without being counted as a student.
 
 Students never read the instructor's workspace or starting definition as such. The server reads those for them, after it has checked the step.
 
@@ -60,15 +60,33 @@ Students see their progress on the course, and go on at the first step that isn'
 
 A lesson is done once its steps are, and a chapter once its lessons are. Nothing of that is stored.
 
-Nothing judges whether the work is right: that is up to the instructor.
+Nothing judges whether the work is right: that is up to the instructor, who can compare it with the finished version ([[courses#Courses#Comparing scripts]]).
 
-## Components to go
+## Parts to go
 
-A ring in the editor shows how many of the finished version's components a student has on the canvas, such as 7 of 12. Without a finished version there is no ring.
+A ring in the editor shows how much of the finished version a student has, such as 12 of 20. Pressing it splits that into components, connections, and values and settings. Without a finished version there is no ring.
 
-[[shared/courses.ts#componentsPlaced]] counts by type, each up to as often as the finished version has it, so extras don't bring it closer. It doesn't look at wires or values.
+[[server/utils/courses.ts#matchOf]] counts after each save and sends only numbers, because what is missing would give the finished version away. The ring is a hint: it doesn't decide whether a step is done, as another script can be right too.
 
-The server counts after each save and sends only the two numbers, because which ones are missing would give the finished version away.
+## Comparing scripts
+
+[[shared/compare.ts#compareScripts]] compares a student's script with the finished version by its components, how they are wired and what they hold. Positions, ids, groups and labels don't matter.
+
+Each component of the finished version counts as one part, and so does each input that has wires or a value, and each setting, such as a toggle, a grafted port or a disabled node. An input counts only if all of its wires are right. Extras are differences, but don't lower the count.
+
+What means the same counts as the same: a wire through relays, the swapped inputs of components such as Addition, and 1 and 1.0. The range of a slider and a panel that leads nowhere are ignored. A cluster counts as one component, and its contents aren't compared.
+
+### Pairs
+
+Before anything can be compared, each node needs its counterpart. Two nodes of one type are more alike the more they hold the same and have the same around them, and the best pairs are made first.
+
+Likeness spreads one wire further each round, so that two equal sliders are told apart by what they lead to. Between lookalikes, the one beside a pair that is already made goes first. The same id only tips the balance, since students start from a copy. In very large scripts only what the nodes hold is used, to keep saving fast.
+
+### Differences
+
+Whoever teaches the step can press **Compare** in a student's work, and sees each difference with what the student has and what the finished version has. Pressing one selects its node on the canvas.
+
+[[server/api/definitions/[id]/differences.get.ts]] gives them to nobody else, because they are the answer. It asks for both: seeing the work and teaching the course. An instructor who tries their own step has the button too.
 
 ## Runs per day
 
@@ -88,7 +106,7 @@ How long a student works on a step is measured, not taken from when they opened 
 
 The instructor sees how the course does: who joined, finished and is still active, the time per lesson and step, the runs and how many failed, and what the compute took and cost.
 
-Everything is about students who joined, so an instructor's own tries don't count. The average time of a lesson is over those who did all its steps. "Stopped here" counts quiet students, who did nothing for a week, at the step where they would go on.
+Students and insights can be narrowed to one cohort ([[cohorts]]). Everything is about students who joined, so an instructor's own tries don't count. The average time of a lesson is over those who did all its steps. "Stopped here" counts quiet students, who did nothing for a week, at the step where they would go on.
 
 [[server/utils/course-insights.ts#courseUse]] gives the compute time and cost of each student, so that heavy use stands out. It covers their runs in this course only, never what they do elsewhere. Policies hide other people's spend, so the server reads it as itself, after checking who teaches the course. Deleting a step takes its runs out of these numbers, but not out of the student's own spend.
 

@@ -160,9 +160,9 @@ Dragging and the arrow keys put chapters, lessons and steps only where they can 
 
 An order with something missing, twice, in the wrong place or from another course is refused and changes nothing. Only the instructor can save one, and removing a chapter keeps its lessons.
 
-### Components to go
+### Parts to go
 
-Each type counts up to as often as the finished version has it, extras don't count, and without a finished version there is nothing to count.
+A student's page gets numbers and nothing else. The differences are for who teaches the step, and not for the student, other instructors or an admin who can't see the work.
 
 ### Another workspace
 
@@ -187,6 +187,62 @@ Enrolment, completion, time, failed runs and the step where students stopped are
 ### Deleting a course
 
 Lessons, steps, work, runs and progress go, and the instructor's starting definition and what the student spent stay.
+
+## Comparing scripts
+
+A wrong pair shows an instructor mistakes that a student didn't make, so most of these are about finding the right ones.
+
+### Ids, order and places
+
+A script with other ids, order and positions has no differences. This also holds for random scripts in which many nodes look alike.
+
+### Same meaning
+
+Relays, swapped inputs of an addition, notes, and 1.0 for 1 make no difference. Swapped inputs of a merge do.
+
+### Differences
+
+A wrong value, a missing wire, a missing or extra component and a setting each give one difference, without more for what hangs on them.
+
+### Counting components
+
+Each type counts up to as often as the finished version has it, extras don't count, and without a finished version there is nothing to compare.
+
+### Large scripts
+
+Scripts of hundreds of nodes are compared in time, because it happens on every save.
+
+## Cohorts
+
+Two cohorts of one course, whose students and instructors must not see each other's, with a database and a running OpenFGA.
+
+### Reading a class list
+
+CSV files with several kinds of header, pasted cells and addresses from mail programs give the right people, once each. Lines without an address are reported.
+
+### Joining from the class list
+
+Only people on the list can join, by themselves, while the course is published. Students can't read the list, and taking someone off closes the course for them.
+
+### Joining with the link
+
+The link puts people on the class list. A new link ends the old one, and turning it off keeps who joined.
+
+### Dates
+
+Steps open with the first day, and after the last day runs are refused and nobody joins. A student goes on in a later cohort with their progress.
+
+### One cohort at a time
+
+A student in a running cohort can't join another of the same course. Deleting a cohort leaves its students only what they could join on their own.
+
+### Instructors of a cohort
+
+They see enrolments, progress, work, runs and numbers of their own cohort only, can't change the course, and lose all of it with their role.
+
+### An organisation's course
+
+A cohort opens the course to its students without making them members, and an empty OpenFGA learns about cohorts from the database.
 
 ## Row-level security
 

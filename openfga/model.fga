@@ -44,14 +44,28 @@ type course
     define app: [app]
     define organisation: [organisation]
     define teacher: [user]
-    # Who it is published for. A draft has none.
+    define cohort: [cohort]
+    # Everyone while it is published, and nobody while it is a draft.
+    define published: [user:*]
+    # Who can join on their own once it is published. Nobody, if students only come through a cohort.
     define audience: [user:*, organisation#member]
 
-    # Whoever loses the role of instructor there loses their courses too.
-    define active_teacher: (teacher and instructor from app) or (teacher and can_add_content from organisation)
+    # Whoever loses the role of instructor there loses their courses and cohorts too.
+    define instructor_there: instructor from app or can_add_content from organisation
+    define active_teacher: teacher and instructor_there
     define student_there: student from app or student from organisation
 
     define can_edit: active_teacher or admin from app or can_manage from organisation
-    define can_view: audience or can_edit
-    # Taking it: joining, and everything after that.
-    define can_join: audience and student_there
+    define can_view: audience or can_edit or can_teach from cohort or can_join
+    # Taking it: joining, and everything after that. A cohort's students need no role there.
+    define can_join: (audience and student_there) or (student from cohort and published)
+
+# One run of a course, such as a term, with its own students.
+type cohort
+  relations
+    define course: [course]
+    define instructor: [user]
+    define student: [user]
+
+    # Its class list, and the progress and work of its students. Who can edit the course can do this in all its cohorts.
+    define can_teach: instructor and instructor_there from course

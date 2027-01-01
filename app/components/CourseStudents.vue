@@ -2,8 +2,8 @@
 import { type CourseItem, isQuiet, lessonsIn } from "#shared/courses";
 
 /** How far each student is, what they used, and links to what they made. */
-const props = defineProps<{ courseId: string; tree: CourseItem[]; dailyRuns: number }>();
-const { data: students, error } = useFetch(`/api/courses/${props.courseId}/students`, { key: `students-${props.courseId}`, getCachedData: () => undefined });
+const props = defineProps<{ courseId: string; tree: CourseItem[]; dailyRuns: number; cohortId?: string }>();
+const { data: students, error } = useFetch(`/api/courses/${props.courseId}/students`, { query: { cohortId: props.cohortId }, key: `students-${props.courseId}-${props.cohortId ?? "all"}`, getCachedData: () => undefined });
 const lessons = computed(() => lessonsIn(props.tree));
 const stepCount = computed(() => lessons.value.reduce((sum, lesson) => sum + lesson.items.length, 0));
 
@@ -47,7 +47,7 @@ const states = { new: "not started", started: "started", done: "done" };
           <tbody class="divide-y divide-default">
             <template v-for="row in rows" :key="row.id">
               <tr class="tabular-nums [&>td]:px-4 [&>td]:py-2">
-                <td class="font-medium text-highlighted">{{ row.email ?? "Unknown" }}</td>
+                <td><span class="font-medium text-highlighted">{{ row.name || (row.email ?? "Unknown") }}</span><span v-if="row.name || (row.cohort && !cohortId)" class="block text-muted">{{ [row.name && row.email, !cohortId && row.cohort].filter(Boolean).join(", ") }}</span></td>
                 <td class="whitespace-nowrap">{{ row.doneCount }} of {{ stepCount }}</td>
                 <td class="whitespace-nowrap text-right"><UBadge v-if="row.use.runsToday >= dailyRuns" :label="`${row.use.runsToday}, at the limit`" color="warning" variant="subtle" /><template v-else>{{ row.use.runsToday }}</template></td>
                 <td class="text-right">{{ row.use.runs }}</td>
