@@ -12,7 +12,7 @@ export default defineEventHandler(async (event) => {
   const { formerWorkspaces } = tables;
   const user = requireUser(event);
   const { spend: { [SHARED]: shared = { vercelUsd: 0, rhinoUsd: 0 }, ...spend }, lessons } = await asUser(event, async (db) => {
-    const own = await union(ownedBy(db, user), db.select({ id: formerWorkspaces.id }).from(formerWorkspaces).where(eq(formerWorkspaces.ownerId, user.id)));
+    const own = await union(usableWorkspaces(db), db.select({ id: formerWorkspaces.id }).from(formerWorkspaces).where(eq(formerWorkspaces.ownerId, user.id)));
     const ids = [SHARED, ...own.map((workspace) => workspace.id)];
     return { spend: await spendByWorkspace(ids, user.id, db), lessons: await spendElsewhere(user.id, ids, db) };
   });

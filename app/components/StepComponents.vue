@@ -4,7 +4,7 @@ import type { NodePenDocument, NodeTemplate } from "#shared/nodepen";
 
 /** The components that students get: those in the starting definition and the finished version. */
 const props = defineProps<{ definitionId: string; solutionId: string | null; workspaceId: string }>();
-const { data, error } = useAsyncData(() => `lesson-components-${props.definitionId}-${props.solutionId}`, async () => {
+const { data, error } = useAsyncData(() => `step-components-${props.definitionId}-${props.solutionId}`, async () => {
   const scripts = [props.definitionId, props.solutionId].filter((id) => id !== null);
   const [templates, ...definitions] = await Promise.all([
     $fetch<NodeTemplate[]>(`/api/workspaces/${props.workspaceId}/templates` as string),

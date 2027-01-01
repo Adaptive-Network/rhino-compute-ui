@@ -13,7 +13,7 @@ export default defineEventHandler(async (event) => {
     db.select({ ...columns, hasOwnTemplates: isNotNull(ownTemplates).mapWith(Boolean), organisation: tables.organisations.name }).from(tables.workspaces)
       .leftJoin(tables.organisations, eq(tables.organisations.id, tables.workspaces.organisationId))
       .orderBy(asc(tables.workspaces.createdAt), asc(tables.workspaces.name)),
-    db.select({ id, workspaceId, fileName, size, sha256 }).from(tables.plugins).where(and(isNotNull(sha256), inArray(workspaceId, ownedBy(db)))).orderBy(asc(tables.plugins.createdAt)),
+    db.select({ id, workspaceId, fileName, size, sha256 }).from(tables.plugins).where(and(isNotNull(sha256), inArray(workspaceId, usableWorkspaces(db)))).orderBy(asc(tables.plugins.createdAt)),
     db.select().from(tables.images),
   ]));
   const ready = new Set(images.filter((image) => image.readyAt).map((image) => image.name));

@@ -6,9 +6,9 @@ import type { NodePenDocument } from "#shared/nodepen";
 const id = useRoute().params.id as string;
 const toast = useToast();
 const confirm = useOverlay().create(ConfirmDelete);
-const { data: lesson, error } = await useFetch(`/api/lessons/${id}`, { key: `lesson-${id}`, getCachedData: () => undefined });
-if (!lesson.value?.setup) throw createError({ statusCode: error.value?.status ?? 404, statusMessage: error.value ? errorText(error.value) : "Lesson not found", fatal: true });
-const { title, content, needsRun, setup, courseId } = lesson.value;
+const { data: step, error } = await useFetch(`/api/steps/${id}`, { key: `step-${id}`, getCachedData: () => undefined });
+if (!step.value?.setup) throw createError({ statusCode: error.value?.status ?? 404, statusMessage: error.value ? errorText(error.value) : "Step not found", fatal: true });
+const { title, content, needsRun, setup, courseId } = step.value;
 useHead({ title: `Edit ${title}` });
 
 const form = reactive({ title, content, needsRun, definitionId: setup.definitionId, solutionId: setup.solutionId });
@@ -17,7 +17,9 @@ const isChanged = computed(() => JSON.stringify(form) !== saved.value);
 
 // ---- The editor's setup ------------------------------------------------------------------------------------
 const NONE = "none";
-const { data: definitions, refresh: refreshDefinitions } = await useFetch("/api/definitions", { key: "definitions", getCachedData: () => undefined });
+const { data: all, refresh: refreshDefinitions } = await useFetch("/api/definitions", { key: "definitions", getCachedData: () => undefined });
+/** Of the course's organisation, or else the instructor's own. */
+const definitions = computed(() => all.value?.filter((item) => item.organisationId === (step.value?.setup?.organisationId ?? null)));
 const start = computed(() => definitions.value?.find((item) => item.id === form.definitionId));
 /** An admin sees that there is one, but it belongs to the instructor. */
 const isSomeoneElses = !!setup.definitionId && !start.value;
@@ -59,40 +61,43 @@ async function save() {
   isBusy.value = true;
   const now = JSON.stringify(form);
   try {
-    await $fetch(`/api/lessons/${id}`, { method: "PUT", body: JSON.parse(now) });
+    await $fetch(`/api/steps/${id}`, { method: "PUT", body: JSON.parse(now) });
     saved.value = now;
-    toast.add({ title: "Lesson saved", color: "success" });
+    toast.add({ title: "Step saved", color: "success" });
     return true;
   } catch (e) {
-    toast.add({ title: "Couldn't save the lesson", description: errorText(e), color: "error" });
+    toast.add({ title: "Couldn't save the step", description: errorText(e), color: "error" });
     return false;
   } finally {
     isBusy.value = false;
   }
 }
 async function tryIt() {
-  if (!isChanged.value || (await save())) await navigateTo(`/lessons/${id}`);
+  if (!isChanged.value || (await save())) await navigateTo(`/steps/${id}`);
 }
 let isRemoved = false;
 async function remove() {
-  if (!(await confirm.open({ name: form.title, description: "The work of students on this lesson goes too. This can't be undone." }).result)) return;
+  if (!(await confirm.open({ name: form.title, description: "The work of students on this step goes too. This can't be undone." }).result)) return;
   try {
-    await $fetch(`/api/lessons/${id}`, { method: "DELETE" });
+    await $fetch(`/api/courses/${courseId}/items/${id}` as string, { method: "DELETE" });
     isRemoved = true;
     await navigateTo(`/courses/${courseId}`);
   } catch (e) {
-    toast.add({ title: "Couldn't delete the lesson", description: errorText(e), color: "error" });
+    toast.add({ title: "Couldn't delete the step", description: errorText(e), color: "error" });
   }
 }
-onBeforeRouteLeave(() => isRemoved || !isChanged.value || window.confirm("Your changes to this lesson aren't saved. Leave anyway?"));
+onBeforeRouteLeave(() => isRemoved || !isChanged.value || window.confirm("Your changes to this step aren't saved. Leave anyway?"));
 </script>
 
 <template>
-  <form v-if="lesson" class="space-y-8" @submit.prevent="save">
+  <form v-if="step" class="space-y-8" @submit.prevent="save">
     <div class="space-y-2">
-      <UButton :to="`/courses/${courseId}`" :label="lesson.course" icon="i-lucide-arrow-left" color="neutral" variant="link" class="px-0" />
+      <UButton :to="`/courses/${courseId}`" :label="step.course" icon="i-lucide-arrow-left" color="neutral" variant="link" class="px-0" />
       <div class="flex flex-wrap items-center justify-between gap-4">
-        <h1 class="text-2xl font-semibold text-highlighted">Edit lesson</h1>
+        <div>
+          <p class="text-sm text-muted"><template v-if="step.chapter">{{ step.chapter }}, </template>{{ step.lesson }}</p>
+          <h1 class="text-2xl font-semibold text-highlighted">Edit step</h1>
+        </div>
         <div class="flex gap-2">
           <UButton label="Delete" color="error" variant="ghost" @click="remove" />
           <UButton label="Try it" icon="i-lucide-eye" color="neutral" variant="outline" @click="tryIt" />
@@ -131,9 +136,9 @@ onBeforeRouteLeave(() => isRemoved || !isChanged.value || window.confirm("Your c
             <UButton v-else label="Make one" icon="i-lucide-copy-plus" color="neutral" variant="outline" :loading="isCopying" :disabled="!form.title.trim()" @click="makeSolution" />
           </div>
         </UFormField>
-        <LessonComponents v-if="start" :definition-id="start.id" :solution-id="form.solutionId" :workspace-id="start.workspaceId" />
+        <StepComponents v-if="start" :definition-id="start.id" :solution-id="form.solutionId" :workspace-id="start.workspaceId" />
       </template>
-      <USwitch v-if="form.definitionId" v-model="form.needsRun" label="Needs a successful run" description="Students can only mark the lesson as done after their definition has run" />
+      <USwitch v-if="form.definitionId" v-model="form.needsRun" label="Needs a successful run" description="Students can only mark the step as done after their definition has run" />
     </section>
   </form>
 </template>

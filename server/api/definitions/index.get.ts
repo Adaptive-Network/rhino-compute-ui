@@ -9,6 +9,7 @@ export default defineEventHandler(async (event) => {
     name: definitions.name,
     workspaceId: definitions.workspaceId,
     workspace: workspaces.name,
+    organisationId: workspaces.organisationId,
     revision: definitions.revision,
     updatedAt: definitions.updatedAt,
     nodeCount: sql<number>`(select count(*) from jsonb_object_keys(${definitions.document} -> 'nodes'))`.mapWith(Number),

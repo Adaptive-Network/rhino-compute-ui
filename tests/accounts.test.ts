@@ -4,7 +4,7 @@ import { afterEach, beforeAll, expect, it, vi } from "vitest";
 import { useDb } from "../server/db/index";
 import { workspaces } from "../server/db/schema";
 import type { H3Event } from "h3";
-import { LOCAL_USER, asUser, authSettings, ensureUser, isAllowed, ownedBy } from "../server/utils/access";
+import { LOCAL_USER, asUser, authSettings, ensureUser, isAllowed, usableWorkspaces } from "../server/utils/access";
 import { toTheme } from "../server/utils/input";
 import { appVariables, colorsOf, contrast, nestedVariables } from "../shared/themes";
 
@@ -55,7 +55,7 @@ it("gives each user a workspace once, and the admin what was there before", asyn
   expect(await names(guest)).toEqual(["My workspace"]);
   await ensureUser(admin);
   expect(await names(admin)).toEqual(["My workspace", "Old"]);
-  const reachable = async (user: { id: string; email: string | null }) => (await asUser({ context: { user: { ...user, roles: [] } } } as unknown as H3Event, (tx) => ownedBy(tx))).length;
+  const reachable = async (user: { id: string; email: string | null }) => (await asUser({ context: { user: { ...user, roles: [] } } } as unknown as H3Event, (tx) => usableWorkspaces(tx))).length;
   expect(await reachable(guest)).toBe(1);
   await ensureUser(LOCAL_USER);
   // Who works alone on their own machine reaches everything there, without OpenFGA.
@@ -68,7 +68,7 @@ it("gives each user a workspace once, and the admin what was there before", asyn
 it("has no route that answers without looking at the user", () => {
   const open = ["auth/code.post.ts", "auth/sign-in.post.ts", "auth/sign-out.post.ts", "status.get.ts"];
   const routes = readdirSync("server/api", { recursive: true, encoding: "utf8" }).filter((file) => file.endsWith(".ts"));
-  const careless = routes.filter((file) => !/(requireUser|ownWorkspace|managedWorkspace|taughtCourse|taughtLesson|openLesson)\(event/.test(readFileSync(`server/api/${file}`, "utf8")));
+  const careless = routes.filter((file) => !/(requireUser|ownWorkspace|managedWorkspace|taughtCourse|taughtStep|openStep)\(event/.test(readFileSync(`server/api/${file}`, "utf8")));
   expect(careless.map((file) => file.replaceAll("\\", "/")).sort()).toEqual(open);
 });
 

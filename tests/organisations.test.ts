@@ -2,7 +2,8 @@ import { eq, sql } from "drizzle-orm";
 import type { H3Event } from "h3";
 import { beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { type Db, useDb } from "../server/db/index";
-import { courses, definitions, fgaChanges, members, organisations, users, workspaces } from "../server/db/schema";
+import { courses, definitions, fgaChanges, lessons, members, organisations, runs, sandboxes, steps, users, workspaces } from "../server/db/schema";
+import { spendByWorkspace, usageOf } from "../server/compute/usage";
 import * as access from "../server/utils/access";
 import * as input from "../server/utils/input";
 import type { NodePenDocument } from "../shared/nodepen";
@@ -11,6 +12,7 @@ import type { NodePenDocument } from "../shared/nodepen";
 vi.stubGlobal("createError", (options: { statusMessage: string }) => new Error(options.statusMessage));
 for (const [name, value] of Object.entries({ ...access, ...input })) vi.stubGlobal(name, value);
 const { acceptInvitation, createOrganisation, deleteInvitation, deleteOrganisation, invitationsOf, invite, setMember, toOrganisation } = await import("../server/utils/organisations");
+const { usesOf } = await import("../server/utils/courses");
 
 /** A new request each time, because one request asks OpenFGA only once. */
 const by = (id: string) => ({ context: { user: { id, email: `${id}@Example.com`, roles: [] } } }) as unknown as H3Event;
@@ -29,8 +31,9 @@ beforeAll(async () => {
 });
 beforeEach(async () => {
   const db = await useDb();
-  await db.delete(definitions);
+  await db.update(steps).set({ definitionId: null });
   await db.delete(courses);
+  await db.delete(definitions);
   await db.delete(workspaces);
   await db.delete(organisations);
   const [organisation] = await db.insert(organisations).values({ name: "School" }).returning();
@@ -99,6 +102,38 @@ it("shows an organisation's published courses to its members only", async () => 
   expect(await everyone()).toEqual([1, 1, 1, 1, 0]);
   expect((await access.accessOf(by("pupil"))).courses_join).toEqual([course!.id]);
   expect((await access.accessOf(by("colleague"))).courses_join).toEqual([]);
+});
+
+// @lat: [[tests#Tests#Organisations#Students' work]]
+it("shows students' work to who teaches the course, and not to everyone in its workspace", async () => {
+  const db = await useDb();
+  const [course] = await db.insert(courses).values({ title: "Inside", instructorId: "teacher", organisationId: school, isPublished: true }).returning();
+  const [lesson] = await db.insert(lessons).values({ courseId: course!.id, title: "Lesson", position: 0 }).returning();
+  const document = {} as NodePenDocument;
+  const [start] = await db.insert(definitions).values({ name: "Start", document, workspaceId: "shared" }).returning();
+  const [step] = await db.insert(steps).values({ lessonId: lesson!.id, title: "Step", position: 0, definitionId: start!.id }).returning();
+  const [work] = await db.insert(definitions).values({ name: "Work", document, workspaceId: "shared", stepId: step!.id, learnerId: "pupil" }).returning();
+  await db.insert(runs).values({ kind: "solve", definitionId: work!.id, workspaceId: "shared", userId: "pupil" });
+  const seen = (id: string) => as(id, async (tx) => [(await tx.select({ name: definitions.name }).from(definitions)).map((row) => row.name).sort().join(), (await tx.select({ id: runs.id }).from(runs)).length]);
+  expect(await Promise.all(["teacher", "head", "colleague", "pupil", "root", "outsider"].map(seen))).toEqual([["Start,Work", 1], ["Start,Work", 1], ["Start", 0], ["Work", 1], ["", 0], ["", 0]]);
+  // A colleague may edit the script, but not take it out of someone's course.
+  await expect(usesOf(by("colleague"), start!.id)).rejects.toThrow("Someone else's course");
+  expect(await usesOf(by("teacher"), start!.id)).toMatchObject([{ title: "Step", isStart: true }]);
+});
+
+// @lat: [[tests#Tests#Organisations#Spend]]
+it("counts builds in a shared workspace for who made it, and runs for who started them", async () => {
+  const db = await useDb();
+  const box = { workspaceId: "shared", region: "iad1", vcpus: 1, memoryMb: 1, activeCpuMs: 1, durationMs: 1000, rhinoUsd: 0, createdAt: new Date() };
+  await db.insert(sandboxes).values([{ ...box, name: "build", userId: null, vercelUsd: 1 }, { ...box, name: "mine", userId: "teacher", vercelUsd: 2 }, { ...box, name: "theirs", userId: "colleague", vercelUsd: 4 }]);
+  const spent = (id: string) => as(id, async (tx) => (await spendByWorkspace(["shared"], id, tx)).shared?.vercelUsd);
+  expect(await Promise.all(["teacher", "colleague", "head"].map(spent))).toEqual([3, 4, undefined]);
+  vi.stubEnv("LOCAL_COMPUTE_URL", "");
+  const usage = (id: string) => usageOf("shared", id, async function* () { yield* []; });
+  expect((await usage("teacher")).spend.vercelUsd).toBe(3);
+  expect((await usage("colleague")).spend.vercelUsd).toBe(4);
+  vi.unstubAllEnvs();
+  await db.delete(sandboxes);
 });
 
 // @lat: [[tests#Tests#Organisations#Leaving]]

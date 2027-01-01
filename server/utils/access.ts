@@ -160,15 +160,15 @@ export async function asUser<T>(event: H3Event, work: (db: Db) => Promise<T>, ad
 /** The workspaces that the user may work in: their own, and those of organisations that they teach or manage. */
 // Postgres' policy leaves only those.
 // @lat: [[accounts#Accounts#What belongs to whom]]
-export const ownedBy = (db: Db, _user?: User) => db.select({ id: workspaces.id }).from(workspaces);
+export const usableWorkspaces = (db: Db) => db.select({ id: workspaces.id }).from(workspaces);
 
-/** Definitions that a user may change: their own, and their work on lessons. */
-export const editableBy = (db: Db, user: User) => or(and(inArray(definitions.workspaceId, ownedBy(db, user)), isNull(definitions.learnerId)), eq(definitions.learnerId, user.id));
-/** Those and, for an instructor, the work of their students, which is in the instructor's workspaces. */
-export const visibleTo = (db: Db, user: User) => or(inArray(definitions.workspaceId, ownedBy(db, user)), eq(definitions.learnerId, user.id));
+/** Definitions that a user may change: their own, and their work on steps. */
+export const editableBy = (db: Db, user: User) => or(and(inArray(definitions.workspaceId, usableWorkspaces(db)), isNull(definitions.learnerId)), eq(definitions.learnerId, user.id));
+/** Those and, for an instructor, the work of their students, which is in the instructor's workspaces. Postgres' policy hides work on the courses of others there. */
+export const visibleTo = (db: Db, user: User) => or(inArray(definitions.workspaceId, usableWorkspaces(db)), eq(definitions.learnerId, user.id));
 /** Runs in the user's workspaces, and of their work on lessons. */
 export const runsOf = (db: Db, user: User) =>
-  or(inArray(runs.workspaceId, ownedBy(db, user)), inArray(runs.definitionId, db.select({ id: definitions.id }).from(definitions).where(eq(definitions.learnerId, user.id))));
+  or(inArray(runs.workspaceId, usableWorkspaces(db)), inArray(runs.definitionId, db.select({ id: definitions.id }).from(definitions).where(eq(definitions.learnerId, user.id))));
 
 /** A workspace that the user may work in. Any other is as good as missing. */
 export async function ownWorkspace(event: H3Event, id: string) {
