@@ -23,7 +23,7 @@ const as = <T>(event: H3Event, work: (db: Db) => Promise<T>) => access.asUser(ev
 const refusal = (work: Promise<unknown>) => work.then(() => "allowed", (error: Error) => String((error.cause as Error | undefined)?.message ?? error.message));
 const blocked = /row-level security/;
 
-const [used, chosen, hidden] = defaultTemplates.gh.map((template) => template.guid) as [string, string, string];
+const [used, added, hidden] = defaultTemplates.gh.map((template) => template.guid) as [string, string, string];
 const document = { meta: { name: "Start" }, nodes: { a: { templateId: used } } } as unknown as NodePenDocument;
 let start = "", course = "", draft = "", lesson = "", draftLesson = "";
 
@@ -39,7 +39,7 @@ beforeAll(async () => {
   }
   start = (await db.insert(definitions).values({ name: "Start", document, workspaceId: "ws-teacher" }).returning())[0]!.id;
   const add = async (isPublished: boolean) => (await db.insert(courses).values({ title: "Course", instructorId: "teacher", isPublished }).returning())[0]!.id;
-  const addLesson = async (courseId: string) => (await db.insert(lessons).values({ courseId, title: "Lesson", position: 0, definitionId: start, components: [chosen] }).returning())[0]!.id;
+  const addLesson = async (courseId: string) => (await db.insert(lessons).values({ courseId, title: "Lesson", position: 0, definitionId: start }).returning())[0]!.id;
   [course, draft] = [await add(true), await add(false)];
   [lesson, draftLesson] = [await addLesson(course), await addLesson(draft)];
   await as(student, (tx) => tx.insert(enrolments).values({ courseId: course, userId: "student" }));
@@ -144,13 +144,34 @@ it("counts a run for who started it, and builds for the workspace's owner", asyn
 });
 
 // @lat: [[tests#Tests#Courses#Components of a lesson]]
-it("offers the chosen components and those in the starting definition", async () => {
-  const guids = (await lessonTemplates(lesson)).map((template) => template.guid);
-  expect(guids.sort()).toEqual([used, chosen].sort());
-  expect(guids).not.toContain(hidden);
+it("offers the components in the instructor's script", async () => {
   const db = await useDb();
-  await db.update(lessons).set({ components: null }).where(eq(lessons.id, draftLesson));
-  expect(await lessonTemplates(draftLesson)).toHaveLength(defaultTemplates.gh.length);
+  const scriptOf = (...guids: string[]) => ({ ...document, nodes: Object.fromEntries(guids.map((templateId, i) => [i, { templateId }])) }) as unknown as NodePenDocument;
+  const change = (script: NodePenDocument) => db.update(definitions).set({ document: script }).where(eq(definitions.id, start));
+  const offered = async (work?: NodePenDocument) => (await lessonTemplates(lesson, work)).map((template) => template.guid).sort();
+  expect(await offered()).toEqual([used]);
+  await change(scriptOf(used, added, added));
+  expect(await offered()).toEqual([used, added].sort());
+  await change(scriptOf(added));
+  expect(await offered()).toEqual([added]);
+  // The student started when the script still had this one.
+  expect(await offered(scriptOf(used))).toEqual([used, added].sort());
+  expect(await offered(scriptOf(used))).not.toContain(hidden);
+  // The finished version adds its components, and stays out of sight.
+  await change(document);
+  const [solution] = await db.insert(definitions).values({ name: "Finished", document: scriptOf(used, added), workspaceId: "ws-teacher" }).returning();
+  await as(teacher, (tx) => tx.update(lessons).set({ solutionId: solution!.id }).where(eq(lessons.id, lesson)));
+  expect(await offered()).toEqual([used, added].sort());
+  expect(await as(student, (tx) => tx.select().from(definitions).where(eq(definitions.id, solution!.id)))).toEqual([]);
+  const [foreign] = await db.insert(definitions).values({ name: "Not theirs", document, workspaceId: "ws-other" }).returning();
+  expect(await refusal(as(teacher, (tx) => tx.update(lessons).set({ solutionId: foreign!.id }).where(eq(lessons.id, lesson))))).toMatch(blocked);
+  await as(teacher, (tx) => tx.update(lessons).set({ solutionId: null }).where(eq(lessons.id, lesson)));
+  for (const { id } of [solution!, foreign!]) await db.delete(definitions).where(eq(definitions.id, id));
+
+  await change(scriptOf());
+  expect(await offered()).toHaveLength(defaultTemplates.gh.length);
+  expect(await offered(scriptOf(used))).toHaveLength(defaultTemplates.gh.length);
+  await change(document);
 });
 
 // @lat: [[tests#Tests#Courses#Another workspace]]

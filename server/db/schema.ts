@@ -133,6 +133,8 @@ export const courses = pgTable("courses", {
   updatedAt,
 }, (table) => [index().on(table.instructorId), own(taught), readable(sql`${table.isPublished}`)]);
 
+const isMineOrNone = (definitionId: AnyPgColumn) => sql`(${definitionId} is null or ${definitionId} in (select "id" from "definitions" where "workspace_id" in ${myWorkspaces}))`;
+
 export const lessons = pgTable("lessons", {
   id: uuid().primaryKey().defaultRandom(),
   courseId: uuid().notNull().references(() => courses.id, { onDelete: "cascade" }),
@@ -140,10 +142,10 @@ export const lessons = pgTable("lessons", {
   title: text().notNull(),
   /** Markdown. */
   content: text().notNull().default(""),
-  /** The definition of the instructor that students start from, and whose workspace they use. Without it, there is no editor. */
+  /** The definition of the instructor that students start from. Its workspace is the lesson's. Without it, there is no editor. */
   definitionId: uuid().references((): AnyPgColumn => definitions.id),
-  /** The guids of the components that the editor offers, or null for all of the workspace's. */
-  components: jsonb().$type<string[]>(),
+  /** The instructor's finished version, which students never see. They get the components of both. */
+  solutionId: uuid().references((): AnyPgColumn => definitions.id),
   /** How the editor looks: a preset, or `user` for the student's own theme. */
   theme: text().$type<WorkspaceTheme>().notNull().default("user"),
   /** Whether the lesson can only be done after a run that succeeded. */
@@ -152,10 +154,10 @@ export const lessons = pgTable("lessons", {
   updatedAt,
 }, (table) => [
   index().on(table.courseId, table.position),
-  // Students work in the workspace of this definition, so it can't be someone else's.
+  // Students work in the workspace of the starting definition, and get the components of both, so neither can be someone else's.
   pgPolicy("own", {
     for: "all", to: appUser, using: sql`${table.courseId} in ${taughtCourses}`,
-    withCheck: sql`${table.courseId} in ${taughtCourses} and (${table.definitionId} is null or ${hasRole("admin")} or ${table.definitionId} in (select "id" from "definitions" where "workspace_id" in ${myWorkspaces}))`,
+    withCheck: sql`${table.courseId} in ${taughtCourses} and (${hasRole("admin")} or (${isMineOrNone(table.definitionId)} and ${isMineOrNone(table.solutionId)}))`,
   }),
   readable(sql`${table.courseId} in (select "id" from "courses" where "is_published")`),
 ]);

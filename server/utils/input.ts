@@ -45,13 +45,6 @@ export function toRoles(value: unknown): Role[] {
   return [...ROLES[value as keyof typeof ROLES].roles];
 }
 
-/** Guids of components, or null for all of them. */
-export function toComponents(value: unknown) {
-  if (value === null) return null;
-  if (!Array.isArray(value) || value.length > 5000 || value.some((guid) => typeof guid !== "string" || guid.length > 100)) throw invalid("Components must be a list of guids");
-  return [...new Set(value as string[])];
-}
-
 export function toName(value: unknown) {
   const name = typeof value === "string" ? value.trim() : "";
   if (!name || name.length > 200) throw invalid("Give it a name of at most 200 characters");

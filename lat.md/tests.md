@@ -146,7 +146,9 @@ A student's run on a lesson is in the student's spend and not the instructor's, 
 
 ### Components of a lesson
 
-The editor offers what the instructor chose plus what the starting definition uses, or everything when nothing was chosen.
+The editor offers what the instructor's two scripts use, follows their changes, and keeps what a student's work uses already. Two empty scripts offer everything.
+
+Students can't read the finished version, and it can't be someone else's.
 
 ### Another workspace
 

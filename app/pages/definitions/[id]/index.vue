@@ -45,7 +45,7 @@ usePageTheme(() => theme.value);
 const templates = shallowRef<NodeTemplate[] | null>(null);
 watch(workspaceId, async (selected) => {
   try {
-    const list = await $fetch<NodeTemplate[]>(lessonId ? `/api/lessons/${lessonId}/templates` : `/api/workspaces/${selected}/templates`);
+    const list = await $fetch<NodeTemplate[]>(lessonId ? `/api/lessons/${lessonId}/templates?definitionId=${id}` : `/api/workspaces/${selected}/templates`);
     if (selected === workspaceId.value) templates.value = list;
   } catch (e) {
     toast.add({ title: "Couldn't load the components", description: errorText(e), color: "error" });

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { EditorToolbarItem } from "@nuxt/ui";
 import { ConfirmDelete } from "#components";
-import type { NodeTemplate } from "#shared/nodepen";
+import type { NodePenDocument } from "#shared/nodepen";
 import { type WorkspaceTheme, themes } from "#shared/themes";
 
 const id = useRoute().params.id as string;
@@ -12,28 +12,40 @@ if (!lesson.value?.setup) throw createError({ statusCode: error.value?.status ??
 const { title, content, theme, needsRun, setup, courseId } = lesson.value;
 useHead({ title: `Edit ${title}` });
 
-const form = reactive({ title, content, theme, needsRun, definitionId: setup.definitionId, components: setup.components });
+const form = reactive({ title, content, theme, needsRun, definitionId: setup.definitionId, solutionId: setup.solutionId });
 const saved = ref(JSON.stringify(form));
 const isChanged = computed(() => JSON.stringify(form) !== saved.value);
 
 // ---- The editor's setup ------------------------------------------------------------------------------------
 const NONE = "none";
-const { data: definitions } = await useFetch("/api/definitions", { key: "definitions", getCachedData: () => undefined });
+const { data: definitions, refresh: refreshDefinitions } = await useFetch("/api/definitions", { key: "definitions", getCachedData: () => undefined });
 const start = computed(() => definitions.value?.find((item) => item.id === form.definitionId));
 /** An admin sees that there is one, but it belongs to the instructor. */
 const isSomeoneElses = !!setup.definitionId && !start.value;
 const startItems = computed(() => [{ label: "No editor, only text", value: NONE }, ...(definitions.value ?? []).map((item) => ({ label: `${item.name} (${item.workspace})`, value: item.id }))]);
-const templates = shallowRef<NodeTemplate[] | null>(null);
-watch(() => start.value?.workspaceId, async (workspaceId) => {
-  templates.value = null;
-  if (!workspaceId) return;
+/** Only from the same workspace, because students get the components of both there. */
+const solutionItems = computed(() => [{ label: "None", value: NONE }, ...(definitions.value ?? []).filter((item) => item.workspaceId === start.value?.workspaceId && item.id !== form.definitionId).map((item) => ({ label: item.name, value: item.id }))]);
+const solution = computed(() => solutionItems.value.find((item) => item.value === form.solutionId));
+function chooseStart(value: string) {
+  form.definitionId = value === NONE ? null : value;
+  if (!solution.value) form.solutionId = null;
+}
+const isCopying = ref(false);
+/** A copy of the starting definition, for the instructor to finish. */
+async function makeSolution() {
+  isCopying.value = true;
   try {
-    const list = await $fetch<NodeTemplate[]>(`/api/workspaces/${workspaceId}/templates` as string);
-    if (workspaceId === start.value?.workspaceId) templates.value = list;
+    const { document, workspaceId } = await $fetch<{ document: NodePenDocument; workspaceId: string }>(`/api/definitions/${form.definitionId}` as string);
+    const { id: copy } = await $fetch<{ id: string }>("/api/definitions" as string, { method: "POST", body: { name: `${form.title.slice(0, 180)} (finished)`, workspaceId, document } });
+    await refreshDefinitions();
+    form.solutionId = copy;
+    if (await save()) await navigateTo(`/definitions/${copy}`);
   } catch (e) {
-    toast.add({ title: "Couldn't load the components", description: errorText(e), color: "error" });
+    toast.add({ title: "Couldn't make the finished version", description: errorText(e), color: "error" });
+  } finally {
+    isCopying.value = false;
   }
-}, { immediate: true });
+}
 const { themeOf } = useUser();
 const themeItems = [{ value: "user", label: "The student's" }, ...Object.entries(themes).map(([value, { label }]) => ({ value, label }))];
 
@@ -110,12 +122,19 @@ onBeforeRouteLeave(() => isRemoved || !isChanged.value || window.confirm("Your c
       <template v-else>
         <UFormField label="Starting definition" :help="definitions?.length ? 'Later changes to it reach students who haven\'t started yet.' : undefined">
           <div class="flex gap-2">
-            <USelect :model-value="form.definitionId ?? NONE" :items="startItems" class="w-full max-w-md" @update:model-value="(value) => { form.definitionId = value === NONE ? null : (value as string) }" />
+            <USelect :model-value="form.definitionId ?? NONE" :items="startItems" class="w-full max-w-md" @update:model-value="(value) => chooseStart(value as string)" />
             <UButton v-if="start" :to="`/definitions/${start.id}`" label="Open" icon="i-lucide-workflow" color="neutral" variant="outline" />
           </div>
           <template v-if="!definitions?.length" #help>Make one under <NuxtLink to="/definitions" class="underline">Definitions</NuxtLink> first.</template>
         </UFormField>
-        <UFormField v-if="templates" label="Components"><ComponentPicker v-model="form.components" :templates="templates" /></UFormField>
+        <UFormField v-if="start" label="Finished version" help="Optional, and never shown to students. They do get its components, so they can build what you left out.">
+          <div class="flex gap-2">
+            <USelect :model-value="form.solutionId ?? NONE" :items="solutionItems" class="w-full max-w-md" aria-label="Finished version" @update:model-value="(value) => { form.solutionId = value === NONE ? null : (value as string) }" />
+            <UButton v-if="solution" :to="`/definitions/${form.solutionId}`" label="Open" icon="i-lucide-workflow" color="neutral" variant="outline" aria-label="Open the finished version" />
+            <UButton v-else label="Make one" icon="i-lucide-copy-plus" color="neutral" variant="outline" :loading="isCopying" :disabled="!form.title.trim()" @click="makeSolution" />
+          </div>
+        </UFormField>
+        <LessonComponents v-if="start" :definition-id="start.id" :solution-id="form.solutionId" :workspace-id="start.workspaceId" />
       </template>
       <UFormField label="Theme">
         <URadioGroup v-model="form.theme" :items="themeItems" variant="table" indicator="hidden" :ui="{ fieldset: 'grid grid-cols-2 gap-2 sm:grid-cols-5', item: 'rounded-md border-2 p-2', label: 'block' }">

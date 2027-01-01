@@ -118,7 +118,7 @@ Every user has a theme under **Settings**, and a workspace can have a preset of 
 
 1. Sign in with the first address of `ALLOWED_EMAILS`, which is the admin. Under **People**, give others a role. They need to have signed in once.
 2. Under **Definitions**, make the definition that students start from, in the workspace with the plugins they need.
-3. **Courses > New course**, add a lesson, write its text, and choose the **Starting definition**, the components and a theme.
+3. **Courses > New course**, add a lesson, write its text, and choose the **Starting definition** and a theme. Students can use only the components that are in that definition. To leave something for them to work out, press **Make one** under **Finished version** and complete the script there: students get its components, but never see it.
 4. Press **Try it** to see the lesson like a student does, then **Publish** the course.
 
 **Check:** sign in as a student in a private window, join the course, open the lesson and press **Run**. On the course page, the instructor sees the student's progress and can open their work.

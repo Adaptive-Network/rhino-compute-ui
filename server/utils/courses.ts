@@ -1,6 +1,8 @@
 // Who may see and change which course, and the work of students on its lessons.
 import { and, asc, eq, inArray, type SQL, sql } from "drizzle-orm";
 import type { H3Event } from "h3";
+import { usedComponents } from "#shared/courses";
+import type { NodePenDocument } from "#shared/nodepen";
 import { canLearn, canTeach, isAdminRole } from "#shared/roles";
 import { runPath } from "../compute/files";
 import { templatesOf } from "../compute/store";
@@ -66,15 +68,21 @@ const startOf = async (lessonId: string) => {
 /** The document that a lesson starts from, or null when it has no editor. */
 export const startDocument = async (lessonId: string) => (await startOf(lessonId))?.start.document ?? null;
 
-/** The components that the editor of a lesson offers. What the starting definition uses is always there. */
+/**
+ * The components that the editor of a lesson offers: those in the instructor's starting definition and finished
+ * version, as they are now. All of the workspace's while both are empty. `work` is what a student made, whose nodes need
+ * their component too.
+ */
 // @lat: [[courses#Courses#The editor of a lesson]]
-export async function lessonTemplates(lessonId: string) {
+export async function lessonTemplates(lessonId: string, work?: NodePenDocument) {
   const row = await startOf(lessonId);
   if (!row) return [];
   const all = templatesOf(row.workspace);
-  if (!row.lesson.components) return all;
-  const chosen = new Set([...row.lesson.components, ...Object.values(row.start.document.nodes).map((node) => node.templateId as string)]);
-  return all.filter((template) => chosen.has(template.guid));
+  const [solution] = row.lesson.solutionId ? await (await useDb()).select({ document: definitions.document }).from(definitions).where(eq(definitions.id, row.lesson.solutionId)) : [];
+  const used = usedComponents(row.start.document, solution?.document);
+  if (!used.size) return all;
+  const own = work ? usedComponents(work) : used;
+  return all.filter(({ guid }) => used.has(guid) || own.has(guid));
 }
 
 /** The user's copy of a lesson's starting definition, made the first time. Null when the lesson has no editor. */

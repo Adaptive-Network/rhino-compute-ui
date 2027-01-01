@@ -18,11 +18,17 @@ A course starts as a draft, which only its instructor and admins see. Unpublishi
 
 ## The editor of a lesson
 
-A lesson is text in Markdown, and optionally an editor: a starting definition, the components it offers, and a theme. Without a starting definition the lesson is only for reading.
+A lesson is text in Markdown, and optionally an editor: a starting definition, whose components it offers, and a theme. Without a starting definition the lesson is only for reading.
 
 The starting definition is one of the instructor's own, so they make and change it in the normal editor. Its workspace comes with it, including plugins and the sandbox snapshot. Changes to it reach students who haven't started, and those who start over.
 
-[[server/utils/courses.ts#lessonTemplates]] limits the components to the chosen ones. Those that the starting definition uses are always included, because NodePen can't draw a node without its component. This limits what the editor offers, and isn't a guard: a run doesn't check which components were used.
+[[server/utils/courses.ts#lessonTemplates]] limits the components to those in the starting definition and the finished version. It reads them from the scripts each time, so the list follows when the instructor changes one, also for students who started already. While both are empty there is nothing to limit to, so the lesson offers all of the workspace's.
+
+The finished version is optional: a second definition in the same workspace, with what the instructor left out of the first. Students never see it or hear of it, but they get its components, so that they can work out the rest.
+
+The limit is only for lessons. Instructors make both scripts in the normal editor, with every component, before and after they publish. **Try it** shows the lesson as students get it, limit included.
+
+What a student's own copy uses is included too, because NodePen can't draw a node without its component. This limits what the editor offers, and isn't a guard: a run doesn't check which components were used.
 
 The lesson text is shown with Nuxt UI's editor in its read-only state. It builds the page from the parts that it knows, so HTML or scripts in a lesson don't run for its readers.
 
