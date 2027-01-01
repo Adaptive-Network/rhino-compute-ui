@@ -1,5 +1,5 @@
 {
-  "id": "6272eb00-1d2c-44f3-8bff-51c682b5bdc9",
+  "id": "31de6faa-2a9e-4696-b868-d23a5b786d6a",
   "prevId": "04935adb-f46c-41bc-a747-57bf312cce17",
   "version": "7",
   "dialect": "postgresql",
@@ -385,177 +385,6 @@
             "app_user"
           ],
           "using": "\"cohorts\".\"course_id\" in (select unnest(string_to_array(current_setting('app.courses_edit', true), ',')::uuid[])) or \"cohorts\".\"id\" in (select unnest(string_to_array(current_setting('app.cohorts_teach', true), ',')::uuid[])) or \"cohorts\".\"id\" in (select \"cohort_id\" from \"enrolments\" where \"user_id\" = (select current_setting('app.user_id', true)))"
-        }
-      },
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.comments": {
-      "name": "comments",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "definition_id": {
-          "name": "definition_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "parent_id": {
-          "name": "parent_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "author_id": {
-          "name": "author_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "text": {
-          "name": "text",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "node_ids": {
-          "name": "node_ids",
-          "type": "text[]",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'{}'"
-        },
-        "resolved_at": {
-          "name": "resolved_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "comments_definition_id_created_at_index": {
-          "name": "comments_definition_id_created_at_index",
-          "columns": [
-            {
-              "expression": "definition_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "created_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "comments_definition_id_definitions_id_fk": {
-          "name": "comments_definition_id_definitions_id_fk",
-          "tableFrom": "comments",
-          "tableTo": "definitions",
-          "columnsFrom": [
-            "definition_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "comments_parent_id_comments_id_fk": {
-          "name": "comments_parent_id_comments_id_fk",
-          "tableFrom": "comments",
-          "tableTo": "comments",
-          "columnsFrom": [
-            "parent_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "comments_author_id_users_id_fk": {
-          "name": "comments_author_id_users_id_fk",
-          "tableFrom": "comments",
-          "tableTo": "users",
-          "columnsFrom": [
-            "author_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {
-        "readable": {
-          "name": "readable",
-          "as": "PERMISSIVE",
-          "for": "SELECT",
-          "to": [
-            "app_user"
-          ],
-          "using": "\"comments\".\"definition_id\" in (select \"id\" from \"definitions\" where \"learner_id\" is not null)"
-        },
-        "author": {
-          "name": "author",
-          "as": "PERMISSIVE",
-          "for": "INSERT",
-          "to": [
-            "app_user"
-          ],
-          "withCheck": "\"comments\".\"author_id\" = (select current_setting('app.user_id', true)) and \"comments\".\"definition_id\" in (select \"id\" from \"definitions\" where \"learner_id\" is not null)"
-        },
-        "resolve": {
-          "name": "resolve",
-          "as": "PERMISSIVE",
-          "for": "UPDATE",
-          "to": [
-            "app_user"
-          ],
-          "using": "\"comments\".\"definition_id\" in (select \"id\" from \"definitions\" where \"learner_id\" is not null)",
-          "withCheck": "\"comments\".\"definition_id\" in (select \"id\" from \"definitions\" where \"learner_id\" is not null)"
-        },
-        "author deletes": {
-          "name": "author deletes",
-          "as": "PERMISSIVE",
-          "for": "DELETE",
-          "to": [
-            "app_user"
-          ],
-          "using": "\"comments\".\"author_id\" = (select current_setting('app.user_id', true)) and \"comments\".\"definition_id\" in (select \"id\" from \"definitions\" where \"learner_id\" is not null)"
         }
       },
       "checkConstraints": {},
@@ -1769,113 +1598,6 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.presence": {
-      "name": "presence",
-      "schema": "",
-      "columns": {
-        "definition_id": {
-          "name": "definition_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "user_id": {
-          "name": "user_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "session_id": {
-          "name": "session_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "node_ids": {
-          "name": "node_ids",
-          "type": "text[]",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'{}'"
-        },
-        "cursor": {
-          "name": "cursor",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "seen_at": {
-          "name": "seen_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "presence_definition_id_definitions_id_fk": {
-          "name": "presence_definition_id_definitions_id_fk",
-          "tableFrom": "presence",
-          "tableTo": "definitions",
-          "columnsFrom": [
-            "definition_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "presence_user_id_users_id_fk": {
-          "name": "presence_user_id_users_id_fk",
-          "tableFrom": "presence",
-          "tableTo": "users",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "presence_definition_id_user_id_pk": {
-          "name": "presence_definition_id_user_id_pk",
-          "columns": [
-            "definition_id",
-            "user_id"
-          ]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {
-        "own": {
-          "name": "own",
-          "as": "PERMISSIVE",
-          "for": "ALL",
-          "to": [
-            "app_user"
-          ],
-          "using": "\"presence\".\"user_id\" = (select current_setting('app.user_id', true))",
-          "withCheck": "\"presence\".\"user_id\" = (select current_setting('app.user_id', true)) and \"presence\".\"definition_id\" in (select \"id\" from \"definitions\" where \"learner_id\" is not null)"
-        },
-        "readable": {
-          "name": "readable",
-          "as": "PERMISSIVE",
-          "for": "SELECT",
-          "to": [
-            "app_user"
-          ],
-          "using": "\"presence\".\"definition_id\" in (select \"id\" from \"definitions\" where \"learner_id\" is not null)"
-        }
-      },
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
     "public.progress": {
       "name": "progress",
       "schema": "",
@@ -2501,6 +2223,13 @@
           "type": "uuid",
           "primaryKey": false,
           "notNull": false
+        },
+        "instructions": {
+          "name": "instructions",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'[]'::jsonb"
         },
         "needs_run": {
           "name": "needs_run",

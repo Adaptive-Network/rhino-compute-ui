@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { usedComponents } from "#shared/courses";
+import type { Instruction } from "@adaptive-network/nodepen-core";
+import { addedComponents, usedComponents } from "#shared/courses";
 import type { NodePenDocument, NodeTemplate } from "#shared/nodepen";
 
-/** The components that students get: those in the starting definition and the finished version. */
-const props = defineProps<{ definitionId: string; solutionId: string | null; workspaceId: string }>();
+/** The components that students get: those in the starting definition, the finished version and the instructions. */
+const props = defineProps<{ definitionId: string; solutionId: string | null; workspaceId: string; instructions: Instruction[] }>();
 const { data, error } = useAsyncData(() => `step-components-${props.definitionId}-${props.solutionId}`, async () => {
   const scripts = [props.definitionId, props.solutionId].filter((id) => id !== null);
   const [templates, ...definitions] = await Promise.all([
@@ -11,7 +12,9 @@ const { data, error } = useAsyncData(() => `step-components-${props.definitionId
     ...scripts.map((id) => $fetch<{ document: NodePenDocument }>(`/api/definitions/${id}` as string)),
   ]);
   const used = usedComponents(...definitions.map((definition) => definition.document));
-  return { isEmpty: !used.size, names: templates.filter((template) => used.has(template.guid)).map(({ guid, name }) => ({ guid, name })).sort((a, b) => a.name.localeCompare(b.name)) };
+  const isEmpty = !used.size;
+  if (!isEmpty) for (const guid of addedComponents(props.instructions)) used.add(guid);
+  return { isEmpty, names: templates.filter((template) => used.has(template.guid)).map(({ guid, name }) => ({ guid, name })).sort((a, b) => a.name.localeCompare(b.name)) };
 }, { getCachedData: () => undefined });
 </script>
 
@@ -20,7 +23,7 @@ const { data, error } = useAsyncData(() => `step-components-${props.definitionId
     <h3 class="text-sm font-medium">Components for students</h3>
     <p v-if="error" class="text-sm text-error">Couldn't load the components: {{ errorText(error) }}</p>
     <template v-else-if="data">
-      <p class="text-sm text-muted">{{ data.isEmpty ? "Your script is empty, so students can use everything in its workspace. Once it has components, students get only those." : "Students can use only what is in your starting definition and finished version. Change those, and this list follows. You always have every component in your own definitions." }}</p>
+      <p class="text-sm text-muted">{{ data.isEmpty ? "Your script is empty, so students can use everything in its workspace. Once it has components, students get only those." : "Students can use only what is in your starting definition, finished version and instructions. Change those, and this list follows. You always have every component in your own definitions." }}</p>
       <ul v-if="data.names.length" class="flex flex-wrap gap-1.5">
         <li v-for="item in data.names" :key="item.guid"><UBadge :label="item.name" color="neutral" variant="subtle" /></li>
       </ul>
