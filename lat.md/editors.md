@@ -18,6 +18,8 @@ A version is `vue` (the Nuxt layer) or `react` (the package). Its host page in `
 
 The app never sends a change back to the editor that made it. That would overwrite edits made in the meantime.
 
+So [[editors/bridge.ts#send]] keeps each edit itself. An update is merged into that document, and results that arrive after an edit leave the canvas as it is.
+
 ## History
 
 Undo and redo belong to the app, not to an editor, so they survive a switch to another version.

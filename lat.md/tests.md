@@ -32,6 +32,14 @@ A brep is drawn with the meshes that the solver added, and counts as skipped whe
 
 Curves become polylines and points keep their coordinates.
 
+## Editor bridge
+
+The part of an editor's page that talks to the app. What it hands to the editor can end up saved over someone's work.
+
+### Results keep edits
+
+An update without a document, such as results or a theme, comes with the last edit and not with the document that was loaded. An undo from the app still replaces it.
+
 ## Snapshots
 
 Claims decide who builds a snapshot, and mistakes there cost sandbox time.
