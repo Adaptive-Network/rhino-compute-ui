@@ -51,7 +51,7 @@ On Vercel, OpenFGA is a second service of the same deployment: a container from 
 
 Its tables are in a database called `openfga` in the same Neon project, so that a Neon branch copies them together with the app's. The build makes that database, and `openfga/start.sh` its tables.
 
-We measured this on Vercel and Neon in one region: about 25 ms for a check, 60 ms for the lists of a request, and 0.75 s for the first request after a deployment.
+We measured this on Vercel and Neon in one region: about 25 ms for a check, 60 ms for the lists of a request, 0.75 s for the first request after a deployment, and 1.2 s after 25 minutes without any, when the database has to wake up too.
 
 ## Spend
 
