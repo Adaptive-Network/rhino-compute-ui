@@ -1,7 +1,8 @@
 // Who may see and change which course, and the work of students on its steps.
 import { and, asc, count, eq, inArray, or, type SQL, sql } from "drizzle-orm";
 import type { H3Event } from "h3";
-import { componentsPlaced, type CourseItem, HOLDS, type Kind, pathTo, stepState, usedComponents } from "#shared/courses";
+import { compareScripts } from "#shared/compare";
+import { type CourseItem, HOLDS, type Kind, pathTo, stepState, usedComponents } from "#shared/courses";
 import type { NodePenDocument } from "#shared/nodepen";
 import { runPath } from "../compute/files";
 import { templatesOf } from "../compute/store";
@@ -158,10 +159,17 @@ const startOf = async (stepId: string) => {
 const finishedOf = async (solutionId: string | null) =>
   (solutionId ? await (await useDb()).select({ document: definitions.document }).from(definitions).where(eq(definitions.id, solutionId)) : [])[0]?.document;
 
-/** How far work on a step is. Only numbers: which components are missing would give the finished version away. */
-export async function componentsToGo(stepId: string, work: NodePenDocument) {
+/** How far work on a step is. Only numbers: what is missing would give the finished version away. */
+// @lat: [[courses#Courses#Parts to go]]
+export async function matchOf(stepId: string, work: NodePenDocument) {
   const [step] = await (await useDb()).select({ solutionId: steps.solutionId }).from(steps).where(eq(steps.id, stepId));
-  return componentsPlaced(work, await finishedOf(step?.solutionId ?? null));
+  return compareScripts(work, await finishedOf(step?.solutionId ?? null))?.match ?? null;
+}
+
+/** What differs from the finished version, in words. That is the answer, so call `taughtStep` first. */
+export async function differencesOf(stepId: string, work: NodePenDocument) {
+  const row = await startOf(stepId);
+  return (row && compareScripts(work, await finishedOf(row.step.solutionId), templatesOf(row.workspace))) ?? null;
 }
 
 /** The document that a step starts from, or null when it has no editor. */

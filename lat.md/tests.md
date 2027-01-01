@@ -160,9 +160,9 @@ Dragging and the arrow keys put chapters, lessons and steps only where they can 
 
 An order with something missing, twice, in the wrong place or from another course is refused and changes nothing. Only the instructor can save one, and removing a chapter keeps its lessons.
 
-### Components to go
+### Parts to go
 
-Each type counts up to as often as the finished version has it, extras don't count, and without a finished version there is nothing to count.
+A student's page gets numbers and nothing else. The differences are for who teaches the step, and not for the student, other instructors or an admin who can't see the work.
 
 ### Another workspace
 
@@ -187,6 +187,30 @@ Enrolment, completion, time, failed runs and the step where students stopped are
 ### Deleting a course
 
 Lessons, steps, work, runs and progress go, and the instructor's starting definition and what the student spent stay.
+
+## Comparing scripts
+
+A wrong pair shows an instructor mistakes that a student didn't make, so most of these are about finding the right ones.
+
+### Ids, order and places
+
+A script with other ids, order and positions has no differences. This also holds for random scripts in which many nodes look alike.
+
+### Same meaning
+
+Relays, swapped inputs of an addition, notes, and 1.0 for 1 make no difference. Swapped inputs of a merge do.
+
+### Differences
+
+A wrong value, a missing wire, a missing or extra component and a setting each give one difference, without more for what hangs on them.
+
+### Counting components
+
+Each type counts up to as often as the finished version has it, extras don't count, and without a finished version there is nothing to compare.
+
+### Large scripts
+
+Scripts of hundreds of nodes are compared in time, because it happens on every save.
 
 ## Row-level security
 
