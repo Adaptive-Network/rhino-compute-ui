@@ -4,7 +4,8 @@
   "buildCommand": "pnpm run build:vercel",
   "git": {
     "deploymentEnabled": {
-      "claude/project-thread-9keph7": false
+      "claude/project-thread-9keph7": false,
+      "claude/project-thread-egu0mx": false
     }
   }
 }

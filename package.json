@@ -20,8 +20,8 @@
     "postinstall": "nuxt prepare"
   },
   "dependencies": {
-    "@adaptive-network/nodepen-core": "file:vendor/adaptive-network-nodepen-core-0.0.1-prerelease.1.tgz",
-    "@adaptive-network/nodepen-nuxt": "file:vendor/adaptive-network-nodepen-nuxt-0.0.1-prerelease.1.tgz",
+    "@adaptive-network/nodepen-core": "file:vendor/adaptive-network-nodepen-core-0.0.1-arrange.3.tgz",
+    "@adaptive-network/nodepen-nuxt": "file:vendor/adaptive-network-nodepen-nuxt-0.0.1-arrange.3.tgz",
     "@electric-sql/pglite": "^0.6.4",
     "@fontsource/barlow": "^6.0.2",
     "@iconify-json/lucide": "^1.2.164",
@@ -57,7 +57,7 @@
       "@parcel/watcher"
     ],
     "overrides": {
-      "@adaptive-network/nodepen-core": "file:vendor/adaptive-network-nodepen-core-0.0.1-prerelease.1.tgz"
+      "@adaptive-network/nodepen-core": "file:vendor/adaptive-network-nodepen-core-0.0.1-arrange.3.tgz"
     }
   },
   "engines": {
