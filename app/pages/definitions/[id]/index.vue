@@ -223,9 +223,13 @@ function download() {
           @run="run"
           @activity="live?.onActivity($event)"
           @edit-script="toast.add({ title: 'There is no script editor yet', description: 'Scripts can be run, but their code can only be changed in the NodePen file.' })"
-        />
+        >
+          <template #overlay>
+            <CommentMarkers v-if="live" :live="live" :node-name="nodeName" :can-start="!isEditable" />
+          </template>
+        </NodePenEditor>
         <div v-if="isRunning || !isEditable" class="absolute top-4 left-1/2 flex -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-full border-2 border-(--outline) bg-default px-4 py-1.5 text-sm" role="status">
-          <UIcon name="i-lucide-lock" class="size-4" /> {{ isEditable ? "Locked while it runs" : "You can look, but not change it" }}
+          <UIcon name="i-lucide-lock" class="size-4" /> {{ isEditable ? "Locked while it runs" : live && !live.isConnected.value ? "Not up to date. Connecting again" : "You can look, but not change it" }}
           <UButton v-if="running && !isPanelOpen" label="Show run" size="xs" color="neutral" variant="link" class="p-0" @click="showRun" />
         </div>
       </div>
