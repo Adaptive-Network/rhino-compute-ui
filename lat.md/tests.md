@@ -220,6 +220,38 @@ Each type counts up to as often as the finished version has it, extras don't cou
 
 Scripts of hundreds of nodes are compared in time, because it happens on every save.
 
+## Cohorts
+
+Two cohorts of one course, whose students and instructors must not see each other's, with a database and a running OpenFGA.
+
+### Reading a class list
+
+CSV files with several kinds of header, pasted cells and addresses from mail programs give the right people, once each. Lines without an address are reported.
+
+### Joining from the class list
+
+Only people on the list can join, by themselves, while the course is published. Students can't read the list, and taking someone off closes the course for them.
+
+### Joining with the link
+
+The link puts people on the class list. A new link ends the old one, and turning it off keeps who joined.
+
+### Dates
+
+Steps open with the first day, and after the last day runs are refused and nobody joins. A student goes on in a later cohort with their progress.
+
+### One cohort at a time
+
+A student in a running cohort can't join another of the same course. Deleting a cohort leaves its students only what they could join on their own.
+
+### Instructors of a cohort
+
+They see enrolments, progress, work, runs and numbers of their own cohort only, can't change the course, and lose all of it with their role.
+
+### An organisation's course
+
+A cohort opens the course to its students without making them members, and an empty OpenFGA learns about cohorts from the database.
+
 ## Row-level security
 
 Two users in one database, with queries that leave out the filter on purpose. `TEST_DATABASE_URL` runs the same on a migrated, empty Postgres server.

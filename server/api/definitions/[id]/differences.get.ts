@@ -7,7 +7,8 @@ export default defineEventHandler(async (event) => {
   const [work] = await asUser(event, (db) => db.select({ id: definitions.id, document: definitions.document, stepId: definitions.stepId }).from(definitions)
     .where(and(eq(definitions.id, uuidParam(event)), isNotNull(definitions.stepId), visibleTo(db, user))));
   if (!work) throw notFound("Definition");
-  const step = await taughtStep(event, work.stepId!);
+  const step = await openStep(event, work.stepId!);
+  if (!step.isStaff) throw notFound("Definition");
   const [found, ran] = await Promise.all([differencesOf(step.id, work.document), resultsOf(step.id, work.id)]);
   if (!found) throw notFound("Finished version");
   return { ...found, ...ran! };

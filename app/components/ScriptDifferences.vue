@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import type { Difference, Part, Result } from "#shared/compare";
 
-/** What a student's script has that the finished version doesn't, and the other way round. Only for who teaches it. */
-const props = defineProps<{ definitionId: string; solutionId: string; revision: number; runId: string | null }>();
+/** `solutionId` is only there for who can open it. What a student's script has that the finished version doesn't, and the other way round. Only for who teaches it. */
+const props = defineProps<{ definitionId: string; solutionId: string | null; revision: number; runId: string | null }>();
 const emit = defineEmits<{ find: [nodeId: string]; close: [] }>();
 const { data, error, refresh } = useFetch(() => `/api/definitions/${props.definitionId}/differences`, { key: `differences-${props.definitionId}`, getCachedData: () => undefined });
 watch(() => [props.revision, props.runId], () => refresh());
@@ -35,7 +35,7 @@ const noneOf = (item: Difference) => (item.part === "connections" ? "nothing" : 
     <template v-else-if="data">
       <p class="text-sm text-muted">
         {{ isEquivalent && data.differences.length ? "Built differently, but every output is worked out in the same way." : data.differences.length ? "A difference isn't always a mistake: another script can give the same result." : "There is no difference, apart from where things are." }}
-        <NuxtLink :to="`/definitions/${solutionId}`" class="underline">Open the finished version</NuxtLink>
+        <NuxtLink v-if="solutionId" :to="`/definitions/${solutionId}`" class="underline">Open the finished version</NuxtLink>
       </p>
       <section v-if="data.outputs.length" class="space-y-2">
         <h3 class="text-sm font-medium text-highlighted">Outputs</h3>

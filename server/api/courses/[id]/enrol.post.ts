@@ -6,9 +6,9 @@ export default defineEventHandler(async (event) => {
   const courseId = uuidParam(event);
   const mayJoin = (await accessOf(event)).courses_join.includes(courseId);
   await asUser(event, async (db) => {
-    const [course] = await db.select({ isPublished: tables.courses.isPublished }).from(tables.courses).where(eq(tables.courses.id, courseId));
+    const [course] = await db.select({ isPublished: tables.courses.isPublished, isOpen: tables.courses.isOpen }).from(tables.courses).where(eq(tables.courses.id, courseId));
     if (!course) throw notFound("Course");
-    if (!mayJoin) throw forbidden(course.isPublished ? "Only students can join courses" : "This course isn't published");
+    if (!mayJoin) throw forbidden(course.isPublished ? (course.isOpen ? "Only students can join courses" : "Students join this course through a cohort") : "This course isn't published");
     await db.insert(tables.enrolments).values({ courseId, userId: user.id }).onConflictDoNothing();
   });
   return { enrolled: true };

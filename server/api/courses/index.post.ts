@@ -6,6 +6,7 @@ export default defineEventHandler(async (event) => {
   const id = crypto.randomUUID();
   const values = {
     id, organisationId, instructorId: user.id, title: toName(body.title), description: toText(body.description ?? "", 2000),
+    ...(body.isOpen !== undefined && { isOpen: toBoolean(body.isOpen) }),
     ...(body.dailyRuns !== undefined && { dailyRuns: toDailyRuns(body.dailyRuns) }),
   };
   const [course] = await asUser(event, (db) => db.insert(tables.courses).values(values).returning({ id: tables.courses.id }), { courses_edit: id });

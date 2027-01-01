@@ -27,7 +27,7 @@ An invitation waits in the app until the person with that address signs in and a
 
 `openfga/model.fga` holds all rules, as relations such as "a course can be edited by its active teacher, or by who manages its organisation". Neither a route nor a policy repeats them.
 
-[[server/utils/access.ts#accessOf]] asks OpenFGA once per request which organisations, workspaces and courses the user can reach, in seven lists. [[server/utils/access.ts#asUser]] puts them in settings of the transaction, and the policies compare rows with those ([[accounts#Accounts#Row-level security]]). So a list needs one query instead of a check for each row, and Postgres still holds back what a query forgets to filter.
+[[server/utils/access.ts#accessOf]] asks OpenFGA once per request which organisations, workspaces and courses the user can reach, in eight lists. [[server/utils/access.ts#asUser]] puts them in settings of the transaction, and the policies compare rows with those ([[accounts#Accounts#Row-level security]]). So a list needs one query instead of a check for each row, and Postgres still holds back what a query forgets to filter.
 
 Chapters, lessons, steps, definitions and runs aren't in OpenFGA. They follow their course or workspace, which the database knows already. That a student joined is a row too: OpenFGA says who may join.
 

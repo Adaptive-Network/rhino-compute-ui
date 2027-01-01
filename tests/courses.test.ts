@@ -18,7 +18,7 @@ vi.stubGlobal("createError", (options: { statusMessage: string }) => new Error(o
 for (const [name, value] of Object.entries({ ...access, ...input })) vi.stubGlobal(name, value);
 const { checkDailyRuns, courseTree, differencesOf, matchOf, resultsOf, moveWork, openStep, runsToday, saveOrder, startWork, stepTemplates, taughtCourse, taughtStep, usageToday } = await import("../server/utils/courses");
 // What a route finds without an import.
-for (const [name, value] of Object.entries({ taughtStep, differencesOf, resultsOf, tables, defineEventHandler: (handler: unknown) => handler })) vi.stubGlobal(name, value);
+for (const [name, value] of Object.entries({ openStep, differencesOf, resultsOf, tables, defineEventHandler: (handler: unknown) => handler })) vi.stubGlobal(name, value);
 const { addActiveTime, courseInsights, courseUse } = await import("../server/utils/course-insights");
 
 /** Each look at it is a new request, because one request asks OpenFGA only once. */

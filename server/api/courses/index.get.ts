@@ -13,6 +13,7 @@ export default defineEventHandler((event) => {
     isPublished: courses.isPublished,
     organisation: organisations.name,
     isTaught: sql<boolean>`${taughtBy(user)}`,
+    isAssisted: sql<boolean>`${assistedBy()}`,
     isOwn: sql<boolean>`${courses.instructorId} = ${user.id}`,
     /** When this user last did something in it: as its student, or as its instructor. */
     lastActiveAt: sql<string>`to_json(greatest(${enrolments.createdAt},

@@ -11,6 +11,7 @@ export default defineEventHandler(async (event) => {
       ...(body.title !== undefined && { title: toName(body.title) }),
       ...(body.description !== undefined && { description: toText(body.description, 2000) }),
       ...(body.isPublished !== undefined && { isPublished: toBoolean(body.isPublished) }),
+      ...(body.isOpen !== undefined && { isOpen: toBoolean(body.isOpen) }),
       ...(body.dailyRuns !== undefined && { dailyRuns: toDailyRuns(body.dailyRuns) }),
       updatedAt: new Date(),
     }).where(and(eq(courses.id, id), taughtBy(requireUser(event))));
