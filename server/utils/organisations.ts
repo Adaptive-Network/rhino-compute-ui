@@ -36,7 +36,7 @@ export async function renameOrganisation(event: H3Event, id: string, name: strin
 }
 
 /** Only for admins of the app, because it decides what an organisation can use. */
-// @lat: [[organisations#Organisations#Type]]
+// @lat: [[organisations#Organisations#Kinds]]
 export async function setOrganisationType(event: H3Event, id: string, type: OrganisationType) {
   await need(event, id, "can_manage");
   if (!(await isAllowedTo(event, "admin", "app:main"))) throw forbidden("Only admins of the app can change the type of an organisation");

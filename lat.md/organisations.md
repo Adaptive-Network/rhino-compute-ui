@@ -6,15 +6,28 @@ An organisation is a school or office whose members share workspaces and courses
 
 Members, workspaces and courses. A workspace or course belongs to an organisation or to one person, which is chosen when it is made and doesn't change after that.
 
-Someone can be in several organisations, with other roles in each. Their own workspace and the app's public courses are apart from all of them. An organisation that still has courses or workspaces can't be deleted, so nobody loses the work of others by accident.
+Someone can be in several organisations, with other roles in each. Their own workspace is apart from all of them. An organisation that still has courses or workspaces can't be deleted, so nobody loses the work of others by accident.
 
-## Type
+## Kinds
 
-An organisation is general or educational ([[shared/roles.ts#ORGANISATION_TYPES]]). Only an educational one, such as a university, has streams with tutors in its cohorts ([[cohorts#Cohorts#Streams]]).
+There are three: the global organisation, teaching institutions and businesses. Everyone is in the global one, where anyone can make courses and join them.
 
-Admins of the app choose it, because it decides what an organisation can use. It can't go back to general while there are streams, so that no tutor loses students unnoticed.
+The global one is the app itself and not a row ([[shared/roles.ts#GLOBAL_ORGANISATION]]). A course without an organisation is in it, and its roles are those that [[shared/roles.ts#FIRST_ROLES]] gives to new people ([[accounts#Accounts#Roles]]). So nobody has to be added to it, and OpenFGA knows it as `app:main`.
 
-It is a column of our own table, and not a setting of whoever handles sign-in.
+The others have members of their own, and nobody else sees their courses ([[shared/roles.ts#ORGANISATION_TYPES]]):
+
+- **A teaching institution**, such as a university, runs courses with streams and tutors in its cohorts ([[cohorts#Cohorts#Streams]]).
+- **A business** teaches its staff Grasshopper and its own processes. Its plugins are in its shared workspaces ([[organisations#Organisations#What one holds]]). It has no streams.
+
+Admins of the app choose the kind, because it decides what an organisation can use. An institution can't become a business while there are streams, so that no tutor loses students unnoticed. The kind is a column of our own table, and not a setting of whoever handles sign-in.
+
+## Switched off
+
+`ORGANISATION_KINDS` names the kinds that are on: `education`, `business` or both. Without it only the global organisation is there, and nobody can make another.
+
+What belongs to a kind that is off is hidden from everyone, admins included, and nothing is deleted. It is back once the kind is on again.
+
+[[server/utils/access.ts#accessOf]] leaves it out of the lists of what a user can reach, so no route and no policy lets it through. Invitations, class lists and join links are looked up before someone is in, so those ask [[server/utils/access.ts#isSwitchedOn]] themselves.
 
 ## Members
 

@@ -29,6 +29,7 @@ The converter and the solver are real here; only Rhino is replaced. If you have 
 |---|---|
 | `DATABASE_URL` | The Neon connection string. The build creates the tables, and a second database `openfga` beside them |
 | `NEON_AUTH_BASE_URL`, `NEON_AUTH_COOKIE_SECRET`, `ALLOWED_EMAILS` | See step 4. Without them, a deployed app answers 503 or lets nobody in |
+| `ORGANISATION_KINDS` | Optional. Switches on universities and businesses, see step 8 |
 | `CORE_HOUR_BILLING_TOKEN` | From Rhino Accounts, the same as in Compute-Container-Test |
 | `BASE_IMAGE` | See step 3 |
 
@@ -118,7 +119,7 @@ Every user picks a theme under **Settings**, and sees it everywhere. To add a pr
 
 ## 7. Make a course
 
-1. Sign in with the first address of `ALLOWED_EMAILS`, which is the admin. Under **People**, give others a role. They need to have signed in once.
+1. Sign in with the first address of `ALLOWED_EMAILS`, which is the admin. Anyone else can make a course too. Under **People** you can take that away from someone, or make them an admin.
 2. Under **Definitions**, make the definition that students start from, in the workspace with the plugins they need.
 3. **Courses > New course**, add chapters, lessons and steps, and drag them into order. Press a step to write its text and choose the **Starting definition**. Students can use only the components that are in that definition. To leave something for them to work out, press **Make one** under **Finished version** and complete the script there: students get its components and see how much they have to go, but never see the script itself. To see what a student has differently, open their work from the course and press **Compare**. Run the finished version once to compare results as well.
 4. To show students what to do in the editor, press **Make instructions** on the step. Do it yourself there: each component and wire that you add becomes an instruction, and a pointer demonstrates it to students until they have done it. Press **Add a click** before you click something that they should click.
@@ -130,7 +131,7 @@ To help a student while they work, press **Join** beside their step under **Stud
 
 > **Worth knowing:** this is polling, not SignalR: `useLive.ts` posts what you do every second and gets back only what changed since the revision it sends along. With two people per script that is cheap, it survives a dropped connection by itself, and no server has to remember who is connected.
 
-Each run counts towards the spend of who started it, which everyone finds under **Runs**. Builds of the workspace count for the instructor, so press **Build** before students start.
+Each run counts towards the spend of who started it, which everyone finds under **Runs**. To pay for some yourself, press the pencil beside the course's title, choose **Some come with the course** under **Who pays for runs** and give a number. Students who join from then on get that many, and pay for the ones after that. Builds of the workspace count for the instructor, so press **Build** before students start.
 
 ### Run it for a class
 
@@ -144,7 +145,7 @@ Each run counts towards the spend of who started it, which everyone finds under 
 
 ### Split a class into streams
 
-Only for courses of an educational organisation, see step 8.
+Only for courses of a teaching institution, see step 8.
 
 1. On the cohort's page, press **New stream**, give it a name and the address of its tutor. They have to be a member of the organisation, with any role.
 2. Choose each student's stream in the class list. Or add a column called `Stream` to the CSV, with the names of streams that exist.
@@ -155,11 +156,14 @@ Only for courses of an educational organisation, see step 8.
 
 ## 8. Share with an organisation
 
-1. As an admin, press **Organisations > New organisation**, choose **Educational** for a university or school, and invite people by address with a role. No email is sent: they find the invitation in the app, and `ALLOWED_EMAILS` has to let them in.
-2. Make a workspace and choose the organisation under **Belongs to**. Its instructors can use it, and its admins manage the plugins.
-3. Make a course in the same way. Only members see it, and its definitions come from the organisation's workspaces.
+1. Universities and businesses are switched off at first. Set `ORGANISATION_KINDS` to `education`, `business` or `education,business`, and deploy again.
+2. As an admin, press **Organisations > New organisation**, choose **Teaching institution** or **Business**, and invite people by address with a role. No email is sent: they find the invitation in the app, and `ALLOWED_EMAILS` has to let them in.
+3. Make a workspace and choose the organisation under **Belongs to**. Its instructors can use it, and its admins manage the plugins.
+4. Make a course in the same way. Only members see it, and its definitions come from the organisation's workspaces.
 
 **Check:** sign in as an instructor of the organisation. They see the shared workspace, but not your own.
+
+> **Worth knowing:** the switch isn't checked in each route. `accessOf` leaves out the ids of what is off, and row-level security compares every row with those ids, so a page or query that forgets the switch still shows nothing. In .NET terms it is one feature flag inside the global query filter.
 
 ## 9. Change who may do what
 

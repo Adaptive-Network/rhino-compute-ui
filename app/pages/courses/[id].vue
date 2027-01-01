@@ -35,7 +35,7 @@ const runsText = computed(() => {
   if (isStaff.value) return "";
   if (!isEnrolled) return includedRuns === null ? "" : `${formatRuns(includedRuns)} included. After those, you pay for your own.`;
   if (!quota) return "";
-  return quota.used < quota.runs ? `${quota.runs - quota.used} of ${formatRuns(quota.runs)} left that are included. After those, you pay for your own.` : `You have used the ${formatRuns(quota.runs)} that came with this course, so you pay for your own now.`;
+  return quota.used < quota.runs ? `${quota.runs - quota.used} of ${quota.runs} included runs left. After those, you pay for your own.` : `You have used the ${formatRuns(quota.runs)} that came with this course, so you pay for your own now.`;
 });
 const isEditing = ref(false);
 const isBusy = ref(false);
@@ -78,7 +78,7 @@ const tabs = computed(() => [{ label: "Contents", slot: "contents" as const, ico
         <UButton icon="i-lucide-pencil" color="neutral" variant="ghost" aria-label="Edit title and description" @click="isEditing = true" />
         <UButton icon="i-lucide-trash-2" color="error" variant="ghost" aria-label="Delete course" @click="remove" />
       </div>
-      <UButton v-if="!course.isEnrolled && course.canJoin" label="Join course" size="lg" :loading="isBusy" @click="join" />
+      <UButton v-if="!course.isEnrolled && course.canJoin && !isStaff" label="Join course" size="lg" :loading="isBusy" @click="join" />
       <UButton v-else-if="course.isEnrolled && next && canOpen" :to="`/steps/${next.id}`" :label="doneCount === steps.length ? 'Look again' : doneCount || next.state === 'started' ? 'Continue' : 'Start'" trailing-icon="i-lucide-arrow-right" size="lg" />
     </div>
     <CourseForm v-if="course.isTaught" v-model:open="isEditing" :course="course" @saved="refresh()" />
