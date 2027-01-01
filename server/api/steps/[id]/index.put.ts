@@ -25,6 +25,7 @@ export default defineEventHandler(async (event) => {
     await db.update(steps).set({
       ...(body.title !== undefined && { title: toName(body.title) }),
       ...(body.content !== undefined && { content: toText(body.content, 100_000) }),
+      ...(body.instructions !== undefined && { instructions: toInstructions(body.instructions) }),
       // Without an editor there is nothing to run.
       needsRun: !!definitionId && (body.needsRun === undefined ? step.needsRun : toBoolean(body.needsRun)),
       definitionId,

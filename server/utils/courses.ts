@@ -3,7 +3,7 @@ import { and, asc, count, eq, inArray, or, type SQL, sql } from "drizzle-orm";
 import type { H3Event } from "h3";
 import { type CohortDates, cohortState } from "#shared/cohorts";
 import { compareScripts } from "#shared/compare";
-import { type CourseItem, HOLDS, type Kind, pathTo, stepState, usedComponents } from "#shared/courses";
+import { type CourseItem, HOLDS, type Kind, addedComponents, pathTo, stepState, usedComponents } from "#shared/courses";
 import type { NodePenDocument } from "#shared/nodepen";
 import { runPath } from "../compute/files";
 import { templatesOf } from "../compute/store";
@@ -177,6 +177,15 @@ const startOf = async (stepId: string) => {
 const finishedOf = async (solutionId: string | null) =>
   (solutionId ? await (await useDb()).select({ document: definitions.document }).from(definitions).where(eq(definitions.id, solutionId)) : [])[0]?.document;
 
+/** The nodes that students got, which tells what they added themselves. */
+export const startNodes = async (stepId: string) => Object.keys((await startDocument(stepId))?.nodes ?? {});
+
+/** Every component of the workspace that a step's editor runs in, for who makes its instructions. */
+export async function workshopTemplates(stepId: string) {
+  const row = await startOf(stepId);
+  return row ? templatesOf(row.workspace) : [];
+}
+
 /** How far work on a step is. Only numbers: what is missing would give the finished version away. */
 // @lat: [[courses#Courses#Parts to go]]
 export async function matchOf(stepId: string, work: NodePenDocument) {
@@ -194,8 +203,8 @@ export async function differencesOf(stepId: string, work: NodePenDocument) {
 export const startDocument = async (stepId: string) => (await startOf(stepId))?.start.document ?? null;
 
 /**
- * The components that the editor of a step offers: those in the instructor's starting definition and finished
- * version, as they are now. All of the workspace's while both are empty. `work` is what a student made, whose nodes need
+ * The components that the editor of a step offers: those in the instructor's starting definition, finished version and
+ * instructions, as they are now. All of the workspace's while both scripts are empty. `work` is what a student made, whose nodes need
  * their component too.
  */
 // @lat: [[courses#Courses#The editor of a step]]
@@ -205,6 +214,7 @@ export async function stepTemplates(stepId: string, work?: NodePenDocument) {
   const all = templatesOf(row.workspace);
   const used = usedComponents(row.start.document, await finishedOf(row.step.solutionId));
   if (!used.size) return all;
+  for (const guid of addedComponents(row.step.instructions)) used.add(guid);
   const own = work ? usedComponents(work) : used;
   return all.filter(({ guid }) => used.has(guid) || own.has(guid));
 }

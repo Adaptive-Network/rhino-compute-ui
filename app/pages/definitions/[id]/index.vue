@@ -27,12 +27,26 @@ if (step.value?.isEnrolled && isEditable) useActiveTime(stepId!);
 const { data: today, refresh: refreshToday } = useRunsToday();
 const isOutOfRuns = computed(() => isEditable && !!today.value?.courses.some((course) => course.id === step.value?.courseId && course.used >= course.limit));
 const isStepOpen = ref(!!stepId && window.innerWidth >= 768);
+/** Which instruction the student is at. Kept here, because the instructions make way while a run locks the editor. */
+const instructionIndex = ref<number>();
+const areInstructionsOpen = ref(isEditable && !!step.value?.instructions.length);
+function toggleInstructions() {
+  // From the first one when they were all done already. Those that are still done are passed over.
+  instructionIndex.value ??= 0;
+  areInstructionsOpen.value = !areInstructionsOpen.value;
+}
 const confirmStartOver = useOverlay().create(ConfirmStartOver);
 async function startOver() {
   if (!(await confirmStartOver.open().result)) return;
   try {
     const start = await $fetch<NodePenDocument>(`/api/steps/${stepId}/document`);
     definition.change({ ...start, id, meta: { ...start.meta, name: name.value } });
+    if (step.value?.instructions.length) {
+      areInstructionsOpen.value = false;
+      await nextTick();
+      instructionIndex.value = 0;
+      areInstructionsOpen.value = true;
+    }
   } catch (e) {
     toast.add({ title: "Couldn't start over", description: errorText(e), color: "error" });
   }
@@ -179,6 +193,7 @@ function download() {
           <p>{{ isEditable ? "Your script" : "A script" }} can differ and still be right. Extras and positions don't count.</p>
         </RingStat>
         <UButton v-if="canCompare" label="Compare" icon="i-lucide-git-compare" color="neutral" variant="ghost" active-variant="soft" :active="panel === 'compare'" :aria-expanded="panel === 'compare'" @click="toggle('compare')" />
+        <UTooltip v-if="isEditable && step?.instructions.length" text="Instructions"><UButton icon="i-lucide-mouse-pointer-click" color="neutral" variant="ghost" active-variant="soft" :active="areInstructionsOpen" aria-label="Instructions" :aria-expanded="areInstructionsOpen" @click="toggleInstructions" /></UTooltip>
         <UTooltip v-if="isEditable" text="Arrange all, or the nodes you select"><UButton icon="i-lucide-workflow" color="neutral" variant="ghost" aria-label="Arrange nodes" :disabled="isLocked || !templates" @click="arrange" /></UTooltip>
         <UTooltip text="Download as a NodePen file"><UButton icon="i-lucide-download" color="neutral" variant="ghost" aria-label="Download as a NodePen file" @click="download" /></UTooltip>
         <UTooltip text="Runs and results"><UButton icon="i-lucide-panel-right" color="neutral" variant="ghost" active-variant="soft" :active="isPanelOpen" aria-label="Runs and results" :aria-expanded="isPanelOpen" @click="isPanelOpen = !isPanelOpen" /></UTooltip>
@@ -223,7 +238,19 @@ function download() {
           @redo="isEditable && definition.redo()"
           @run="run"
           @edit-script="toast.add({ title: 'There is no script editor yet', description: 'Scripts can be run, but their code can only be changed in the NodePen file.' })"
-        />
+        >
+          <template #overlay>
+            <!-- Any number of components can be here. They are over the canvas, and only they react to the pointer. -->
+            <NodePenInstructions
+              v-if="step && areInstructionsOpen && !isLocked"
+              :instructions="step.instructions"
+              :initial-node-ids="step.startNodeIds"
+              :start-at="instructionIndex"
+              @progress="instructionIndex = $event"
+              @close="areInstructionsOpen = false"
+            />
+          </template>
+        </NodePenEditor>
         <div v-if="isRunning || !isEditable" class="absolute top-4 left-1/2 flex -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-full border-2 border-(--outline) bg-default px-4 py-1.5 text-sm" role="status">
           <UIcon name="i-lucide-lock" class="size-4" /> {{ isEditable ? "Locked while it runs" : "You can look, but not change it" }}
           <UButton v-if="running && !isPanelOpen" label="Show run" size="xs" color="neutral" variant="link" class="p-0" @click="showRun" />

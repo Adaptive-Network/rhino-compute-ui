@@ -1,5 +1,6 @@
 import { type SQL, sql } from "drizzle-orm";
 import { type AnyPgColumn, bigint, bigserial, boolean, customType, doublePrecision, index, integer, jsonb, pgPolicy, pgRole, pgTable, primaryKey, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
+import type { Instruction } from "@adaptive-network/nodepen-core";
 import { DEFAULT_DAILY_RUNS } from "../../shared/courses.ts";
 import type { LibraryTemplate, NodePenDocument, NodeTemplate } from "../../shared/nodepen.ts";
 import type { Theme } from "../../shared/themes.ts";
@@ -266,6 +267,8 @@ export const steps = pgTable("steps", {
   definitionId: uuid().references((): AnyPgColumn => definitions.id),
   /** The instructor's finished version, which students never see. They get the components of both. */
   solutionId: uuid().references((): AnyPgColumn => definitions.id),
+  /** What the editor shows students how to do, in this order. They name nodes of the starting definition by id. */
+  instructions: jsonb().$type<Instruction[]>().notNull().default([]),
   /** Whether the step can only be done after a run that succeeded. */
   needsRun: boolean().notNull().default(false),
   createdAt,

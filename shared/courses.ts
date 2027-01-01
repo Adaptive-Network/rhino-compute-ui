@@ -1,3 +1,4 @@
+import type { Instruction } from "@adaptive-network/nodepen-core";
 import type { NodePenDocument } from "./nodepen";
 
 export type StepState = "new" | "started" | "done";
@@ -11,6 +12,9 @@ export const nextStep = <T extends { state: StepState }>(steps: T[]) => steps.fi
 export const usedComponents = (...documents: (Pick<NodePenDocument, "nodes"> | undefined)[]) =>
   new Set(documents.flatMap((document) => Object.values(document?.nodes ?? {}).map((node) => node.templateId as string)));
 
+/** And of those that its instructions tell them to add. */
+export const addedComponents = (instructions: Instruction[]) => instructions.flatMap((item) => (item.type === "add" ? [item.node.templateId] : []));
+
 // ---- The tree of a course ----------------------------------------------------------------------------------
 
 export type Kind = "chapter" | "lesson" | "step";
@@ -20,6 +24,7 @@ export type CourseItem = { id: string; kind: Kind; title: string; items: CourseI
 export const HOLDS: Record<Kind | "course", Kind[]> = { course: ["chapter", "lesson"], chapter: ["lesson"], lesson: ["step"], step: [] };
 export const DEFAULT_DAILY_RUNS = 50;
 export const MAX_DAILY_RUNS = 1000;
+export const MAX_INSTRUCTIONS = 100;
 
 /** Steps in the order that students take them, with where each one is. */
 export const stepsIn = (tree: CourseItem[], lesson?: CourseItem, chapter?: CourseItem): { id: string; title: string; hasEditor: boolean; state: StepState; lessonId: string; lesson: string; chapter: string | null }[] =>

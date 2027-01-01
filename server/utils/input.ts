@@ -1,6 +1,7 @@
 import type { H3Event } from "h3";
+import type { Instruction } from "@adaptive-network/nodepen-core";
 import { type Classmate, MAX_CLASS, MAX_NAME } from "#shared/class-list";
-import { MAX_DAILY_RUNS } from "#shared/courses";
+import { MAX_DAILY_RUNS, MAX_INSTRUCTIONS } from "#shared/courses";
 import type { NodePenDocument, NodeTemplate } from "#shared/nodepen";
 import { COLORS, type Colors, MAX_CORNERS, type Theme, isThemeId } from "#shared/themes";
 import { ORGANISATION_ROLES, type OrganisationRole, ROLES, type Role } from "#shared/roles";
@@ -100,6 +101,33 @@ export function toOrder(value: unknown, depth = 0): Order[] {
   return value.map((item: unknown) => {
     if (!isObject(item)) throw invalid("The order must be a list of chapters, lessons and steps");
     return { id: toUuid(item.id, "An item"), items: toOrder(item.items ?? [], depth + 1) };
+  });
+}
+
+/** Also rebuilds them, so that nothing else ends up in the database. */
+// @lat: [[courses#Courses#Instructions]]
+export function toInstructions(value: unknown): Instruction[] {
+  const bad = invalid("The instructions aren't valid");
+  if (!Array.isArray(value)) throw bad;
+  if (value.length > MAX_INSTRUCTIONS) throw invalid(`A step can have at most ${MAX_INSTRUCTIONS} instructions`);
+  const toId = (id: unknown) => { if (typeof id !== "string" || !id || id.length > 100) throw bad; return id; };
+  const toIndex = (index: unknown) => { if (!Number.isInteger(index) || Number(index) < 0) throw bad; return Number(index); };
+  const toNode = (node: unknown) => { if (!isObject(node)) throw bad; return { id: toId(node.id), templateId: toId(node.templateId) }; };
+  const toEnd = (end: unknown) => ({ ...toNode(end), index: toIndex((end as Record<string, unknown>).index) });
+  return value.map((item) => {
+    if (!isObject(item)) throw bad;
+    const base = { id: toId(item.id), ...(item.text !== undefined && { text: toText(item.text, 500) }) };
+    if (item.type === "add") {
+      const { position } = item;
+      if (position !== undefined && !(isObject(position) && Number.isFinite(position.x) && Number.isFinite(position.y))) throw bad;
+      return { ...base, type: "add", node: toNode(item.node), ...(position !== undefined && { position: { x: Number(position.x), y: Number(position.y) } }) };
+    }
+    if (item.type === "connect") return { ...base, type: "connect", from: toEnd(item.from), to: toEnd(item.to) };
+    if (item.type !== "click") throw bad;
+    const { port } = item;
+    if (port === undefined) return { ...base, type: "click", node: toNode(item.node) };
+    if (!isObject(port) || (port.direction !== "input" && port.direction !== "output")) throw bad;
+    return { ...base, type: "click", node: toNode(item.node), port: { direction: port.direction, index: toIndex(port.index) } };
   });
 }
 

@@ -180,6 +180,11 @@ it("offers the components in the instructor's script", async () => {
   const [foreign] = await db.insert(definitions).values({ name: "Not theirs", document, workspaceId: "ws-other" }).returning();
   expect(await refusal(as(teacher, (tx) => tx.update(steps).set({ solutionId: foreign!.id }).where(eq(steps.id, step))))).toMatch(blocked);
   await as(teacher, (tx) => tx.update(steps).set({ solutionId: null }).where(eq(steps.id, step)));
+  // So do the instructions, because a student couldn't follow them otherwise.
+  const instructions = [{ id: "1", type: "add" as const, node: { id: "new", templateId: added } }];
+  await as(teacher, (tx) => tx.update(steps).set({ instructions }).where(eq(steps.id, step)));
+  expect(await offered()).toEqual([used, added].sort());
+  await as(teacher, (tx) => tx.update(steps).set({ instructions: [] }).where(eq(steps.id, step)));
   for (const { id } of [solution!, foreign!]) await db.delete(definitions).where(eq(definitions.id, id));
 
   await change(scriptOf());

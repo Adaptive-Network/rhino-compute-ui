@@ -8,7 +8,7 @@ const toast = useToast();
 const confirm = useOverlay().create(ConfirmDelete);
 const { data: step, error } = await useFetch(`/api/steps/${id}`, { key: `step-${id}`, getCachedData: () => undefined });
 if (!step.value?.setup) throw createError({ statusCode: error.value?.status ?? 404, statusMessage: error.value ? errorText(error.value) : "Step not found", fatal: true });
-const { title, content, needsRun, setup, courseId } = step.value;
+const { title, content, needsRun, setup, courseId, instructions } = step.value;
 usePage(() => ({ title: `Edit ${title}`, parent: { label: step.value!.course, to: `/courses/${courseId}` }, courseId }));
 
 const form = reactive({ title, content, needsRun, definitionId: setup.definitionId, solutionId: setup.solutionId });
@@ -75,6 +75,9 @@ async function save() {
 async function tryIt() {
   if (!isChanged.value || (await save())) await navigateTo(`/steps/${id}`);
 }
+async function editInstructions() {
+  if (!isChanged.value || (await save())) await navigateTo(`/steps/${id}/instructions`);
+}
 let isRemoved = false;
 async function remove() {
   if (!(await confirm.open({ name: form.title, description: "The work of students on this step goes too. This can't be undone." }).result)) return;
@@ -136,8 +139,14 @@ onBeforeRouteLeave(() => isRemoved || !isChanged.value || window.confirm("Your c
             <UButton v-else label="Make one" icon="i-lucide-copy-plus" color="neutral" variant="outline" :loading="isCopying" :disabled="!form.title.trim()" @click="makeSolution" />
           </div>
         </UFormField>
-        <StepComponents v-if="start" :definition-id="start.id" :solution-id="form.solutionId" :workspace-id="start.workspaceId" />
+        <StepComponents v-if="start" :definition-id="start.id" :solution-id="form.solutionId" :workspace-id="start.workspaceId" :instructions="instructions" />
       </template>
+      <UFormField v-if="form.definitionId" label="Instructions" help="A pointer in the editor shows students what to do, one thing at a time: click an output, drag a wire, add a component.">
+        <div class="flex items-center gap-3">
+          <UButton :label="instructions.length ? 'Edit instructions' : 'Make instructions'" icon="i-lucide-mouse-pointer-click" color="neutral" variant="outline" @click="editInstructions" />
+          <span class="text-sm text-muted">{{ instructions.length ? `${instructions.length} now` : "None yet" }}</span>
+        </div>
+      </UFormField>
       <USwitch v-if="form.definitionId" v-model="form.needsRun" label="Needs a successful run" description="Students can only mark the step as done after their definition has run" />
     </section>
   </form>
