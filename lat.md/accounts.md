@@ -1,6 +1,6 @@
 # Accounts
 
-People sign in with Neon Auth, a Better Auth service that keeps users and sessions in the app's own Neon database. Each user has workspaces and a theme of their own.
+People sign in with Neon Auth, a Better Auth service that keeps users and sessions in the app's own Neon database. Each user has workspaces and a theme of their own, and can share others in an organisation.
 
 Neon's branches copy accounts along with the data, so a preview with its own branch can't touch those of production.
 
@@ -28,25 +28,25 @@ The first address in `ALLOWED_EMAILS` is the admin. Workspaces from before there
 
 Everyone starts as a student. An admin can make them an instructor, both, or an admin under People. [[shared/roles.ts#ROLES]] has the combinations that exist.
 
-The first address in `ALLOWED_EMAILS` is always an admin, so there is always someone who can change roles. Roles are read on every request, which makes a change work at once.
+The first address in `ALLOWED_EMAILS` is always an admin, so there is always someone who can change roles. These roles are for the app itself; an organisation gives its own ([[organisations#Organisations#Members]]). Roles are read on every request, which makes a change work at once.
 
 [[server/utils/access.ts#setRoles]] is the only way to change them. It works as the owner of the tables, because `app_user` has no grant for that column: a mistake in a query can't give someone a role.
 
 ## What belongs to whom
 
-Only workspaces and courses have an owner. Definitions, runs, plugins and files belong to whoever owns their workspace, so there is one place to look and nothing to keep in step.
+Workspaces and courses belong to a person or to an organisation ([[organisations]]). Definitions, runs, plugins and files go with their workspace, so there is one place to look.
 
-Work on a lesson is the exception: it is in the instructor's workspace, but belongs to its student too. See [[courses#Courses#Work]].
+Work on a step is the exception: it is in the course's workspace, but only for its student and who teaches the course, not for everyone who shares the workspace. See [[courses#Courses#Work]].
 
-Every route limits its query with [[server/utils/access.ts#ownedBy]] or [[server/utils/access.ts#ownWorkspace]]. Both throw when there is no user, so a route that the middleware missed refuses to answer. What belongs to someone else is "not found", which doesn't reveal that it exists.
+Every route works inside [[server/utils/access.ts#asUser]], and names a workspace with [[server/utils/access.ts#ownWorkspace]], or [[server/utils/access.ts#managedWorkspace]] to change it. They throw when there is no user, so a route that the middleware missed refuses to answer. What belongs to someone else is "not found", which doesn't reveal that it exists.
 
 Snapshots are the exception: the base is the same for everyone, and its cost is shown apart. When a workspace is deleted, its owner is kept, because what it cost stays in their total.
 
 ## Row-level security
 
-Postgres checks ownership a second time, so a query that forgets its filter gives back nothing of someone else's.
+Postgres holds every query to what OpenFGA allows, so one that forgets its filter gives back nothing of someone else's.
 
-Routes read and write inside [[server/utils/access.ts#asUser]]. It opens a transaction, names the user and their roles in the settings `app.user_id` and `app.roles`, and becomes the role `app_user`. The policies in [[server/db/schema.ts]] compare rows with those. All of it ends with the transaction, which also makes them safe with Neon's pooler, where the next query may get another connection.
+Routes read and write inside [[server/utils/access.ts#asUser]]. It opens a transaction, names the user, their roles and what OpenFGA lets them reach in settings such as `app.user_id` and `app.workspaces_use`, and becomes the role `app_user`. The policies in [[server/db/schema.ts]] compare rows with those. All of it ends with the transaction, which also makes them safe with Neon's pooler, where the next query may get another connection.
 
 The app still connects as the owner of the tables, whom policies don't apply to. Workflow steps, first sign-ins, and copying what Vercel reports need that, because they work for no user or for all of them. Because `app_user` can't sign in, there is no second password to keep.
 

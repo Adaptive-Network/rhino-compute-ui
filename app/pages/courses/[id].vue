@@ -47,6 +47,7 @@ const tabs = [{ label: "Contents", slot: "contents" as const, icon: "i-lucide-li
     <div class="flex flex-wrap items-start justify-between gap-4">
       <div class="max-w-2xl space-y-2">
         <h1 class="flex items-center gap-3 text-2xl font-semibold text-highlighted">{{ course.title }} <UBadge v-if="!course.isPublished" label="Draft" color="neutral" variant="subtle" /></h1>
+        <p v-if="course.organisation" class="flex items-center gap-1.5 text-sm text-muted"><UIcon name="i-lucide-building-2" class="size-4" />{{ course.organisation }}</p>
         <p v-if="course.description" class="whitespace-pre-line text-muted">{{ course.description }}</p>
       </div>
       <div v-if="course.isTaught" class="flex items-center gap-2">

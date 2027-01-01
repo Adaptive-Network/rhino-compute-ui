@@ -4,15 +4,15 @@ The app teaches computational design. Instructors make courses, whose steps can 
 
 ## Who may do what
 
-A user is a student, an instructor, both, or an admin ([[accounts#Accounts#Roles]]). Students join courses, instructors make them, and admins manage people and every course.
+A user is a student, an instructor, both, or an admin ([[accounts#Accounts#Roles]]). Students join courses, instructors make them, and admins manage people and every course. In a course of an organisation, only the roles in that organisation count ([[organisations#Organisations#Members]]).
 
-[[server/utils/courses.ts#taughtBy]] decides which courses someone may change, for the routes, and policies in [[server/db/schema.ts]] check the same again. An instructor who loses the role also loses the right to change their courses.
+[[server/utils/courses.ts#taughtBy]] passes on which courses someone may change, as OpenFGA says ([[organisations#Organisations#One set of rules]]), and policies in [[server/db/schema.ts]] hold queries to the same. An instructor who loses the role also loses the right to change their courses.
 
 Only the instructor of a course can choose the starting definitions of its steps, not an admin, because students then work in its workspace.
 
 ## Joining
 
-Every signed-in student sees published courses with the titles of what is in them, and can join any of them. Steps open after that, as [[server/utils/courses.ts#openStep]] checks.
+Every signed-in student sees published courses with the titles of what is in them, and can join any of them. A course of an organisation is only there for its members. Steps open after that, as [[server/utils/courses.ts#openStep]] checks.
 
 A course starts as a draft, which only its instructor and admins see. Unpublishing closes it for its students too: their work and progress stay, but they can't open or run anything until it is published again.
 
@@ -30,7 +30,7 @@ The instructor arranges them in one tree, [[app/components/CourseTree.vue]]. Dra
 
 A step is text in Markdown, and optionally an editor: a starting definition, whose components it offers. Without a starting definition the step is only for reading.
 
-The starting definition is one of the instructor's own, so they make and change it in the normal editor. Its workspace comes with it, including plugins and the sandbox snapshot. Changes to it reach students who haven't started, and those who start over.
+The starting definition is one of the instructor's own, or in a workspace of the organisation that the course belongs to. They make and change it in the normal editor. Its workspace comes with it, including plugins and the sandbox snapshot. Changes to it reach students who haven't started, and those who start over.
 
 [[server/utils/courses.ts#stepTemplates]] limits the components to those in the starting definition and the finished version. It reads them from the scripts each time, so the list follows when the instructor changes one, also for students who started already. While both are empty there is nothing to limit to, so the step offers all of the workspace's.
 
@@ -46,9 +46,9 @@ The step text is shown with Nuxt UI's editor in its read-only state. It builds t
 
 Opening a step with an editor gives the student their own copy of the starting definition, made once by [[server/utils/courses.ts#startWork]]. It opens on the same page as any definition, with the step beside it.
 
-Work is a definition with a step and a learner. It is in the workspace of the instructor, so it runs with the right plugins. The student pays for its runs, see [[workspaces#Workspaces#Who pays]]. When the step or its starting definition moves to another workspace, [[server/utils/courses.ts#moveWork]] moves the work too.
+Work is a definition with a step and a learner. It is in the workspace of the instructor, so it runs with the right plugins. The student pays for its runs, see [[workspaces#Workspaces#Who pays]]. When the step or its starting definition moves to another workspace, [[server/utils/courses.ts#moveWork]] moves the work too. It can only move within the same organisation, and not by someone who doesn't teach the course ([[server/utils/courses.ts#usesOf]]).
 
-Only the student can change or run their work. The instructor can open it to look. It isn't among anyone's own definitions, since it belongs with the course. Instructors can try their own step the same way, without being counted as a student.
+Only the student can change or run their work. The instructor can open it to look. Colleagues who share the workspace can't. It isn't among anyone's own definitions, since it belongs with the course. Instructors can try their own step the same way, without being counted as a student.
 
 Students never read the instructor's workspace or starting definition as such. The server reads those for them, after it has checked the step.
 
@@ -96,4 +96,4 @@ Everything is about students who joined, so an instructor's own tries don't coun
 
 Deleting a step, lesson or course also deletes its progress and the work of students, with the files of their runs. Spend stays. The starting definition is the instructor's and stays too.
 
-A definition that a step starts from can't be deleted, nor can a workspace with work in it.
+A definition that a step uses can't be deleted, nor can a workspace with work in it.

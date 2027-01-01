@@ -89,7 +89,7 @@ async function leaveFor(action: "Leave" | "Delete") {
         </div>
         <ul class="node-card divide-y divide-default">
           <li v-for="member in organisation.members" :key="member.id" class="flex flex-wrap items-center gap-3 px-4 py-3">
-            <span class="min-w-0 flex-1 truncate font-semibold text-highlighted">{{ member.email ?? "You" }}<span v-if="member.isMe && member.email" class="font-normal text-muted"> (you)</span></span>
+            <span class="w-full min-w-0 truncate font-semibold text-highlighted sm:w-auto sm:flex-1">{{ member.email ?? "You" }}<span v-if="member.isMe && member.email" class="font-normal text-muted"> (you)</span></span>
             <USelect :model-value="member.role" :items="isFixed(member.role) ? [{ value: 'owner', label: 'Owner' }] : choices" :disabled="isFixed(member.role)" class="w-52" :aria-label="`Role of ${member.email}`" @update:model-value="(value) => setRole(member.id, value as OrganisationRoleChoice)" />
             <UButton icon="i-lucide-user-minus" color="neutral" variant="ghost" :class="{ invisible: member.isMe || isFixed(member.role) }" :aria-label="`Remove ${member.email}`" @click="removeMember(member)" />
           </li>
@@ -105,7 +105,7 @@ async function leaveFor(action: "Leave" | "Delete") {
         </form>
         <ul v-if="organisation.invitations.length" class="node-card divide-y divide-default">
           <li v-for="invitation in organisation.invitations" :key="invitation.id" class="flex flex-wrap items-center gap-3 px-4 py-2">
-            <span class="min-w-0 flex-1 truncate">{{ invitation.email }}</span>
+            <span class="w-full min-w-0 truncate sm:w-auto sm:flex-1">{{ invitation.email }}</span>
             <span class="text-sm text-muted">{{ ORGANISATION_ROLES[invitation.role].label }}, invited {{ formatAgo(invitation.createdAt) }}</span>
             <UButton icon="i-lucide-x" color="neutral" variant="ghost" :aria-label="`Take back the invitation of ${invitation.email}`" @click="withdraw(invitation.id)" />
           </li>

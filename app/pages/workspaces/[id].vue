@@ -128,6 +128,7 @@ const formatSize = (bytes: number) => (bytes < 1024 * 1024 ? `${Math.ceil(bytes 
           <UButton v-if="workspace.canManage" icon="i-lucide-trash-2" size="sm" color="neutral" variant="ghost" class="ml-auto" :aria-label="`Delete ${plugin.fileName}`" @click="removePlugin(plugin)" />
         </div>
       </div>
+      <p v-else-if="!workspace.canManage" class="text-muted">None yet.</p>
       <UFileUpload
         v-if="workspace.canManage"
         v-model="files"

@@ -1,12 +1,21 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "framework": "nuxtjs",
-  "buildCommand": "pnpm run build:vercel",
+  "services": {
+    "app": {
+      "root": ".",
+      "framework": "nuxtjs",
+      "buildCommand": "pnpm run build:vercel",
+      "bindings": [{ "type": "service", "service": "openfga", "format": "url", "env": "OPENFGA_URL" }]
+    },
+    "openfga": { "root": "openfga/", "runtime": "container", "entrypoint": "Dockerfile" }
+  },
+  "rewrites": [{ "source": "/(.*)", "destination": { "service": "app" } }],
   "git": {
     "deploymentEnabled": {
       "claude/project-thread-9keph7": false,
       "claude/project-thread-egu0mx": false,
-      "claude/project-thread-rs76py": false
+      "claude/project-thread-rs76py": false,
+      "claude/project-thread-j75nli": false
     }
   }
 }

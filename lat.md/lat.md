@@ -2,6 +2,7 @@ This directory defines the high-level concepts, business logic, and architecture
 
 - [[architecture]] — Goals, components and the decisions behind the design
 - [[accounts]] — Signing in, what belongs to whom, and themes
+- [[organisations]] — Shared workspaces and courses, and the rules in OpenFGA
 - [[courses]] — Courses with chapters, lessons and steps, their editors, progress and insights
 - [[editors]] — The NodePen editor: its package, styles and history
 - [[workspaces]] — Plugins, their components and snapshots, and usage
