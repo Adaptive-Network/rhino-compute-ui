@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { compareScripts } from "../shared/compare";
+import { compareResults, compareScripts } from "../shared/compare";
 import type { NodePenDocument } from "../shared/nodepen";
 import { defaultTemplates } from "../server/db/templates";
 
@@ -85,6 +85,43 @@ it("names what is missing, extra, wired or set differently", () => {
   const set = (flags: string[], value: boolean, off = false) => scriptOf({ t: { type: "Boolean Toggle", config: { value } }, sum: { type: "Mass Addition", in: ["@t"], flags, off } });
   expect(words(set([], false, true), set(["graft"], true)).sort()).toEqual(["changed Boolean Toggle: False / True", "changed Mass Addition, Input:  / graft", "changed Mass Addition: Disabled / "]);
   expect(counts(set([], false), set(["graft"], true))).toBe("2/2 1/1 0/2");
+});
+
+// @lat: [[tests#Tests#Comparing scripts#Same outputs, other layout]]
+it("knows when outputs are worked out the same way from the same inputs", () => {
+  const same = (mine: Record<string, Spec>, theirs: Record<string, Spec>) => { const { placed, total } = compare(scriptOf(mine, "x-"), scriptOf(theirs)).match.outputs; return `${placed}/${total}`; };
+  const shared: Record<string, Spec> = { s: { type: "Number Slider", in: [5] }, add: { type: "Addition", in: ["@s", "@s"] }, sum: { type: "Mass Addition", in: ["@add"] } };
+  // Two sliders for one, a typed value for a slider, and a panel to look at the end.
+  expect(same({ s: shared.s!, t: { type: "Number Slider", in: ["5.0"] }, add: { type: "Addition", in: ["@t", "@s"] }, sum: shared.sum!, show: { type: "Panel", in: ["@sum"] } }, shared)).toBe("1/1");
+  expect(same({ s: shared.s!, add: { type: "Addition", in: [5, "@s"] }, sum: shared.sum! }, shared)).toBe("1/1");
+  // Going on from the finished version doesn't undo it.
+  expect(same({ ...shared, more: { type: "Merge", in: ["@sum", "@s"] } }, shared)).toBe("1/1");
+  expect(same({ ...shared, s: { type: "Number Slider", in: [6] } }, shared)).toBe("0/1");
+  expect(same({ ...shared, add: { type: "Multiplication", in: ["@s", "@s"] } }, shared)).toBe("0/1");
+  expect(same({ ...shared, sum: { ...shared.sum!, flags: ["graft"] } }, shared)).toBe("0/1");
+  // One of two outputs.
+  expect(same(shared, { ...shared, far: { type: "Distance", in: ["@s", "@add"] } })).toBe("1/2");
+  // A circle ends, and is like nothing else.
+  const circle: Record<string, Spec> = { a: { type: "Addition", in: ["@b", null] }, b: { type: "Addition", in: ["@a", null] }, end: { type: "Mass Addition", in: ["@a"] } };
+  expect(same(circle, circle)).toBe("0/1");
+});
+
+// @lat: [[tests#Tests#Comparing scripts#Results of runs]]
+it("compares what came out of two runs", () => {
+  const ran = (type: string, ...branches: unknown[][]) => {
+    const script = scriptOf({ s: { type: "Number Slider", in: [1] }, end: { type, in: ["@s"] } });
+    const item = (value: unknown) => ({ type: typeof value === "number" ? "System.Double" : "Rhino.Geometry.Thing", data: JSON.stringify(value) });
+    return { script, output: { outputs: [{ name: "out", nodeInstanceId: "end", portInstanceId: "end-out" }], values: [{ ParamName: "out", InnerTree: Object.fromEntries(branches.map((branch, i) => [`{${type.length};${i}}`, branch.map(item)])) }] } };
+  };
+  const result = (a: unknown[][], b: unknown[][]) => compareResults(ran("Mass Addition", ...a), ran("Merge", ...b));
+  // Other components, and other names for the branches.
+  expect(result([[1, 2], [{ X: 0.1 + 0.2 }]], [[1, 2], [{ X: 0.3 }]])).toEqual(["same"]);
+  for (const other of [[[1, 2, 3]], [[1], [2]], [[2, 1]], [[1, 2.01]]]) expect(result(other, [[1, 2]])).toEqual(["different"]);
+  const brep = (data: string) => ({ archive3dm: 80, opennurbs: 1, version: 10000, data });
+  expect(result([[brep("a")]], [[brep("a")]])).toEqual(["same"]);
+  expect(result([[brep("a")]], [[brep("b")]])).toEqual(["unclear"]);
+  expect(result([[brep("a"), 1]], [[brep("b"), 2]])).toEqual(["different"]);
+  expect(result([[1]], [])).toEqual(["unclear"]);
 });
 
 // @lat: [[tests#Tests#Comparing scripts#Counting components]]

@@ -1,11 +1,12 @@
 // Who may see and change which course, and the work of students on its steps.
-import { and, asc, count, eq, inArray, or, type SQL, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, or, type SQL, sql } from "drizzle-orm";
 import type { H3Event } from "h3";
 import { type CohortDates, cohortState } from "#shared/cohorts";
-import { compareScripts } from "#shared/compare";
+import { compareResults, compareScripts } from "#shared/compare";
 import { type CourseItem, HOLDS, type Kind, addedComponents, pathTo, stepState, usedComponents } from "#shared/courses";
 import type { NodePenDocument } from "#shared/nodepen";
-import { runPath } from "../compute/files";
+import type { SolveOutput } from "#shared/runs";
+import { readFile, runPath } from "../compute/files";
 import { templatesOf } from "../compute/store";
 import { type Db, useDb } from "../db/index";
 import { allowed, chapters, cohorts, courses, definitions, enrolments, lessons, steps, runs, workspaces } from "../db/schema";
@@ -186,17 +187,47 @@ export async function workshopTemplates(stepId: string) {
   return row ? templatesOf(row.workspace) : [];
 }
 
-/** How far work on a step is. Only numbers: what is missing would give the finished version away. */
-// @lat: [[courses#Courses#Parts to go]]
-export async function matchOf(stepId: string, work: NodePenDocument) {
-  const [step] = await (await useDb()).select({ solutionId: steps.solutionId }).from(steps).where(eq(steps.id, stepId));
-  return compareScripts(work, await finishedOf(step?.solutionId ?? null))?.match ?? null;
+/**
+ * Work on a step against its finished version. When the starting script gives all the outputs already, as when only a
+ * panel is left to add, they say nothing about the work, so then they don't count.
+ */
+async function compareWork(stepId: string, work: NodePenDocument) {
+  const row = await startOf(stepId);
+  const finished = row && await finishedOf(row.step.solutionId);
+  const found = finished && compareScripts(work, finished, templatesOf(row.workspace));
+  if (!found) return null;
+  const isAll = ({ outputs }: typeof found.match) => outputs.placed === outputs.total;
+  if (isAll(found.match) && isAll(compareScripts(row.start.document, finished)!.match)) found.match.outputs = { placed: 0, total: 0 };
+  return found;
 }
 
+/** How far work on a step is. Only numbers: what is missing would give the finished version away. */
+// @lat: [[courses#Courses#Parts to go]]
+export const matchOf = async (stepId: string, work: NodePenDocument) => (await compareWork(stepId, work))?.match ?? null;
+
 /** What differs from the finished version, in words. That is the answer, so call `taughtStep` first. */
-export async function differencesOf(stepId: string, work: NodePenDocument) {
-  const row = await startOf(stepId);
-  return (row && compareScripts(work, await finishedOf(row.step.solutionId), templatesOf(row.workspace))) ?? null;
+export const differencesOf = compareWork;
+
+/** What the last run gave, if nothing changed since. */
+async function lastOutput(definitionId: string) {
+  const db = await useDb();
+  const [run] = await db.select({ id: runs.id, workspaceId: runs.workspaceId, script: runs.document }).from(runs).innerJoin(definitions, eq(definitions.id, runs.definitionId))
+    .where(and(eq(runs.definitionId, definitionId), eq(runs.status, "succeeded"), runs.hasOutput, eq(runs.revision, definitions.revision))).orderBy(desc(runs.createdAt)).limit(1);
+  const file = run?.script && await readFile(runPath(run, "output.json"));
+  return file ? { script: run!.script!, output: JSON.parse(file.toString()) as SolveOutput } : null;
+}
+
+/**
+ * What the last runs of some work and of the finished version say about each output. It starts no run itself, because
+ * that costs something: `needs` is whose run is missing. Null without a finished version.
+ */
+// @lat: [[courses#Courses#Comparing scripts#Results]]
+export async function resultsOf(stepId: string, workId: string) {
+  const [step] = await (await useDb()).select({ solutionId: steps.solutionId }).from(steps).where(eq(steps.id, stepId));
+  if (!step?.solutionId) return null;
+  const [work, finished] = await Promise.all([lastOutput(workId), lastOutput(step.solutionId)]);
+  if (!work || !finished) return { needs: finished ? "work" as const : "finished" as const, results: null };
+  return { needs: null, results: compareResults(work, finished) };
 }
 
 /** The document that a step starts from, or null when it has no editor. */

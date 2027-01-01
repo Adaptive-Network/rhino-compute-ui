@@ -1,17 +1,29 @@
 // Compares a student's script with the finished version: which components there are, how they are wired and what they
 // hold. Where they are on the canvas and what their ids are doesn't matter.
 import type { NodePenDocument, NodeTemplate } from "./nodepen";
+import type { ComputeItem, SolveOutput } from "./runs";
+import { parseData } from "./solution";
 
 type Script = Pick<NodePenDocument, "nodes">;
 export type Part = "components" | "connections" | "values";
 /** How much of the finished version is there. Only numbers, so that a student can see it. */
-export type Match = { placed: number; total: number; parts: Record<Part, { placed: number; total: number }> };
+export type Match = {
+  placed: number; total: number; parts: Record<Part, { placed: number; total: number }>;
+  /** How many of the finished version's outputs are worked out in the same way, however the script is laid out. */
+  outputs: { placed: number; total: number };
+};
+/** What two runs say about one output. `unclear` is geometry that differs in its data, and can still be the same shape. */
+export type Result = "same" | "different" | "unclear";
+/** One output of the finished version. `nodeId` is the node in the student's script that stands for it. */
+export type Output = { name: string; nodeId: string | null; isSame: boolean };
 /** One thing that differs, in words, for the instructor. `nodeId` is a node in the student's script. */
 export type Difference = { part: Part; kind: "missing" | "extra" | "changed"; nodeId: string | null; name: string; port: string | null; has: string[]; wants: string[] };
 
 const RELAYS = ["b6236720-8d88-4289-93c3-ac4c99f9b97b", "00000000-d237-4592-bb5c-682ce98c9dce"];
 /** Addition, Multiplication, Equality, Gate And, Gate Or and Distance, whose two inputs can be swapped. */
 const SWAPPABLE = ["a0d62394-a118-422d-abb3-6af115c75b25", "ce46b74e-00c9-43c4-805a-193b69ea4a11", "5db0fb89-4f22-4f09-a777-fa5e55aed7ec", "040f195d-0b4e-4fe0-901f-fedb2fd3db15", "5cad70f9-5a53-4c5c-a782-54a479b4abe3", "93b8e93d-f932-402c-b435-84be04d87666"];
+const SLIDERS = ["57da07bd-ecab-415d-9d86-af36d7073abc", "00000000-984c-4141-ab95-3491434e7569"];
+const PANELS = ["59e0b89a-e487-49f8-bab8-b5bab16be14c", "00000000-1b2e-45d0-b808-a7806c466338"];
 const ROUNDS = 10;
 /** Above this many possible pairs, nodes are matched by what they hold, without looking around them. */
 const MAX_PAIRS = 20_000;
@@ -186,11 +198,66 @@ function pairUp(work: Node[], finished: Node[]) {
   return partner;
 }
 
+// ---- What a script works out -------------------------------------------------------------------------------
+
+/** What a script gives: the nodes that lead nowhere. A panel at the end only shows what comes in, so that counts instead. */
+function endsOf(nodes: Node[]): { node: Node; outputs: number[] }[] {
+  const last = nodes.filter((node) => !node.consumers.length);
+  const fed = last.filter((node) => node.inputs.some((input) => input.sources.length));
+  const isNote = (node: Node) => PANELS.includes(node.type);
+  const ends = (fed.length ? fed : last.filter((node) => !isNote(node))).flatMap((node) =>
+    isNote(node) ? node.inputs.flatMap((input) => input.sources.map((source) => ({ node: source.node, outputs: [source.output] })))
+      : [{ node, outputs: (Object.values(node.raw.outputs ?? {}) as number[]).sort((a, b) => a - b) }]);
+  return ends.filter((end, i) => ends.findIndex((other) => other.node === end.node && other.outputs.join() === end.outputs.join()) === i);
+}
+
+/** A slider, toggle or panel that only holds a value is the same as typing that value into the input. */
+function constantOf(node: Node): string | null {
+  if (node.inputs.some((input) => input.sources.length) || [...node.settings.keys()].some((where) => where !== "own")) return null;
+  if (SLIDERS.includes(node.type)) return node.inputs[0]?.value?.key ?? null;
+  const { value, textContent } = node.raw.nodeConfiguration ?? {};
+  if (typeof value === "boolean") return JSON.stringify([[String(value)]]);
+  return PANELS.includes(node.type) && typeof textContent === "string" && !textContent.includes("\n") ? JSON.stringify([[normal(textContent)]]) : null;
+}
+
+/**
+ * Gives each node a number for what it works out: its component and settings, and what goes into each input, all the way
+ * back. Nodes of both scripts with the same number give the same, also if one script shares a slider and the other has two.
+ */
+// @lat: [[courses#Courses#Comparing scripts#Outputs]]
+function meaningsOf(...scripts: Node[][]) {
+  const numbers = new Map<string, number>();
+  const meanings = new Map<Node, number>();
+  const numberOf = (text: string) => numbers.get(text) ?? (numbers.set(text, numbers.size), numbers.size - 1);
+  for (const nodes of scripts) {
+    const waiting = new Map(nodes.map((node) => [node, new Set(node.inputs.flatMap((input) => input.sources.map((source) => source.node))).size]));
+    const ready = nodes.filter((node) => !waiting.get(node));
+    for (let node = ready.pop(); node; node = ready.pop()) {
+      const constant = constantOf(node);
+      const inputs = node.inputs.map(({ sources, value }) => (sources.length
+        ? sources.map((source) => (constantOf(source.node) ? `=${constantOf(source.node)}` : `${meanings.get(source.node)}.${source.output}`)).sort()
+        : value ? [`=${value.key}`] : []));
+      // By number, so that an input that one script doesn't have is the same as an empty one.
+      const filled = isSwappable(node) ? inputs.map((input) => JSON.stringify(input)).sort() : node.inputs.flatMap(({ order }, i) => (inputs[i]!.length ? [[order, inputs[i]]] : []));
+      const settings = [...node.settings].map(([where, { key }]) => [where, key]).sort();
+      meanings.set(node, numberOf(constant ? `=${constant}` : JSON.stringify([node.type, filled, settings])));
+      for (const next of new Set(node.consumers.map((consumer) => consumer.node))) {
+        const left = waiting.get(next)! - 1;
+        waiting.set(next, left);
+        if (!left) ready.push(next);
+      }
+    }
+    // Nodes in a circle work nothing out, and are like no other.
+    for (const node of nodes) if (!meanings.has(node)) meanings.set(node, -1 - meanings.size);
+  }
+  return meanings;
+}
+
 // ---- Comparing -----------------------------------------------------------------------------------------------
 
 /** Null when there is nothing to compare with. `templates` are only for the names in the differences. */
 // @lat: [[courses#Courses#Comparing scripts]]
-export function compareScripts(work: Script, finished: Script | undefined, templates: NodeTemplate[] = []): { match: Match; differences: Difference[] } | null {
+export function compareScripts(work: Script, finished: Script | undefined, templates: NodeTemplate[] = []): { match: Match; outputs: Output[]; differences: Difference[] } | null {
   const [mine, goal] = [read(work), read(finished ?? { nodes: {} })];
   if (!goal.length) return null;
   const partner = pairUp(mine, goal);
@@ -258,5 +325,50 @@ export function compareScripts(work: Script, finished: Script | undefined, templ
   for (const a of mine) if (!used.has(a)) differences.push({ part: "components", kind: "extra", nodeId: a.id, name: describe(a), port: null, has: [], wants: [] });
 
   const sum = (key: "placed" | "total") => Object.values(parts).reduce((all, part) => all + part[key], 0);
-  return { match: { placed: sum("placed"), total: sum("total"), parts }, differences };
+  const meanings = meaningsOf(mine, goal);
+  const outputs = endsOf(goal).map(({ node, outputs: ports }): Output => {
+    // Not only at the end of the student's script, because they may have gone on from there.
+    const same = mine.find((other) => meanings.get(other) === meanings.get(node));
+    const port = ports.length === 1 ? ports[0]! : null;
+    return { name: port === null ? describe(node) : sourceText({ node, output: port }), nodeId: (same ?? partner.get(node))?.id ?? null, isSame: !!same };
+  });
+  return { match: { placed: sum("placed"), total: sum("total"), parts, outputs: { placed: outputs.filter((output) => output.isSame).length, total: outputs.length } }, outputs, differences };
+}
+
+// ---- Comparing what came out ---------------------------------------------------------------------------------
+
+/** Equal apart from rounding. Null when it can't be told, because Rhino's own geometry is one block of data. */
+function isAlike(a: unknown, b: unknown): boolean | null {
+  if (typeof a === "number" && typeof b === "number") return Math.abs(a - b) <= 1e-6 * Math.max(1, Math.abs(a), Math.abs(b));
+  if (!a || !b || typeof a !== "object" || typeof b !== "object") return a === b;
+  if ("archive3dm" in a && "archive3dm" in b) return (a as any).data === (b as any).data || null;
+  const [keys, others] = [Object.keys(a), Object.keys(b)];
+  return keys.length === others.length && all(keys.map((key) => key in b && isAlike((a as any)[key], (b as any)[key])));
+}
+const all = (answers: (boolean | null)[]) => (answers.includes(false) ? false : answers.includes(null) ? null : true);
+const TYPES = /Int32$|Int64$|Single$/;
+const sameType = (a: string, b: string) => a.replace(TYPES, "Double") === b.replace(TYPES, "Double");
+
+/** Each output of the finished version, in the order of `outputs`, against what the last run of the student gave. */
+// @lat: [[courses#Courses#Comparing scripts#Results]]
+export function compareResults(work: { script: Script; output: SolveOutput }, finished: { script: Script; output: SolveOutput }): Result[] {
+  const valuesIn = ({ script, output }: typeof work) => {
+    const values = new Map(output.values?.map((value) => [value.ParamName, value.InnerTree]));
+    const addresses = new Map(output.outputs?.map((item) => [`${item.nodeInstanceId} ${item.portInstanceId}`, item.name]));
+    return endsOf(read(script)).map(({ node, outputs }) => outputs.map((order) => {
+      const port = Object.entries(node.raw.outputs as Record<string, number>).find(([, other]) => other === order)![0];
+      const tree = values.get(addresses.get(`${node.id} ${port}`) ?? "");
+      // How values are grouped matters, and what the groups are called doesn't.
+      return Object.values(tree ?? {}).filter((branch) => branch.length);
+    }));
+  };
+  const isSameTree = (a: ComputeItem[][], b: ComputeItem[][]) =>
+    a.length === b.length && all(a.map((branch, i) => branch.length === b[i]!.length && all(branch.map((item, j) => sameType(item.type, b[i]![j]!.type) && isAlike(parseData(item.data), parseData(b[i]![j]!.data))))));
+  const mine = valuesIn(work);
+  return valuesIn(finished).map((goal) => {
+    // Nothing came out of it, so there is nothing to be the same.
+    if (!goal.flat(2).length) return "unclear";
+    const answers = mine.filter((ports) => ports.length === goal.length).map((ports) => all(ports.map((tree, i) => isSameTree(tree, goal[i]!))));
+    return answers.includes(true) ? "same" : answers.includes(null) ? "unclear" : "different";
+  });
 }
