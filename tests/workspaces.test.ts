@@ -9,7 +9,7 @@ import { useDb } from "../server/db/index";
 import { rhinoStarts, runs, workspaces } from "../server/db/schema";
 import { selectRuns } from "../server/utils/runs";
 import { rhinoUsd, sandboxUsd, snapshotUsd } from "../shared/prices";
-import type { LibraryTemplate } from "../shared/editor-protocol";
+import type { LibraryTemplate } from "../shared/nodepen";
 import { visibleTemplates } from "../shared/templates";
 
 beforeAll(() => {

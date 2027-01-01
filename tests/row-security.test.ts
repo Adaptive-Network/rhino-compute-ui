@@ -7,7 +7,7 @@ import { spendByWorkspace } from "../server/compute/usage";
 import { type Db, useDb } from "../server/db/index";
 import { definitions, files, formerWorkspaces, images, pluginParts, plugins, runs, sandboxes, users, workspaces } from "../server/db/schema";
 import { asUser } from "../server/utils/access";
-import type { NodePenDocument } from "../shared/editor-protocol";
+import type { NodePenDocument } from "../shared/nodepen";
 
 vi.stubGlobal("createError", (options: { statusMessage: string }) => new Error(options.statusMessage));
 
@@ -26,7 +26,7 @@ beforeAll(async () => {
     await db.insert(users).values({ id });
     await db.insert(workspaces).values({ id: `ws-${id}`, name: id, ownerId: id });
     await db.insert(formerWorkspaces).values({ id: `old-${id}`, ownerId: id });
-    const [definition] = await db.insert(definitions).values({ name: id, document, workspaceId: `ws-${id}`, editorVersion: "x" }).returning();
+    const [definition] = await db.insert(definitions).values({ name: id, document, workspaceId: `ws-${id}` }).returning();
     await db.insert(runs).values({ kind: "solve", workspaceId: `ws-${id}`, definitionId: definition!.id });
     const [plugin] = await db.insert(plugins).values({ workspaceId: `ws-${id}`, fileName: `${id}.gha`, size: 1 }).returning();
     await db.insert(pluginParts).values({ pluginId: plugin!.id, index: 0, content: Buffer.from(id) });
@@ -63,7 +63,7 @@ describe("row-level security", () => {
     expect(await as("ann", (db) => db.update(definitions).set({ name: "mine" }).where(eq(definitions.name, "bob")).returning())).toEqual([]);
     expect(await as("ann", (db) => db.delete(workspaces).where(eq(workspaces.id, "ws-bob")).returning())).toEqual([]);
     const blocked = /row-level security/;
-    expect(await refusal(as("ann", (db) => db.insert(definitions).values({ name: "x", document, workspaceId: "ws-bob", editorVersion: "x" })))).toMatch(blocked);
+    expect(await refusal(as("ann", (db) => db.insert(definitions).values({ name: "x", document, workspaceId: "ws-bob" })))).toMatch(blocked);
     expect(await refusal(as("ann", (db) => db.update(definitions).set({ workspaceId: "ws-bob" })))).toMatch(blocked);
     expect(await refusal(as("ann", (db) => db.update(workspaces).set({ ownerId: "bob" })))).toMatch(blocked);
     // Bob's id among Ann's former workspaces would show her his spend.

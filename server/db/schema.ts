@@ -1,6 +1,6 @@
 import { type SQL, sql } from "drizzle-orm";
 import { type AnyPgColumn, bigint, boolean, customType, doublePrecision, index, integer, jsonb, pgPolicy, pgRole, pgTable, primaryKey, text, timestamp, uuid } from "drizzle-orm/pg-core";
-import type { LibraryTemplate, NodePenDocument, NodeTemplate } from "../../shared/editor-protocol.ts";
+import type { LibraryTemplate, NodePenDocument, NodeTemplate } from "../../shared/nodepen.ts";
 import type { Theme, WorkspaceTheme } from "../../shared/themes.ts";
 import type { ComponentFilter, Package, RunKind, RunStatus, RunTimings } from "../../shared/runs.ts";
 
@@ -95,8 +95,8 @@ export const definitions = pgTable("definitions", {
   name: text().notNull(),
   document: jsonb().$type<NodePenDocument>().notNull(),
   workspaceId: text().notNull().references(() => workspaces.id),
-  /** An id from editors/versions.json. */
-  editorVersion: text().notNull(),
+  /** Not used any more: there is one editor. Drop it with the next migration. */
+  editorVersion: text().notNull().$default(() => "vue"),
   /** Goes up with every save, so that a second tab can't silently overwrite the first. */
   revision: integer().notNull().default(1),
   createdAt,

@@ -58,7 +58,7 @@ A theme is a set of NodePen's own CSS variables. Indigo and Clay are presets of 
 
 A page can show other themes than its own, such as on cards. [[shared/themes.ts#nestedVariables]] therefore also resets what the page's theme sets and the inner one doesn't.
 
-The app passes the variables to the editor's iframe, and derives its own colours from the same ones. Older NodePen versions apply fewer: corners need the released Nuxt package, and the upstream React version has no variables, so there only the app around it changes.
+The variables are on the page itself, so the editor and the app around it read the same ones. The app derives its own colours from them.
 
 ## Unknown nodes
 

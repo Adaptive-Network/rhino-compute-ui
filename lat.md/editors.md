@@ -1,25 +1,35 @@
 # Editors
 
-Every NodePen version is built from a release or a pinned commit into static files, and runs in an iframe that exchanges messages with the app.
+The app has one NodePen editor, the component of NodePen's Nuxt layer. Every definition opens in it, with the components and the theme of its workspace.
 
-An iframe keeps versions apart: each brings its own framework, store and global styles, and Vue and React builds can't affect each other or Nuxt UI.
+## The component
 
-## Versions
+[[nuxt.config.ts]] extends the layer `@adaptive-network/nodepen-nuxt`, which gives the definition page `<NodePenEditor>`. The page passes the document, components and results as props, and hears about edits as events.
 
-[[editors/versions.json]] lists the versions, each by a NodePen release or by a commit for work that isn't released. [[scripts/build-editors.mjs]] builds each into `public/editors/<id>`, and caches the result by source, host and protocol.
+An edit gives a new document, which goes back in as the prop. Results are a prop of their own, so a run never touches the document.
 
-Releases are packages on GitHub Packages, which needs a token even to read. With `NODE_AUTH_TOKEN` they are installed from there. Without it the build packs the same packages from the release's Git tag, so a new clone works without an account.
+[[shared/nodepen.ts]] has loose types for what the app stores and passes along. NodePen's own types are only used at the component.
 
-A version is `vue` (the Nuxt layer) or `react` (the package). Its host page in `editors/host-vue` or `editors/host-react` turns the version's props and events into the protocol, so differences between versions stay there.
+## One per page
 
-## Protocol
+NodePen keeps its state in one store per page, so two editors on a page would show the same definition. Showing several side by side needs a store for each editor in `nodepen-nodes` first.
 
-[[shared/editor-protocol.ts]] defines the messages. An editor says `ready`, gets everything with `load`, and later gets only what changed with `update`.
+Going from one definition to another is fine: the editor empties the store when its page goes away.
 
-The app never sends a change back to the editor that made it. That would overwrite edits made in the meantime.
+## Package
+
+The layer and its core are packed in `vendor/`, from the release's Git tag. They are on GitHub Packages too, but that asks for a token even to read, on every machine and build.
+
+[[scripts/update-nodepen.mjs]] packs another release and points `package.json` at it. An override makes the layer use the same core as the app, because two cores would mean two stores.
+
+## Styles
+
+NodePen's styles are in the layer `nodes`, which has to come after Tailwind's `base`. Otherwise Tailwind's reset removes the borders and round corners of NodePen's buttons, so [[nuxt.config.ts]] sets the order in the page's head.
+
+Colours and corners are CSS variables that the page's theme puts on `<html>` ([[workspaces#Workspaces#Themes]]). Dark mode also needs NodePen's own class there, which the definition page adds.
 
 ## History
 
-Undo and redo belong to the app, not to an editor, so they survive a switch to another version.
+Undo and redo belong to the app and not to the editor, which only says that someone asked for them.
 
-[[app/composables/useDefinition.ts#useDefinition]] keeps the last documents and answers the editor's undo and redo events with a new document.
+[[app/composables/useDefinition.ts#useDefinition]] keeps the last documents and answers with an earlier or later one.

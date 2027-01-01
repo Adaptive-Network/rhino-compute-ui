@@ -1,4 +1,4 @@
-import type { LibraryTemplate, NodeTemplate } from "./editor-protocol.ts";
+import type { LibraryTemplate, NodeTemplate } from "./nodepen.ts";
 import type { ComponentFilter } from "./runs.ts";
 
 /**

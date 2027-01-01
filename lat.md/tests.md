@@ -6,7 +6,7 @@ lat:
 
 Vitest covers the logic that can fail silently: result mapping, snapshot claims, uploads, usage, run states, and who can see what. They use PGlite in memory and need no accounts.
 
-The editors and the .NET solver were checked by hand in a browser against the stand-in Compute. No automated test starts a sandbox or a real Rhino, or signs in to the real Neon Auth.
+The editor and the .NET solver were checked by hand in a browser against the stand-in Compute. No automated test starts a sandbox or a real Rhino, or signs in to the real Neon Auth.
 
 ## Results
 

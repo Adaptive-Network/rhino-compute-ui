@@ -1,5 +1,5 @@
 import { toDisplayBatch } from "#shared/display";
-import type { Solution } from "#shared/editor-protocol";
+import type { Solution } from "#shared/nodepen";
 import type { SolveOutput } from "#shared/runs";
 import { toSolution } from "#shared/solution";
 

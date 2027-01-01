@@ -32,8 +32,6 @@ The converter and the solver are real here; only Rhino is replaced. If you have 
 | `CORE_HOUR_BILLING_TOKEN` | From Rhino Accounts, the same as in Compute-Container-Test |
 | `BASE_IMAGE` | See step 3 |
 
-`NODE_AUTH_TOKEN` is optional: a classic GitHub token with `read:packages`, to install NodePen releases from GitHub Packages. Without it, the build packs them from their Git tag.
-
 **Check:** the site shows a sign-in page. The app warns about missing settings until step 3 is done.
 
 ## 3. Make the base image available
@@ -74,20 +72,17 @@ To try accounts on your own machine without Neon, run `pnpm fake-auth` and set `
 
 Give previews a Neon branch of their own, so that they can't change the real data: create a branch, and set `DATABASE_URL` and `NEON_AUTH_BASE_URL` in Vercel for **Preview** with that branch's values.
 
-## 5. Add an editor version
+## 5. Update NodePen
 
-Add an entry to `editors/versions.json`, either with a release or with a commit:
-
-```json
-{ "id": "vue-next", "label": "Vue 0.0.2", "description": "The next release", "flavor": "vue", "release": "0.0.2" }
-{ "id": "my-branch", "label": "My branch", "description": "Trying a new wire style", "flavor": "vue", "ref": "<full commit hash>", "layer": "src/packages/nuxt" }
+```bash
+pnpm nodepen:update 0.0.2
 ```
 
-Then run `pnpm editors:build <id>`. To try commits that you haven't pushed, set `NODEPEN_REPO` to the path of your local checkout.
+This packs that release of `nodepen-nodes` from its Git tag into `vendor/`. Commit the result. To try a tag that you haven't pushed, set `NODEPEN_REPO` to the path of your local checkout.
 
-Leave `layer` out for `"flavor": "react"`. If a version has other props than its neighbours, the place to adapt it is `editors/host-vue` or `editors/host-react`.
+**Check:** open a definition, add a component and press **Run**.
 
-**Check:** the new version is in the editor menu, and a definition keeps its content when you switch to it.
+> **Worth knowing:** the editor is a [Nuxt layer](https://nuxt.com/docs/guide/going-further/layers), so you can replace one of its components with your own: give it the same name in `app/components`. `<NodePenPanel>` is one example.
 
 ## 6. Make a workspace with plugins
 
@@ -140,7 +135,6 @@ A new table needs two things for that: a policy in `schema.ts` (copy `own(...)` 
 
 | You see | Do this |
 |---|---|
-| "Loading the editor" never ends | `pnpm editors:build` |
 | `Cannot find module ... vm-assets.gen` | `pnpm vm:embed` |
 | `nodepen-solve gave no result. Did you run pnpm vm:build?` | `pnpm vm:build` |
 | `BASE_IMAGE` can't be found | Images belong to a project. See step 3 |

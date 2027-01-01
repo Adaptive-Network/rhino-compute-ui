@@ -12,6 +12,14 @@ The solver is `nodepen-solve`, a .NET 10 program in the sandbox. It turns the do
 
 The workflow polls the sandbox and sleeps in between. The sandbox can reach only Rhino's licence server, gets the licence token at boot, and is stopped at the end whatever happens, because a running Compute costs money.
 
+## Locked editor
+
+From Run until the run ends, the definition can be read but not changed: NodePen is not editable, and the name and workspace are disabled. So the results belong to what is on the canvas.
+
+Panning, zooming and selecting still work. The page follows the run through its list of runs and not only through the side panel, so it also unlocks with the panel closed. Cancelling the run unlocks it too.
+
+The lock is only in the page that is open. A second tab can still edit, because a run solves its own copy.
+
 ## Local target
 
 With `LOCAL_COMPUTE_URL`, the same .NET program runs on this machine against that Compute, without a sandbox.

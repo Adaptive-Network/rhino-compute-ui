@@ -5,7 +5,6 @@ export default defineEventHandler(async (event) => {
   return asUser(event, (db) => db.select({
     id: definitions.id,
     name: definitions.name,
-    editorVersion: definitions.editorVersion,
     workspaceId: definitions.workspaceId,
     workspace: workspaces.name,
     revision: definitions.revision,

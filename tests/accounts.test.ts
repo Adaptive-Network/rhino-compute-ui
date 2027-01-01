@@ -5,7 +5,7 @@ import { useDb } from "../server/db/index";
 import { workspaces } from "../server/db/schema";
 import { LOCAL_USER, authSettings, ensureUser, isAllowed, ownedBy } from "../server/utils/access";
 import { toTheme } from "../server/utils/input";
-import { appVariables, colorsOf, contrast, editorVariables, nestedVariables, resolveTheme } from "../shared/themes";
+import { appVariables, colorsOf, contrast, nestedVariables, resolveTheme } from "../shared/themes";
 
 // Nitro provides this one everywhere on the server.
 vi.stubGlobal("createError", (options: { statusMessage: string }) => new Error(options.statusMessage));
@@ -74,7 +74,7 @@ it("puts a user's colours on top of a preset, and accepts nothing but colours", 
   expect(app).toMatchObject({ "--np-canvas": "#ffffff", "--np-ink": "#312e81", "--button-ink": "#ffffff", "--card-radius": "12px" });
   // Dark colours stay those of the preset.
   expect(colorsOf(theme, true)).toEqual(colorsOf({ preset: "indigo" }, true));
-  expect(editorVariables({ preset: "default" }, true)).toEqual({});
+  expect(appVariables({ preset: "default" }, true)).toBeNull();
   expect(colorsOf({ preset: "default", light: { panels: "#123456" } }, false).nodes).toBe("#123456");
   expect(resolveTheme("clay", theme)).toEqual({ preset: "clay" });
   expect(resolveTheme("user", theme)).toBe(theme);

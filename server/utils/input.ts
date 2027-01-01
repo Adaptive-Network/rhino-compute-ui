@@ -1,8 +1,7 @@
 import type { H3Event } from "h3";
-import type { NodePenDocument, NodeTemplate } from "#shared/editor-protocol";
+import type { NodePenDocument, NodeTemplate } from "#shared/nodepen";
 import { COLORS, type Colors, MAX_CORNERS, type Theme, type WorkspaceTheme, isThemeId } from "#shared/themes";
 import type { ComponentFilter, Package } from "#shared/runs";
-import { versions } from "../../editors/versions.json";
 import { SAFE } from "../compute/policy";
 
 export const invalid = (message: string) => createError({ statusCode: 400, statusMessage: message });
@@ -26,11 +25,6 @@ export function toName(value: unknown) {
   const name = typeof value === "string" ? value.trim() : "";
   if (!name || name.length > 200) throw invalid("Give it a name of at most 200 characters");
   return name;
-}
-
-export function toEditorVersion(value: unknown) {
-  if (!versions.some((version) => version.id === value)) throw invalid("Unknown editor version");
-  return value as string;
 }
 
 export function toDocument(value: unknown) {

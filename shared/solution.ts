@@ -1,5 +1,5 @@
 // Turns what Compute returned into what a NodePen editor shows on its ports.
-import type { Solution } from "./editor-protocol";
+import type { Solution } from "./nodepen";
 import type { ComputeItem, SolveOutput } from "./runs";
 
 type Value = { type: string; description: string; order: number; value: string };

@@ -12,7 +12,6 @@ export default defineEventHandler(async (event) => {
     const [saved] = await db.update(tables.definitions).set({
       ...(body.document !== undefined && { document: toDocument(body.document) }),
       ...(body.name !== undefined && { name: toName(body.name) }),
-      ...(body.editorVersion !== undefined && { editorVersion: toEditorVersion(body.editorVersion) }),
       ...(body.workspaceId !== undefined && { workspaceId: String(body.workspaceId) }),
       revision: sql`${tables.definitions.revision} + 1`,
       updatedAt: new Date(),

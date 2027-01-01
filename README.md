@@ -1,6 +1,6 @@
 # Rhino Compute UI
 
-Edit Grasshopper definitions in any version of the NodePen editor, save them, and run each one on Rhino.Compute in a Vercel Sandbox of its own. Each user signs in with an emailed code and has their own workspaces and theme.
+Edit Grasshopper definitions in the NodePen editor, save them, and run each one on Rhino.Compute in a Vercel Sandbox of its own. Each user signs in with an emailed code and has their own workspaces and theme.
 
 ![A definition after a run](docs/editor.png)
 
@@ -8,19 +8,19 @@ Edit Grasshopper definitions in any version of the NodePen editor, save them, an
 
 ```bash
 pnpm install
-pnpm run setup        # builds the four editors and the .NET solver, a few minutes the first time
+pnpm run setup        # builds the .NET solver
 pnpm fake-compute     # terminal 1: a stand-in for Rhino.Compute that answers with sample data
 LOCAL_COMPUTE_URL=http://localhost:6500 pnpm dev      # terminal 2
 ```
 
-[INSTRUCTIONS.md](INSTRUCTIONS.md) covers real runs, deploying, accounts, and how to add an editor version or a workspace with plugins. [lat.md/](lat.md/lat.md) explains the design.
+[INSTRUCTIONS.md](INSTRUCTIONS.md) covers real runs, deploying, accounts, and how to update NodePen or add a workspace with plugins. [lat.md/](lat.md/lat.md) explains the design.
 
 ## Where things are
 
 | Folder | What |
 |---|---|
 | `app/` | The Nuxt UI app |
-| `editors/` | Which NodePen versions exist, and the small page each one runs in |
+| `vendor/` | The NodePen release that the app uses |
 | `server/api/`, `server/db/` | API and storage (Drizzle on Postgres) |
 | `server/workflows/run.ts` | A run, step by step (Workflow SDK) |
 | `server/compute/` | Vercel Sandbox calls, snapshots, network rules, files, usage and spend |

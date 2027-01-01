@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ConfirmDelete } from "#components";
-import type { LibraryTemplate } from "#shared/editor-protocol";
+import type { LibraryTemplate } from "#shared/nodepen";
 
 const route = useRoute();
 const id = route.params.id as string;

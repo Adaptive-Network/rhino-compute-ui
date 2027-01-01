@@ -60,6 +60,7 @@ async function cancel() {
     toast.add({ title: "Couldn't cancel", description: errorText(e), color: "error" });
   }
   await refresh();
+  if (run.value) emit("ended", run.value);
 }
 </script>
 

@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import type { NodeTemplate } from "#shared/editor-protocol";
-import { editorVariables, highlightOf } from "#shared/themes";
-import editors from "~~/editors/versions.json";
+import type { Document, DocumentSolutionData, NodeTemplate as EditorTemplate } from "@adaptive-network/nodepen-core";
+import type { NodePenDocument, NodeTemplate } from "#shared/nodepen";
+import { highlightOf } from "#shared/themes";
 
 definePageMeta({ layout: false });
+const POLL_MS = 3000;
 const id = useRoute().params.id as string;
 const toast = useToast();
 const mode = useColorMode();
@@ -11,14 +12,14 @@ const mode = useColorMode();
 const { data: loaded, error: loadError } = await useFetch(`/api/definitions/${id}`, { key: `definition-${id}`, getCachedData: () => undefined });
 if (!loaded.value) throw createError({ statusCode: loadError.value?.status ?? 500, statusMessage: errorText(loadError.value), fatal: true });
 const definition = useDefinition(loaded.value as unknown as Parameters<typeof useDefinition>[0]);
-const { document, name, editorVersion, workspaceId, revision, state, error } = definition;
-useHead({ title: name });
+const { document, name, workspaceId, revision, state, error } = definition;
+// NodePen has its own class for dark mode. Its colours come from the variables that the page's theme puts on <html>.
+useHead({ title: name, htmlAttrs: { class: () => (mode.value === "dark" ? "np-theme-dark" : undefined) } });
 
-// ---- Workspace and editor version -------------------------------------------------------------------------
+// ---- Workspace --------------------------------------------------------------------------------------------
 const { data: workspaces } = await useFetch("/api/workspaces", { key: "workspaces" });
 const { themeOf } = useUser();
 const theme = computed(() => themeOf(workspaces.value?.find((workspace) => workspace.id === workspaceId.value)?.theme ?? "user"));
-const editorTheme = computed(() => editorVariables(theme.value, mode.value === "dark"));
 usePageTheme(() => theme.value);
 const templates = shallowRef<NodeTemplate[] | null>(null);
 watch(workspaceId, async (selected) => {
@@ -43,7 +44,11 @@ const { data: runs, refresh: refreshRuns } = useFetch("/api/runs", { key: `runs-
 const isPanelOpen = ref(false);
 const runId = ref<string | null>(null);
 const isStarting = ref(false);
-const isRunning = computed(() => runs.value?.some((run) => run.status === "running") ?? false);
+/** The run that is executing. It changes only when there is a list, so a request that fails doesn't unlock the editor. */
+const running = ref<string | null>(null);
+/** From Run until the end of the run, so the results belong to what is on the canvas. */
+// @lat: [[runs#Runs#Locked editor]]
+const isLocked = computed(() => isStarting.value || running.value !== null);
 
 const showResults = (run: string) => show(run).catch((e) => toast.add({ title: "Couldn't show the results", description: errorText(e), color: "error" }));
 
@@ -56,12 +61,25 @@ const stop = watch(runs, (list) => {
   if (last?.status === "succeeded" && last.revision === revision.value) showResults(last.id);
 }, { immediate: true });
 
+watch(runs, (list) => {
+  if (!list) return;
+  const before = running.value;
+  running.value = list.find((run) => run.status === "running")?.id ?? null;
+  if (before && before !== running.value && list.find((run) => run.id === before)?.status === "succeeded") showResults(before);
+}, { immediate: true });
+// The panel says at once when a run ends. This is for when it is closed, shows another run or loses its connection.
+watch(running, (run, _, onCleanup) => {
+  if (!run) return;
+  const timer = setInterval(() => refreshRuns(), POLL_MS);
+  onCleanup(() => clearInterval(timer));
+}, { immediate: true });
+
 async function run() {
-  if (isStarting.value || isRunning.value) return;
+  if (isLocked.value) return;
   isStarting.value = true;
   try {
     if (!(await definition.flush())) return;
-    runId.value = (await $fetch<{ id: string }>(`/api/definitions/${id}/run`, { method: "POST" })).id;
+    running.value = runId.value = (await $fetch<{ id: string }>(`/api/definitions/${id}/run`, { method: "POST" })).id;
     isPanelOpen.value = true;
     await refreshRuns();
   } catch (e) {
@@ -70,11 +88,9 @@ async function run() {
     isStarting.value = false;
   }
 }
-async function ended(run: { id: string; status: string }) {
-  // Older runs report their end too when you open them; only a run of this moment changes the canvas.
-  const isNew = runs.value?.find((item) => item.id === run.id)?.status === "running";
-  await refreshRuns();
-  if (isNew && run.status === "succeeded") await showResults(run.id);
+function showRun() {
+  runId.value = running.value;
+  isPanelOpen.value = true;
 }
 
 // ---- Leaving ---------------------------------------------------------------------------------------------------
@@ -92,15 +108,14 @@ function download() {
   <div class="flex h-dvh flex-col">
     <header class="flex flex-wrap items-center gap-2 border-b-2 border-(--outline) bg-default px-3 py-2">
       <UButton to="/" icon="i-lucide-arrow-left" color="neutral" variant="ghost" aria-label="Back to definitions" />
-      <UInput :model-value="name" variant="ghost" class="w-56" :ui="{ base: 'font-semibold text-highlighted text-base' }" aria-label="Name" maxlength="200" @change="definition.rename(($event.target as HTMLInputElement).value)" />
+      <UInput :model-value="name" variant="ghost" class="w-56" :ui="{ base: 'font-semibold text-highlighted text-base' }" aria-label="Name" maxlength="200" :disabled="isLocked" @change="definition.rename(($event.target as HTMLInputElement).value)" />
       <span class="w-16 text-sm" :class="state === 'conflict' || state === 'error' ? 'text-error' : 'text-muted'" role="status">{{ saveLabel }}</span>
       <div class="ml-auto flex flex-wrap items-center gap-2">
-        <USelect v-model="editorVersion" icon="i-lucide-git-commit-horizontal" class="w-48" :content="{ align: 'end' }" :ui="{ content: 'min-w-72' }" aria-label="Editor version" :items="editors.versions.map((version) => ({ label: version.label, description: version.description, value: version.id }))" />
-        <USelect v-model="workspaceId" icon="i-lucide-blocks" class="w-56" aria-label="Workspace" :items="workspaces?.map((workspace) => ({ label: workspace.name, value: workspace.id })) ?? []" />
+        <USelect v-model="workspaceId" icon="i-lucide-blocks" class="w-56" aria-label="Workspace" :disabled="isLocked" :items="workspaces?.map((workspace) => ({ label: workspace.name, value: workspace.id })) ?? []" />
         <UTooltip text="Download as a NodePen file"><UButton icon="i-lucide-download" color="neutral" variant="ghost" aria-label="Download as a NodePen file" @click="download" /></UTooltip>
         <ColorModeButton />
         <UTooltip text="Runs and results"><UButton icon="i-lucide-panel-right" color="neutral" variant="ghost" active-variant="soft" :active="isPanelOpen" aria-label="Runs and results" :aria-expanded="isPanelOpen" @click="isPanelOpen = !isPanelOpen" /></UTooltip>
-        <UButton label="Run" icon="i-lucide-play" :loading="isStarting || isRunning" class="mb-1" @click="run" />
+        <UButton label="Run" icon="i-lucide-play" :loading="isLocked" class="mb-1" @click="run" />
       </div>
     </header>
 
@@ -125,21 +140,25 @@ function download() {
     />
 
     <div class="flex min-h-0 flex-1">
-      <EditorFrame
-        v-if="templates"
-        class="min-w-0 flex-1"
-        :version="editorVersion"
-        :document
-        :templates
-        :solution
-        :dark="mode.value === 'dark'"
-        :theme="editorTheme"
-        @change="definition.change"
-        @undo="definition.undo"
-        @redo="definition.redo"
-        @run="run"
-        @script="toast.add({ title: 'There is no script editor yet', description: 'Scripts can be run, but their code can only be changed in the NodePen file.' })"
-      />
+      <!-- NodePen has one store per page, so there can only be one editor here. See lat.md/editors.md. -->
+      <div v-if="templates" class="relative min-w-0 flex-1">
+        <NodePenEditor
+          :document="(document as unknown as Document)"
+          :templates="(templates as unknown as EditorTemplate[])"
+          :solution="(solution as unknown as DocumentSolutionData | null)"
+          :panels="['info', 'controls', 'library']"
+          :editable="!isLocked"
+          @update:document="definition.change($event as unknown as NodePenDocument)"
+          @undo="definition.undo"
+          @redo="definition.redo"
+          @run="run"
+          @edit-script="toast.add({ title: 'There is no script editor yet', description: 'Scripts can be run, but their code can only be changed in the NodePen file.' })"
+        />
+        <div v-if="isLocked" class="absolute top-4 left-1/2 flex -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-full border-2 border-(--outline) bg-default px-4 py-1.5 text-sm" role="status">
+          <UIcon name="i-lucide-lock" class="size-4" /> Locked while it runs
+          <UButton v-if="running && !isPanelOpen" label="Show run" size="xs" color="neutral" variant="link" class="p-0" @click="showRun" />
+        </div>
+      </div>
       <div v-else class="flex-1" />
       <aside v-if="isPanelOpen" class="w-96 shrink-0 space-y-4 overflow-y-auto border-l-2 border-(--outline) bg-default p-4 max-md:absolute max-md:inset-y-0 max-md:right-0 max-md:z-10" aria-label="Runs and results">
         <div class="flex items-center gap-2">
@@ -154,7 +173,7 @@ function download() {
           <UTooltip text="All runs, with their cost"><UButton :to="`/definitions/${id}/runs`" icon="i-lucide-table-2" color="neutral" variant="ghost" class="ml-auto" aria-label="All runs, with their cost" /></UTooltip>
           <UButton icon="i-lucide-x" color="neutral" variant="ghost" aria-label="Close" @click="isPanelOpen = false" />
         </div>
-        <RunDetails v-if="runId" :key="runId" :run-id="runId" @ended="ended" />
+        <RunDetails v-if="runId" :key="runId" :run-id="runId" @ended="refreshRuns()" />
         <p v-else class="text-sm text-muted">Press Run to solve this definition on Rhino Compute.</p>
         <p v-if="skipped" class="text-sm text-muted">{{ skipped }} {{ skipped === 1 ? "object has" : "objects have" }} no 3D preview.</p>
       </aside>

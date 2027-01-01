@@ -1,5 +1,10 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "nuxtjs",
-  "buildCommand": "pnpm run build:vercel"
+  "buildCommand": "pnpm run build:vercel",
+  "git": {
+    "deploymentEnabled": {
+      "claude/project-thread-9keph7": false
+    }
+  }
 }
