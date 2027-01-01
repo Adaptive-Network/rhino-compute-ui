@@ -48,6 +48,12 @@ async function removePerson(person: { email: string; name: string; hasJoined: bo
   await attempt("Couldn't remove them", () => send("/people", "DELETE", { email: person.email }));
 }
 
+// ---- Streams --------------------------------------------------------------------------------------------
+const NONE = "none";
+const streams = computed(() => cohort.value?.streams ?? []);
+const streamChoices = computed(() => [{ value: NONE, label: "No stream" }, ...streams.value.map(({ id, name }) => ({ value: id, label: name }))]);
+const setStream = (person: { email: string }, value: string) => attempt("Couldn't change the stream", () => send("/people", "PUT", { email: person.email, streamId: value === NONE ? null : value }));
+
 // ---- The link -------------------------------------------------------------------------------------------
 const link = computed(() => (cohort.value?.joinCode ? `${window.location.origin}/join/${cohort.value.joinCode}` : ""));
 const setLink = (isOn: boolean) => attempt("Couldn't change the link", () => send("/link", "PUT", { isOn }));
@@ -88,7 +94,7 @@ const addInstructor = async () => { if (await attempt("Couldn't add them", () =>
         <h2 class="text-lg font-semibold text-highlighted">Class list</h2>
         <UButton label="Add students" icon="i-lucide-user-plus" @click="isAdding = true" />
       </div>
-      <ClassListForm v-model:open="isAdding" :cohort-id="id" @saved="refresh()" />
+      <ClassListForm v-model:open="isAdding" :cohort-id="id" :streams="streams" @saved="refresh()" />
       <UAlert v-if="blocked" color="warning" variant="subtle" :title="blocked === 1 ? '1 student can\'t sign in yet' : `${blocked} students can't sign in yet`" description="Ask who runs this app to add their addresses, or your school's whole domain, to ALLOWED_EMAILS." />
       <ul v-if="people.length" class="node-card divide-y divide-default">
         <li v-for="person in people" :key="person.email" class="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2">
@@ -96,12 +102,15 @@ const addInstructor = async () => { if (await attempt("Couldn't add them", () =>
             <p class="truncate font-medium text-highlighted">{{ person.name || person.email }}</p>
             <p v-if="person.name" class="truncate text-sm text-muted">{{ person.email }}</p>
           </div>
+          <USelect v-if="streams.length" :model-value="person.streamId ?? NONE" :items="streamChoices" :disabled="isBusy" size="sm" class="w-40" :aria-label="`Stream of ${person.name || person.email}`" @update:model-value="(value) => setStream(person, value as string)" />
           <UBadge v-bind="statusOf(person)" variant="subtle" />
           <UButton icon="i-lucide-user-minus" color="neutral" variant="ghost" class="max-sm:ml-auto" :aria-label="`Remove ${person.name || person.email}`" @click="removePerson(person)" />
         </li>
       </ul>
       <p v-else class="node-card px-6 py-12 text-center text-muted">Nobody is on the list yet. Add students, or share a join link.</p>
     </section>
+
+    <CohortStreams v-if="cohort.hasStreams && (cohort.canManage || streams.length)" :cohort-id="id" :streams="streams" :people="people" :can-manage="cohort.canManage" @changed="refresh()" />
 
     <section class="space-y-4">
       <div class="space-y-1">

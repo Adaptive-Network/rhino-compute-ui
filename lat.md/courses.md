@@ -66,7 +66,7 @@ Opening a step with an editor gives the student their own copy of the starting d
 
 Work is a definition with a step and a learner. It is in the workspace of the instructor, so it runs with the right plugins. The student pays for its runs, see [[workspaces#Workspaces#Who pays]]. When the step or its starting definition moves to another workspace, [[server/utils/courses.ts#moveWork]] moves the work too. It can only move within the same organisation, and not by someone who doesn't teach the course ([[server/utils/courses.ts#usesOf]]).
 
-Only the student can change or run their work. The instructor can open it to look and comment ([[live]]), and so can those of the student's cohort ([[cohorts#Cohorts#Who teaches one]]). Colleagues who share the workspace can't. It isn't among anyone's own definitions, since it belongs with the course. Instructors can try their own step the same way, without being counted as a student.
+Only the student can change or run their work. The instructor can open it to look and comment ([[live]]), and so can those of the student's cohort ([[cohorts#Cohorts#Who teaches one]]) and the tutor of their stream ([[cohorts#Cohorts#Streams]]). Colleagues who share the workspace can't. It isn't among anyone's own definitions, since it belongs with the course. Instructors can try their own step the same way, without being counted as a student.
 
 Students never read the instructor's workspace or starting definition as such. The server reads those for them, after it has checked the step.
 
@@ -142,7 +142,7 @@ How long a student works on a step is measured, not taken from when they opened 
 
 The instructor sees how the course does: who joined, finished and is still active, the time per lesson and step, the runs and how many failed, and what the compute took and cost.
 
-Students and insights can be narrowed to one cohort ([[cohorts]]). Everything is about students who joined, so an instructor's own tries don't count. The average time of a lesson is over those who did all its steps. "Stopped here" counts quiet students, who did nothing for a week, at the step where they would go on.
+Students and insights can be narrowed to one cohort or stream ([[cohorts]]). Everything is about students who joined, so an instructor's own tries don't count. The average time of a lesson is over those who did all its steps. "Stopped here" counts quiet students, who did nothing for a week, at the step where they would go on.
 
 [[server/utils/course-insights.ts#courseUse]] gives the compute time and cost of each student, so that heavy use stands out. It covers their runs in this course only, never what they do elsewhere. Policies hide other people's spend, so the server reads it as itself, after checking who teaches the course. Deleting a step takes its runs out of these numbers, but not out of the student's own spend.
 

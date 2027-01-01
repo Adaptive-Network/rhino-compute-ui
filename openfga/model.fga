@@ -52,11 +52,12 @@ type course
 
     # Whoever loses the role of instructor there loses their courses and cohorts too.
     define instructor_there: instructor from app or can_add_content from organisation
+    define member_there: member from organisation
     define active_teacher: teacher and instructor_there
     define student_there: student from app or student from organisation
 
     define can_edit: active_teacher or admin from app or can_manage from organisation
-    define can_view: audience or can_edit or can_teach from cohort or can_join
+    define can_view: audience or can_edit or can_teach from cohort or has_tutor from cohort or can_join
     # Taking it: joining, and everything after that. A cohort's students need no role there.
     define can_join: (audience and student_there) or (student from cohort and published)
 
@@ -64,8 +65,20 @@ type course
 type cohort
   relations
     define course: [course]
+    define stream: [stream]
     define instructor: [user]
     define student: [user]
 
     # Its class list, and the progress and work of its students. Who can edit the course can do this in all its cohorts.
     define can_teach: instructor and instructor_there from course
+    define has_tutor: can_teach from stream
+    define member_there: member_there from course
+
+# A group of a cohort's students with one tutor. Only educational organisations have them.
+type stream
+  relations
+    define cohort: [cohort]
+    define tutor: [user]
+
+    # The progress and work of its students. Any member of the organisation can be a tutor, and whoever leaves it can't.
+    define can_teach: tutor and member_there from cohort

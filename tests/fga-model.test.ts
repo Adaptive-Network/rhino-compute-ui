@@ -71,6 +71,20 @@ it("lets a course be changed by its instructor and admins, and taken by those it
   expect(await who("can_join", "course:draft")).toEqual([]);
 });
 
+// @lat: [[tests#Tests#Permissions#Streams]]
+it("gives a tutor only their stream, and lets them see its course", async () => {
+  await writeTuples(store, [
+    tuple("course:draft", "course", "cohort:term"), tuple("cohort:term", "cohort", "course:draft"), tuple("colleague", "instructor", "cohort:term"),
+    ...[["one", "pupil"], ["two", "stranger"]].flatMap(([id, tutor]) => [tuple("cohort:term", "cohort", `stream:${id}`), tuple(`stream:${id}`, "stream", "cohort:term"), tuple(tutor!, "tutor", `stream:${id}`)]),
+  ], []);
+  expect(await who("can_teach", "stream:one")).toEqual(["pupil"]);
+  // Who isn't a member of the organisation has no say, also if they are noted as the tutor.
+  expect(await who("can_teach", "stream:two")).toEqual([]);
+  expect(await who("can_teach", "cohort:term")).toEqual(["colleague"]);
+  expect(await who("can_view", "course:draft")).toEqual(["root", "owner", "admin", "teacher", "colleague", "pupil"]);
+  expect(await who("can_edit", "course:draft")).toEqual(["root", "owner", "admin", "teacher"]);
+});
+
 // @lat: [[tests#Tests#Permissions#Losing a role]]
 it("takes away with a role all that came from it, at once", async () => {
   const lists = async (user: string) => [await listObjects(store, `user:${user}`, "can_edit", "course"), await listObjects(store, `user:${user}`, "can_use", "workspace")].map((ids) => ids.sort());

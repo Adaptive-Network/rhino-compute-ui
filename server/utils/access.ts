@@ -3,7 +3,7 @@ import { and, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import type { H3Event } from "h3";
 import type { AnyPgColumn, PgTable } from "drizzle-orm/pg-core";
 import { type Db, useDb } from "../db/index";
-import { type AccessList, appUser, cohorts, courses, definitions, organisations, runs, users, workspaces } from "../db/schema";
+import { type AccessList, appUser, cohorts, courses, definitions, organisations, runs, streams, users, workspaces } from "../db/schema";
 import { defaultTemplates } from "../db/templates";
 import { check, fgaUrl, listObjects } from "../fga/client";
 import { syncedStore } from "../fga/sync";
@@ -93,6 +93,7 @@ const QUESTIONS: Record<AccessList, [relation: string, type: string, table: () =
   courses_view: ["can_view", "course", () => courses],
   courses_join: ["can_join", "course", () => courses],
   cohorts_teach: ["can_teach", "cohort", () => cohorts],
+  streams_teach: ["can_teach", "stream", () => streams],
 };
 
 /** Without accounts there is one user, who may do everything, and no OpenFGA to ask. */

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ConfirmDelete } from "#components";
-import { ORGANISATION_ROLES, type OrganisationRoleChoice } from "#shared/roles";
+import { ORGANISATION_ROLES, ORGANISATION_TYPES, type OrganisationRoleChoice, type OrganisationType } from "#shared/roles";
 
 const id = useRoute().params.id as string;
 const url = `/api/organisations/${id}` as string;
@@ -49,6 +49,9 @@ async function invite() {
 }
 const withdraw = (invitation: string) => attempt("Couldn't take it back", () => $fetch<unknown>(`/api/invitations/${invitation}` as string, { method: "DELETE" }));
 
+const types = Object.entries(ORGANISATION_TYPES).map(([value, rest]) => ({ value: value as OrganisationType, ...rest }));
+const setType = (type: OrganisationType) => attempt("Couldn't change the type", () => $fetch<unknown>(url, { method: "PUT", body: { type } }));
+
 const isRenaming = ref(false);
 const name = ref("");
 async function rename() {
@@ -73,7 +76,7 @@ async function leaveFor(action: "Leave" | "Delete") {
   <div v-if="organisation" class="space-y-10">
     <header class="flex flex-wrap items-center gap-2">
       <div class="mr-auto">
-        <h1 class="text-2xl font-semibold text-highlighted">{{ organisation.name }}</h1>
+        <h1 class="flex items-center gap-3 text-2xl font-semibold text-highlighted">{{ organisation.name }} <UBadge v-if="organisation.type === 'education'" :label="ORGANISATION_TYPES.education.label" color="neutral" variant="subtle" /></h1>
         <p class="text-muted">{{ organisation.role ? `You are ${/^[aeiou]/i.test(organisation.role) ? "an" : "a"} ${ORGANISATION_ROLES[organisation.role].label.toLowerCase()} here` : "You aren't a member, but manage it as an admin of the app" }}</p>
       </div>
       <UButton v-if="organisation.canManage" label="Rename" icon="i-lucide-pencil" color="neutral" variant="ghost" @click="((name = organisation.name), (isRenaming = true))" />
@@ -112,6 +115,14 @@ async function leaveFor(action: "Leave" | "Delete") {
         </ul>
       </section>
     </template>
+
+    <section v-if="organisation.canChangeType" class="space-y-4">
+      <div class="space-y-1">
+        <h2 class="text-lg font-semibold text-highlighted">Type</h2>
+        <p class="text-muted">Only admins of the app can change this.</p>
+      </div>
+      <URadioGroup :model-value="organisation.type" :items="types" aria-label="Type" @update:model-value="(value) => setType(value as OrganisationType)" />
+    </section>
 
     <UModal v-model:open="isRenaming" title="Rename organisation" description="Everyone in it sees the new name.">
       <template #body>

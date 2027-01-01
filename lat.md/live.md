@@ -24,7 +24,7 @@ Instructor and student can both comment, answer, and resolve or reopen a comment
 
 A comment belongs to the nodes that were selected, or to the whole script without any. It holds their ids and no places, because dragging and arranging moves nodes ([[editors#Editors#Arranging]]). When all of its nodes are deleted it stays in the panel.
 
-The policies of `definitions` decide who can read and write comments: the student whose work it is, and who teaches the course or the student's cohort ([[cohorts#Cohorts#Who teaches one]]). Classmates and colleagues can't.
+The policies of `definitions` decide who can read and write comments: the student whose work it is, and who teaches the course, the student's cohort ([[cohorts#Cohorts#Who teaches one]]) or their stream ([[cohorts#Cohorts#Streams]]). Classmates and colleagues can't.
 
 ## On the canvas
 

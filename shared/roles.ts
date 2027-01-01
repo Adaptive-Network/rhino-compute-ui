@@ -19,6 +19,13 @@ export const canLearn = (roles: Role[]) => roles.includes("student");
 export const roleChoiceOf = (roles: Role[]): RoleChoice =>
   isAdminRole(roles) ? "admin" : roles.includes("instructor") ? (roles.includes("student") ? "both" : "instructor") : "student";
 
+/** What an organisation is for, which decides what it can use. */
+export const ORGANISATION_TYPES = {
+  general: { label: "General", description: "An office or team" },
+  education: { label: "Educational", description: "A university or school. Its cohorts can have streams, each with a tutor" },
+} as const;
+export type OrganisationType = keyof typeof ORGANISATION_TYPES;
+
 /** What someone is in one organisation. An owner can do all that an admin can, and make others owners. */
 export type OrganisationRole = "owner" | "admin" | "instructor" | "student";
 export const ORGANISATION_ROLES = {

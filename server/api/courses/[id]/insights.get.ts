@@ -1,6 +1,6 @@
-/** How a course does, for its instructor, or a cohort of it with `?cohortId=`. */
+/** How a course does, for its instructor, or a part of its students with `?cohortId=` or `?streamId=`. */
 export default defineEventHandler(async (event) => {
   requireUser(event);
-  const { courseId, cohortId } = await taughtClass(event, uuidParam(event), getQuery(event).cohortId);
-  return courseInsights(courseId, cohortId);
+  const { courseId, ...group } = await taughtClass(event, uuidParam(event), getQuery(event));
+  return courseInsights(courseId, group);
 });

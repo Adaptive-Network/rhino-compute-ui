@@ -8,11 +8,25 @@ A student takes a course in at most one cohort, which is noted on their enrolmen
 
 Whoever can change a course manages all its cohorts. Other instructors can be added to a single cohort, without getting a say in the course.
 
-They see its students only, with their work and spend, keep its class list and link, and can look at every step. They can compare work with the finished version too, without opening that script itself.
+They see its students only, with their work and spend, keep its class list and link, sort them into [[cohorts#Cohorts#Streams]], and can look at every step. They can compare work with the finished version too, without opening that script itself.
 
 They have to be instructors already, in the app or in the course's organisation, and lose their cohorts with that role. Only who can change the course changes a cohort's name, dates and instructors.
 
 OpenFGA says which cohorts someone teaches, as the list `cohorts_teach` ([[organisations#Organisations#One set of rules]]). The policies use it beside the courses they can change. Numbers about students are read as the server itself, so [[server/utils/cohorts.ts#taughtClass]] first checks whose they are. An admin of the app sees cohorts and progress, but not work, as everywhere.
+
+## Streams
+
+A stream is a group of a cohort's students with one tutor, such as a tutorial on Monday. Only courses of an educational organisation have them ([[organisations#Organisations#Type]]).
+
+Whoever can change the course makes streams and picks their tutors. A tutor can be any member of the organisation with any role, so an older student can be one without getting a say in shared workspaces. They lose the stream when they leave the organisation.
+
+A tutor sees the students of their own stream only: progress, work, spend, live sessions and comments ([[live]]). They can look at every step and compare work with the finished version, but keep neither the class list nor the link. Instructors of the cohort and the course see every stream.
+
+A student is in one stream or in none. It is on the class list, so it can be chosen before they join, by hand or from a column called stream, tutorial, group or section. [[server/utils/cohorts.ts#setStream]] also copies it to their enrolment, where the policies find it.
+
+Nobody can be a tutor in a course that they take, since tutors see what differs from the finished version. [[server/utils/cohorts.ts#saveStream]] and joining both check that. Students of a cohort that has ended can become tutors.
+
+OpenFGA says which streams someone tutors, as the list `streams_teach`. Deleting a stream leaves its students in the cohort.
 
 ## Class list
 

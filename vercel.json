@@ -12,6 +12,7 @@
   "rewrites": [{ "source": "/(.*)", "destination": { "service": "app" } }],
   "git": {
     "deploymentEnabled": {
+      "claude/streams-1798829974": false,
       "claude/project-thread-25k1oj": false,
       "claude/project-thread-9keph7": false,
       "claude/project-thread-egu0mx": false,

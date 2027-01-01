@@ -8,8 +8,9 @@ export default defineEventHandler(async (event) => {
   const { organisations, members, invitations, users } = tables;
   const canManage = (await accessOf(event)).organisations_manage.includes(id);
   const canChangeOwners = canManage && (await isAllowedTo(event, "can_change_owners", `organisation:${id}`));
+  const canChangeType = canManage && (await isAllowedTo(event, "admin", "app:main"));
   const found = await asUser(event, async (db) => {
-    const [organisation] = await db.select({ id: organisations.id, name: organisations.name, roles: members.roles }).from(organisations)
+    const [organisation] = await db.select({ id: organisations.id, name: organisations.name, type: organisations.type, roles: members.roles }).from(organisations)
       .leftJoin(members, and(eq(members.organisationId, organisations.id), eq(members.userId, user.id))).where(eq(organisations.id, id));
     if (!organisation) throw notFound("Organisation");
     if (!canManage) return { organisation, people: [], invited: [] };
@@ -20,5 +21,5 @@ export default defineEventHandler(async (event) => {
   });
   const withRole = <T extends { roles: typeof members.$inferSelect.roles }>({ roles, ...row }: T) => ({ ...row, role: organisationRoleOf(roles) });
   const { roles, ...organisation } = found.organisation;
-  return { ...organisation, role: roles && organisationRoleOf(roles), canManage, canChangeOwners, members: found.people.map((row) => ({ ...withRole(row), isMe: row.id === user.id })), invitations: found.invited.map(withRole) };
+  return { ...organisation, role: roles && organisationRoleOf(roles), canManage, canChangeOwners, canChangeType, members: found.people.map((row) => ({ ...withRole(row), isMe: row.id === user.id })), invitations: found.invited.map(withRole) };
 });

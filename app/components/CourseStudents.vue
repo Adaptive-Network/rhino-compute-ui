@@ -2,8 +2,8 @@
 import { type CourseItem, isQuiet, lessonsIn } from "#shared/courses";
 
 /** How far each student is, what they used, and links to what they made. */
-const props = defineProps<{ courseId: string; tree: CourseItem[]; dailyRuns: number; cohortId?: string }>();
-const { data: students, error, refresh } = useFetch(`/api/courses/${props.courseId}/students`, { query: { cohortId: props.cohortId }, key: `students-${props.courseId}-${props.cohortId ?? "all"}`, getCachedData: () => undefined });
+const props = defineProps<{ courseId: string; tree: CourseItem[]; dailyRuns: number; cohortId?: string; streamId?: string }>();
+const { data: students, error, refresh } = useFetch(`/api/courses/${props.courseId}/students`, { query: { cohortId: props.cohortId, streamId: props.streamId }, key: `students-${props.courseId}-${props.streamId ?? props.cohortId ?? "all"}`, getCachedData: () => undefined });
 // Who is working now changes while an instructor looks.
 const timer = setInterval(() => document.hidden || refresh(), 20_000);
 onScopeDispose(() => clearInterval(timer));
@@ -29,6 +29,9 @@ const rows = computed(() => students.value?.map((student) => {
   compute: b.use.computeMs - a.use.computeMs,
   active: +new Date(b.lastActiveAt) - +new Date(a.lastActiveAt),
 })[sort.value]));
+/** Without what is the same for everyone shown. */
+const detailsOf = (row: { name: string | null; email: string | null; cohort: string | null; stream: string | null }) =>
+  [row.name && row.email, !props.cohortId && !props.streamId && row.cohort, !props.streamId && row.stream].filter(Boolean).join(", ");
 const open = ref<string | null>(null);
 const icons = { new: "i-lucide-circle", started: "i-lucide-circle-dot", done: "i-lucide-circle-check" };
 const states = { new: "not started", started: "started", done: "done" };
@@ -50,7 +53,7 @@ const states = { new: "not started", started: "started", done: "done" };
           <tbody class="divide-y divide-default">
             <template v-for="row in rows" :key="row.id">
               <tr class="tabular-nums [&>td]:px-4 [&>td]:py-2">
-                <td><span class="font-medium text-highlighted">{{ row.name || (row.email ?? "Unknown") }}</span><span v-if="row.name || (row.cohort && !cohortId)" class="block text-muted">{{ [row.name && row.email, !cohortId && row.cohort].filter(Boolean).join(", ") }}</span></td>
+                <td><span class="font-medium text-highlighted">{{ row.name || (row.email ?? "Unknown") }}</span><span v-if="detailsOf(row)" class="block text-muted">{{ detailsOf(row) }}</span></td>
                 <td class="whitespace-nowrap">{{ row.doneCount }} of {{ stepCount }}</td>
                 <td class="whitespace-nowrap text-right"><UBadge v-if="row.use.runsToday >= dailyRuns" :label="`${row.use.runsToday}, at the limit`" color="warning" variant="subtle" /><template v-else>{{ row.use.runsToday }}</template></td>
                 <td class="text-right">{{ row.use.runs }}</td>

@@ -8,6 +8,14 @@ Members, workspaces and courses. A workspace or course belongs to an organisatio
 
 Someone can be in several organisations, with other roles in each. Their own workspace and the app's public courses are apart from all of them. An organisation that still has courses or workspaces can't be deleted, so nobody loses the work of others by accident.
 
+## Type
+
+An organisation is general or educational ([[shared/roles.ts#ORGANISATION_TYPES]]). Only an educational one, such as a university, has streams with tutors in its cohorts ([[cohorts#Cohorts#Streams]]).
+
+Admins of the app choose it, because it decides what an organisation can use. It can't go back to general while there are streams, so that no tutor loses students unnoticed.
+
+It is a column of our own table, and not a setting of whoever handles sign-in.
+
 ## Members
 
 An admin of the app makes an organisation and is its first owner. Owners and admins invite others by address, as owner, admin, instructor, student, or instructor and student ([[shared/roles.ts#ORGANISATION_ROLES]]).
@@ -27,7 +35,7 @@ An invitation waits in the app until the person with that address signs in and a
 
 `openfga/model.fga` holds all rules, as relations such as "a course can be edited by its active teacher, or by who manages its organisation". Neither a route nor a policy repeats them.
 
-[[server/utils/access.ts#accessOf]] asks OpenFGA once per request which organisations, workspaces and courses the user can reach, in eight lists. [[server/utils/access.ts#asUser]] puts them in settings of the transaction, and the policies compare rows with those ([[accounts#Accounts#Row-level security]]). So a list needs one query instead of a check for each row, and Postgres still holds back what a query forgets to filter.
+[[server/utils/access.ts#accessOf]] asks OpenFGA once per request which organisations, workspaces and courses the user can reach, in nine lists. [[server/utils/access.ts#asUser]] puts them in settings of the transaction, and the policies compare rows with those ([[accounts#Accounts#Row-level security]]). So a list needs one query instead of a check for each row, and Postgres still holds back what a query forgets to filter.
 
 Chapters, lessons, steps, definitions and runs aren't in OpenFGA. They follow their course or workspace, which the database knows already. That a student joined is a row too: OpenFGA says who may join.
 
