@@ -2,7 +2,7 @@
 // write and sandbox call is a step. They pass ids and names, never documents, because everything a step takes or
 // returns is stored in the run's history.
 import { FatalError, getWritable, sleep } from "workflow";
-import type { LibraryTemplate } from "../../shared/editor-protocol.ts";
+import type { LibraryTemplate } from "../../shared/nodepen.ts";
 import type { Package, RunEvent, RunTimings, SolveOutput } from "../../shared/runs.ts";
 import { readLibraryLocally, solveLocally } from "../compute/local.ts";
 import { baseName, imageName, runName } from "../compute/policy.ts";

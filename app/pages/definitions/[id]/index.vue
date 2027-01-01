@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import type { NodeTemplate } from "#shared/editor-protocol";
-import { editorVariables, highlightOf } from "#shared/themes";
-import editors from "~~/editors/versions.json";
+import type { Document, DocumentSolutionData, NodeTemplate as EditorTemplate } from "@adaptive-network/nodepen-core";
+import type { NodePenDocument, NodeTemplate } from "#shared/nodepen";
+import { highlightOf } from "#shared/themes";
 
 definePageMeta({ layout: false });
 const id = useRoute().params.id as string;
@@ -11,14 +11,14 @@ const mode = useColorMode();
 const { data: loaded, error: loadError } = await useFetch(`/api/definitions/${id}`, { key: `definition-${id}`, getCachedData: () => undefined });
 if (!loaded.value) throw createError({ statusCode: loadError.value?.status ?? 500, statusMessage: errorText(loadError.value), fatal: true });
 const definition = useDefinition(loaded.value as unknown as Parameters<typeof useDefinition>[0]);
-const { document, name, editorVersion, workspaceId, revision, state, error } = definition;
-useHead({ title: name });
+const { document, name, workspaceId, revision, state, error } = definition;
+// NodePen has its own class for dark mode. Its colours come from the variables that the page's theme puts on <html>.
+useHead({ title: name, htmlAttrs: { class: () => (mode.value === "dark" ? "np-theme-dark" : undefined) } });
 
-// ---- Workspace and editor version -------------------------------------------------------------------------
+// ---- Workspace --------------------------------------------------------------------------------------------
 const { data: workspaces } = await useFetch("/api/workspaces", { key: "workspaces" });
 const { themeOf } = useUser();
 const theme = computed(() => themeOf(workspaces.value?.find((workspace) => workspace.id === workspaceId.value)?.theme ?? "user"));
-const editorTheme = computed(() => editorVariables(theme.value, mode.value === "dark"));
 usePageTheme(() => theme.value);
 const templates = shallowRef<NodeTemplate[] | null>(null);
 watch(workspaceId, async (selected) => {
@@ -95,7 +95,6 @@ function download() {
       <UInput :model-value="name" variant="ghost" class="w-56" :ui="{ base: 'font-semibold text-highlighted text-base' }" aria-label="Name" maxlength="200" @change="definition.rename(($event.target as HTMLInputElement).value)" />
       <span class="w-16 text-sm" :class="state === 'conflict' || state === 'error' ? 'text-error' : 'text-muted'" role="status">{{ saveLabel }}</span>
       <div class="ml-auto flex flex-wrap items-center gap-2">
-        <USelect v-model="editorVersion" icon="i-lucide-git-commit-horizontal" class="w-48" :content="{ align: 'end' }" :ui="{ content: 'min-w-72' }" aria-label="Editor version" :items="editors.versions.map((version) => ({ label: version.label, description: version.description, value: version.id }))" />
         <USelect v-model="workspaceId" icon="i-lucide-blocks" class="w-56" aria-label="Workspace" :items="workspaces?.map((workspace) => ({ label: workspace.name, value: workspace.id })) ?? []" />
         <UTooltip text="Download as a NodePen file"><UButton icon="i-lucide-download" color="neutral" variant="ghost" aria-label="Download as a NodePen file" @click="download" /></UTooltip>
         <ColorModeButton />
@@ -125,21 +124,20 @@ function download() {
     />
 
     <div class="flex min-h-0 flex-1">
-      <EditorFrame
-        v-if="templates"
-        class="min-w-0 flex-1"
-        :version="editorVersion"
-        :document
-        :templates
-        :solution
-        :dark="mode.value === 'dark'"
-        :theme="editorTheme"
-        @change="definition.change"
-        @undo="definition.undo"
-        @redo="definition.redo"
-        @run="run"
-        @script="toast.add({ title: 'There is no script editor yet', description: 'Scripts can be run, but their code can only be changed in the NodePen file.' })"
-      />
+      <!-- NodePen has one store per page, so there can only be one editor here. See lat.md/editors.md. -->
+      <div v-if="templates" class="min-w-0 flex-1">
+        <NodePenEditor
+          :document="(document as unknown as Document)"
+          :templates="(templates as unknown as EditorTemplate[])"
+          :solution="(solution as unknown as DocumentSolutionData | null)"
+          :panels="['info', 'controls', 'library']"
+          @update:document="definition.change($event as unknown as NodePenDocument)"
+          @undo="definition.undo"
+          @redo="definition.redo"
+          @run="run"
+          @edit-script="toast.add({ title: 'There is no script editor yet', description: 'Scripts can be run, but their code can only be changed in the NodePen file.' })"
+        />
+      </div>
       <div v-else class="flex-1" />
       <aside v-if="isPanelOpen" class="w-96 shrink-0 space-y-4 overflow-y-auto border-l-2 border-(--outline) bg-default p-4 max-md:absolute max-md:inset-y-0 max-md:right-0 max-md:z-10" aria-label="Runs and results">
         <div class="flex items-center gap-2">

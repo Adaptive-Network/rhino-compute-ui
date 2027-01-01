@@ -1,6 +1,6 @@
 // What workflow steps read and write in the database.
 import { and, asc, eq, isNotNull, isNull, lt, ne, or, sql } from "drizzle-orm";
-import type { LibraryTemplate } from "../../shared/editor-protocol.ts";
+import type { LibraryTemplate } from "../../shared/nodepen.ts";
 import type { RunTimings } from "../../shared/runs.ts";
 import { visibleTemplates } from "../../shared/templates.ts";
 import { useDb } from "../db/index.ts";

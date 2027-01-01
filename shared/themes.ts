@@ -167,9 +167,6 @@ function lookOf(theme: Theme, isDark: boolean): Look | null {
 
 export const highlightOf = (theme: Theme, isDark: boolean) => theme[isDark ? "dark" : "light"]?.buttons ?? themes[theme.preset].highlight;
 
-/** For the editor's page. Empty when it is NodePen's default. */
-export const editorVariables = (theme: Theme, isDark: boolean): Record<string, string> => lookOf(theme, isDark)?.editor ?? {};
-
 /** For the whole page, with the class `themed`, or null for the app's default. */
 export function appVariables(theme: Theme, isDark: boolean): Record<string, string> | null {
   const look = lookOf(theme, isDark);

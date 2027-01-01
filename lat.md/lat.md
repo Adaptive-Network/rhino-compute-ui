@@ -2,7 +2,7 @@ This directory defines the high-level concepts, business logic, and architecture
 
 - [[architecture]] — Goals, components and the decisions behind the design
 - [[accounts]] — Signing in, what belongs to whom, and themes
-- [[editors]] — How several NodePen versions run in one app
+- [[editors]] — The NodePen editor: its package, styles and history
 - [[workspaces]] — Plugins, their components and snapshots, and usage
 - [[storage]] — What is stored, where, and how saving works
 - [[runs]] — What happens from Run to results on the canvas

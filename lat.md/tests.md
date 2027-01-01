@@ -6,7 +6,7 @@ lat:
 
 Vitest covers the logic that can fail silently: result mapping, snapshot claims, uploads, usage, run states, and who can see what. They use PGlite in memory and need no accounts.
 
-The editors and the .NET solver were checked by hand in a browser against the stand-in Compute. No automated test starts a sandbox or a real Rhino, or signs in to the real Neon Auth.
+The editor and the .NET solver were checked by hand in a browser against the stand-in Compute. No automated test starts a sandbox or a real Rhino, or signs in to the real Neon Auth.
 
 ## Results
 
@@ -31,14 +31,6 @@ A brep is drawn with the meshes that the solver added, and counts as skipped whe
 ### Curves and points
 
 Curves become polylines and points keep their coordinates.
-
-## Editor bridge
-
-The part of an editor's page that talks to the app. What it hands to the editor can end up saved over someone's work.
-
-### Results keep edits
-
-An update without a document, such as results or a theme, comes with the last edit and not with the document that was loaded. An undo from the app still replaces it.
 
 ## Snapshots
 

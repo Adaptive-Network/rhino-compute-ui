@@ -1,5 +1,5 @@
 import { eq } from "drizzle-orm";
-import type { NodePenDocument } from "#shared/editor-protocol";
+import type { NodePenDocument } from "#shared/nodepen";
 import { highlightOf, resolveTheme } from "#shared/themes";
 import sample from "../../seed/sample-document.json";
 
@@ -18,7 +18,7 @@ export default defineEventHandler(async (event) => {
   const source = body.document !== undefined ? toDocument(body.document) : body.sample ? sampleIn(highlightOf(resolveTheme(set.theme, user!.theme), false)) : (empty as unknown as NodePenDocument);
   const document = { ...source, id, meta: { ...source.meta, name, language: source.meta?.language ?? set.language } };
   const [definition] = await asUser(event, (db) => db.insert(tables.definitions)
-    .values({ id, name, document, workspaceId: set.id, editorVersion: toEditorVersion(body.editorVersion) })
+    .values({ id, name, document, workspaceId: set.id })
     .returning({ id: tables.definitions.id }));
   return definition;
 });
