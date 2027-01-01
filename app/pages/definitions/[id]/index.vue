@@ -45,7 +45,7 @@ usePage(() => ({
 useHead({ htmlAttrs: { class: () => (mode.value === "dark" ? "np-theme-dark" : undefined) } });
 
 /** Whoever teaches the step can see what differs from its finished version. Students get only the numbers. */
-const canCompare = computed(() => !!step.value?.setup?.solutionId);
+const canCompare = computed(() => !!step.value?.canCompare);
 const matchParts = computed(() => match.value && [
   { label: "Components", ...match.value.parts.components },
   { label: "Connections", ...match.value.parts.connections },
@@ -260,7 +260,7 @@ function download() {
         <CommentsPanel :live="live" :node-name="nodeName" @close="panel = null" @show="findNodes" />
       </aside>
       <aside v-if="panel === 'compare' && canCompare" class="w-96 shrink-0 space-y-4 overflow-y-auto border-l-2 border-(--outline) bg-default p-4 max-md:absolute max-md:inset-y-0 max-md:right-0 max-md:z-10" aria-label="Compared with the finished version">
-        <ScriptDifferences :definition-id="id" :solution-id="step!.setup!.solutionId!" :revision="revision" @find="findNodes([$event])" @close="panel = null" />
+        <ScriptDifferences :definition-id="id" :solution-id="step!.setup?.solutionId ?? null" :revision="revision" @find="findNodes([$event])" @close="panel = null" />
       </aside>
       <aside v-if="isPanelOpen" class="w-96 shrink-0 space-y-4 overflow-y-auto border-l-2 border-(--outline) bg-default p-4 max-md:absolute max-md:inset-y-0 max-md:right-0 max-md:z-10" aria-label="Runs and results">
         <div class="flex items-center gap-2">

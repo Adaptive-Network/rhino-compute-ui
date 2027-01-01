@@ -131,6 +131,16 @@ To help a student while they work, press **Join** beside their step under **Stud
 
 Each run counts towards the spend of who started it, which everyone finds under **Runs**. Builds of the workspace count for the instructor, so press **Build** before students start.
 
+### Run it for a class
+
+1. On the course page, press **Cohorts > New cohort**, and give it a name and, if you like, a first and last day.
+2. Press **Add students** and paste addresses, or open the CSV from your student system. Students find the course after signing in. Or press **Make a link** and share that.
+3. To keep everyone else out, press the pencil beside the course's title and turn off **Students can join on their own**.
+
+**Check:** the class list shows who joined, and who can't sign in yet because `ALLOWED_EMAILS` doesn't have them. For a whole school, add its domain there, such as `@example.edu`.
+
+> **Worth knowing:** `class_list` is keyed by address and `enrolments` by user, because someone can be on a list before they have an account. The two meet when that person, whose address Neon Auth has checked, presses **Join course**.
+
 ## 8. Share with an organisation
 
 1. As an admin, press **Organisations > New organisation**, and invite people by address with a role. No email is sent: they find the invitation in the app, and `ALLOWED_EMAILS` has to let them in.

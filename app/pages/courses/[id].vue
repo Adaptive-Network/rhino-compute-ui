@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ConfirmDelete } from "#components";
+import { cohortState } from "#shared/cohorts";
 import { type CourseItem, nextStep, stepsIn } from "#shared/courses";
 
 const id = useRoute().params.id as string;
@@ -13,7 +14,16 @@ const tree = computed(() => (course.value?.tree ?? []) as CourseItem[]);
 const steps = computed(() => stepsIn(tree.value));
 const doneCount = computed(() => steps.value.filter((step) => step.state === "done").length);
 const next = computed(() => nextStep(steps.value));
-const canOpen = computed(() => course.value?.isEnrolled || course.value?.isTaught);
+const isStaff = computed(() => !!course.value && (course.value.isTaught || course.value.isAssisted));
+/** The student's own, with what its dates mean for them. */
+const state = computed(() => (!isStaff.value && course.value?.cohort ? cohortState(course.value.cohort) : null));
+const canOpen = computed(() => isStaff.value || (course.value?.isEnrolled && state.value !== "upcoming"));
+const { data: cohorts } = await useFetch(`/api/courses/${id}/cohorts`, { key: `cohorts-${id}`, getCachedData: () => undefined, immediate: isStaff.value, default: () => [] });
+/** Who only teaches cohorts sees one of those at a time, and never everyone. */
+const ALL = "all";
+const shown = ref(course.value.isTaught ? ALL : (cohorts.value[0]?.id ?? ALL));
+const cohortId = computed(() => (shown.value === ALL ? undefined : shown.value));
+const choices = computed(() => [...(course.value?.isTaught ? [{ value: ALL, label: "All students" }] : []), ...cohorts.value.map(({ id, name }) => ({ value: id, label: name }))]);
 const isEditing = ref(false);
 const isBusy = ref(false);
 
@@ -39,7 +49,7 @@ async function remove() {
     await navigateTo("/");
   });
 }
-const tabs = [{ label: "Contents", slot: "contents" as const, icon: "i-lucide-list-tree" }, { label: "Students", slot: "students" as const, icon: "i-lucide-users" }, { label: "Insights", slot: "insights" as const, icon: "i-lucide-chart-column" }];
+const tabs = [{ label: "Contents", slot: "contents" as const, icon: "i-lucide-list-tree" }, { label: "Cohorts", slot: "cohorts" as const, icon: "i-lucide-school" }, { label: "Students", slot: "students" as const, icon: "i-lucide-users" }, { label: "Insights", slot: "insights" as const, icon: "i-lucide-chart-column" }];
 </script>
 
 <template>
@@ -56,19 +66,33 @@ const tabs = [{ label: "Contents", slot: "contents" as const, icon: "i-lucide-li
         <UButton icon="i-lucide-trash-2" color="error" variant="ghost" aria-label="Delete course" @click="remove" />
       </div>
       <UButton v-if="!course.isEnrolled && course.canJoin" label="Join course" size="lg" :loading="isBusy" @click="join" />
-      <UButton v-else-if="course.isEnrolled && next" :to="`/steps/${next.id}`" :label="doneCount === steps.length ? 'Look again' : doneCount || next.state === 'started' ? 'Continue' : 'Start'" trailing-icon="i-lucide-arrow-right" size="lg" />
+      <UButton v-else-if="course.isEnrolled && next && canOpen" :to="`/steps/${next.id}`" :label="doneCount === steps.length ? 'Look again' : doneCount || next.state === 'started' ? 'Continue' : 'Start'" trailing-icon="i-lucide-arrow-right" size="lg" />
     </div>
     <CourseForm v-if="course.isTaught" v-model:open="isEditing" :course="course" @saved="refresh()" />
+
+    <UAlert v-if="state === 'upcoming'" color="info" variant="subtle" :title="`${course.cohort!.name} hasn't started yet`" :description="`Steps open then. ${formatDates(course.cohort!)}.`" />
+    <UAlert v-else-if="state === 'ended'" color="neutral" variant="subtle" :title="`${course.cohort!.name} has ended`" description="You can still look at the steps and your work, but not run it." />
+    <p v-else-if="state" class="text-muted">{{ course.cohort!.name }}, {{ formatDates(course.cohort!) }}</p>
 
     <div v-if="course.isEnrolled && steps.length" class="space-y-2">
       <p>{{ doneCount }} of {{ formatSteps(steps.length) }} done</p>
       <UProgress :model-value="doneCount" :max="steps.length" aria-label="Your progress" />
     </div>
 
-    <UTabs v-if="course.isTaught" :items="tabs" variant="link" color="primary" :ui="{ content: 'pt-4' }">
-      <template #contents><CourseTree :course-id="id" :tree="tree" @changed="refresh()" /></template>
-      <template #students><CourseStudents :course-id="id" :tree="tree" :daily-runs="course.dailyRuns" /></template>
-      <template #insights><CourseInsights :course-id="id" /></template>
+    <UTabs v-if="isStaff" :items="tabs" variant="link" color="primary" :ui="{ content: 'pt-4' }">
+      <template #contents>
+        <CourseTree v-if="course.isTaught" :course-id="id" :tree="tree" @changed="refresh()" />
+        <CourseContents v-else :tree="tree" can-open :has-progress="course.isEnrolled" />
+      </template>
+      <template #cohorts><CourseCohorts :course-id="id" :cohorts="cohorts" :can-manage="course.isTaught" /></template>
+      <template #students>
+        <USelect v-if="cohorts.length" v-model="shown" :items="choices" class="mb-4 w-64" aria-label="Cohort" />
+        <CourseStudents :key="shown" :course-id="id" :cohort-id="cohortId" :tree="tree" :daily-runs="course.dailyRuns" />
+      </template>
+      <template #insights>
+        <USelect v-if="cohorts.length" v-model="shown" :items="choices" class="mb-4 w-64" aria-label="Cohort" />
+        <CourseInsights :key="shown" :course-id="id" :cohort-id="cohortId" />
+      </template>
     </UTabs>
     <CourseContents v-else :tree="tree" :can-open="!!canOpen" :has-progress="course.isEnrolled" />
   </div>

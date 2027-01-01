@@ -4,13 +4,15 @@ const { can } = useUser();
 const { places } = useOrganisations();
 const canCreate = computed(() => can.teach.value || places.value.length > 0);
 const { data: courses, error, status } = useCourses();
+/** Loaded by `WaitingCohorts`. */
+const { data: waiting } = useNuxtData<unknown[]>("waiting-cohorts");
 const isCreating = ref(false);
 const sections = computed(() => {
   const list = courses.value ?? [];
   return [
     { title: "Your courses", courses: list.filter((course) => course.isEnrolled) },
-    { title: can.manage.value ? "All courses" : "Courses you teach", courses: list.filter((course) => course.isTaught && !course.isEnrolled) },
-    { title: can.learn.value ? "Courses you can join" : "Other courses", courses: list.filter((course) => !course.isTaught && !course.isEnrolled) },
+    { title: can.manage.value ? "All courses" : "Courses you teach", courses: list.filter((course) => (course.isTaught || course.isAssisted) && !course.isEnrolled) },
+    { title: can.learn.value ? "Courses you can join" : "Other courses", courses: list.filter((course) => !course.isTaught && !course.isAssisted && !course.isEnrolled) },
   ].filter((section) => section.courses.length);
 });
 </script>
@@ -24,6 +26,7 @@ const sections = computed(() => {
     <CourseForm v-model:open="isCreating" @saved="(id) => navigateTo(`/courses/${id}`)" />
     <UAlert v-if="error" color="error" variant="subtle" title="Couldn't load the courses" :description="errorText(error)" />
 
+    <WaitingCohorts />
     <section v-for="section in sections" :key="section.title" class="space-y-4">
       <h2 class="text-lg font-semibold text-highlighted">{{ section.title }}</h2>
       <ul class="grid gap-6 sm:grid-cols-2">
@@ -41,6 +44,6 @@ const sections = computed(() => {
         </li>
       </ul>
     </section>
-    <p v-if="status === 'success' && !sections.length" class="node-card px-6 py-16 text-center text-muted">{{ canCreate ? "Make a course, add lessons, and publish it when it's ready." : "There are no courses yet." }}</p>
+    <p v-if="status === 'success' && !sections.length && !waiting?.length" class="node-card px-6 py-16 text-center text-muted">{{ canCreate ? "Make a course, add lessons, and publish it when it's ready." : "There are no courses yet." }}</p>
   </div>
 </template>

@@ -1,9 +1,9 @@
 // Who is asking, and what is theirs. Definitions, runs and plugins belong to whoever owns their workspace.
-import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import type { H3Event } from "h3";
 import type { AnyPgColumn, PgTable } from "drizzle-orm/pg-core";
 import { type Db, useDb } from "../db/index";
-import { type AccessList, appUser, courses, definitions, organisations, runs, users, workspaces } from "../db/schema";
+import { type AccessList, appUser, cohorts, courses, definitions, organisations, runs, users, workspaces } from "../db/schema";
 import { defaultTemplates } from "../db/templates";
 import { check, fgaUrl, listObjects } from "../fga/client";
 import { syncedStore } from "../fga/sync";
@@ -92,6 +92,7 @@ const QUESTIONS: Record<AccessList, [relation: string, type: string, table: () =
   courses_edit: ["can_edit", "course", () => courses],
   courses_view: ["can_view", "course", () => courses],
   courses_join: ["can_join", "course", () => courses],
+  cohorts_teach: ["can_teach", "cohort", () => cohorts],
 };
 
 /** Without accounts there is one user, who may do everything, and no OpenFGA to ask. */
@@ -127,12 +128,12 @@ export function accessOf(event: H3Event): Promise<Access> {
   }));
 }
 
-/** For what isn't in those lists, such as `can_add_content` of an organisation. */
-export async function isAllowedTo(event: H3Event, relation: string, object: string) {
+/** For what isn't in those lists, such as `can_add_content` of an organisation. About the user, or about `someone` else. */
+export async function isAllowedTo(event: H3Event, relation: string, object: string, someone?: string) {
   const user = requireUser(event);
   if (isAlone(user)) return true;
   const store = await fgaStore();
-  return check(store, { user: `user:${user.id}`, relation, object }).catch((error) => { throw unreachable(error); });
+  return check(store, { user: `user:${someone ?? user.id}`, relation, object }).catch((error) => { throw unreachable(error); });
 }
 
 /** After something was added or changed in this request, for which the lists from before are wrong. */
@@ -164,11 +165,11 @@ export const usableWorkspaces = (db: Db) => db.select({ id: workspaces.id }).fro
 
 /** Definitions that a user may change: their own, and their work on steps. */
 export const editableBy = (db: Db, user: User) => or(and(inArray(definitions.workspaceId, usableWorkspaces(db)), isNull(definitions.learnerId)), eq(definitions.learnerId, user.id));
-/** Those and, for an instructor, the work of their students, which is in the instructor's workspaces. Postgres' policy hides work on the courses of others there. */
-export const visibleTo = (db: Db, user: User) => or(inArray(definitions.workspaceId, usableWorkspaces(db)), eq(definitions.learnerId, user.id));
-/** Runs in the user's workspaces, and of their work on lessons. */
-export const runsOf = (db: Db, user: User) =>
-  or(inArray(runs.workspaceId, usableWorkspaces(db)), inArray(runs.definitionId, db.select({ id: definitions.id }).from(definitions).where(eq(definitions.learnerId, user.id))));
+/** Those and, for an instructor, the work of their students. Postgres' policies hide that of everyone else's. */
+export const visibleTo = (db: Db, _user: User) => or(inArray(definitions.workspaceId, usableWorkspaces(db)), isNotNull(definitions.learnerId));
+/** Runs in the user's workspaces, of their work on lessons, and of the work of their students. */
+export const runsOf = (db: Db, _user: User) =>
+  or(inArray(runs.workspaceId, usableWorkspaces(db)), inArray(runs.definitionId, db.select({ id: definitions.id }).from(definitions).where(isNotNull(definitions.learnerId))));
 
 /** A workspace that the user may work in. Any other is as good as missing. */
 export async function ownWorkspace(event: H3Event, id: string) {

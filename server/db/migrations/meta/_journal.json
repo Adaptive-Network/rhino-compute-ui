@@ -75,8 +75,15 @@
     {
       "idx": 10,
       "version": "7",
-      "when": 1798826318729,
-      "tag": "0010_live_sessions",
+      "when": 1798826353319,
+      "tag": "0010_cohorts",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1798826925687,
+      "tag": "0011_live_sessions",
       "breakpoints": true
     }
   ]

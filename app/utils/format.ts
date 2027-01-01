@@ -1,3 +1,4 @@
+import type { CohortDates } from "#shared/cohorts";
 import type { RunStatus } from "#shared/runs";
 
 export const formatMs = (ms: number | null | undefined) =>
@@ -12,6 +13,13 @@ export function formatAgo(date: string | Date) {
   for (const [unit, size] of [["day", 86400], ["hour", 3600], ["minute", 60]] as const)
     if (Math.abs(seconds) >= size) return relative.format(Math.round(seconds / size), unit);
   return "just now";
+}
+
+const day = new Intl.DateTimeFormat("en", { day: "numeric", month: "short", year: "numeric" });
+/** The days of a cohort. It ends at midnight, so its last day is the one before. */
+export function formatDates({ startsAt, endsAt }: CohortDates) {
+  const [first, last] = [startsAt && day.format(new Date(startsAt)), endsAt && day.format(+new Date(endsAt) - 1)];
+  return first && last ? `${first} to ${last}` : first ? `From ${first}` : last ? `Until ${last}` : "No dates";
 }
 
 export const statusBadge = (status: RunStatus) => ({

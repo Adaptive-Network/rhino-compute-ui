@@ -2,7 +2,7 @@ import { eq, sql } from "drizzle-orm";
 import type { H3Event } from "h3";
 import { beforeAll, expect, it, vi } from "vitest";
 import { useDb } from "../server/db/index";
-import { comments, courses, definitions, enrolments, lessons, presence, steps, users, workspaces } from "../server/db/schema";
+import { cohortInstructors, cohorts, comments, courses, definitions, enrolments, lessons, presence, steps, users, workspaces } from "../server/db/schema";
 import * as access from "../server/utils/access";
 import * as input from "../server/utils/input";
 import { type LiveRequest, toThreads } from "../shared/live";
@@ -63,6 +63,23 @@ it("is for the student and who teaches the course", async () => {
   expect(await refusal(access.asUser(teacher(), (db) => db.insert(comments).values({ definitionId: work, authorId: "student", text: "x" })))).toMatch(/row-level security/);
   await (await useDb()).delete(comments);
   await leave(teacher(), work);
+});
+
+// @lat: [[tests#Tests#Live sessions#Instructors of a cohort]]
+it("is for an instructor of the student's cohort, and not for those of another", async () => {
+  const db = await useDb();
+  const [course] = await db.select({ id: courses.id }).from(courses);
+  const add = async (name: string) => (await db.insert(cohorts).values({ courseId: course!.id, name }).returning())[0]!.id;
+  const [theirs, another] = [await add("A"), await add("B")];
+  await db.update(enrolments).set({ cohortId: theirs }).where(eq(enrolments.userId, "student"));
+  await db.insert(cohortInstructors).values({ cohortId: another, userId: "colleague" });
+  expect(await refusal(meet(colleague(), work, nothing))).toBe("Work not found");
+  await db.insert(cohortInstructors).values({ cohortId: theirs, userId: "colleague" });
+  expect((await meet(colleague(), work, { ...nothing, revision: 0 })).script).toMatchObject({ revision: 1 });
+  const { id } = await addComment(colleague(), work, { text: "Hi", nodeIds: [], parentId: null });
+  await removeComment(colleague(), id);
+  await leave(colleague(), work);
+  await db.delete(cohortInstructors);
 });
 
 // @lat: [[tests#Tests#Live sessions#Seeing each other]]

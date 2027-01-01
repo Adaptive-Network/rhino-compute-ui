@@ -1,4 +1,5 @@
 import type { H3Event } from "h3";
+import { type Classmate, MAX_CLASS, MAX_NAME } from "#shared/class-list";
 import { MAX_DAILY_RUNS } from "#shared/courses";
 import { MAX_COMMENT, MAX_COMMENT_NODES, type Point } from "#shared/live";
 import type { NodePenDocument, NodeTemplate } from "#shared/nodepen";
@@ -101,6 +102,24 @@ export function toOrder(value: unknown, depth = 0): Order[] {
     if (!isObject(item)) throw invalid("The order must be a list of chapters, lessons and steps");
     return { id: toUuid(item.id, "An item"), items: toOrder(item.items ?? [], depth + 1) };
   });
+}
+
+/** A moment, or null for none. */
+export function toDate(value: unknown) {
+  if (value === null) return null;
+  const date = typeof value === "string" && /^\d{4}-\d\d-\d\dT/.test(value) ? new Date(value) : new Date(NaN);
+  if (Number.isNaN(+date)) throw invalid("That isn't a date");
+  return date;
+}
+
+/** Each address once, because Postgres refuses to add the same row twice in one go. */
+export function toClassmates(value: unknown): Classmate[] {
+  if (!Array.isArray(value) || value.length > MAX_CLASS) throw invalid(`Add at most ${MAX_CLASS} people at once`);
+  const people = value.map((item) => {
+    if (!isObject(item)) throw invalid("Each person needs an email address");
+    return { email: toEmail(item.email), name: toText(item.name ?? "", MAX_NAME).trim() };
+  });
+  return [...new Map(people.map((person) => [person.email, person])).values()];
 }
 
 export function toDailyRuns(value: unknown) {

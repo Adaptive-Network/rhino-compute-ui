@@ -7,7 +7,7 @@ import type { OrganisationRole, Role } from "../../shared/roles.ts";
 import type { ComponentFilter, Package, RunKind, RunStatus, RunTimings } from "../../shared/runs.ts";
 
 /** The settings of a transaction that hold ids, see `accessOf` in server/utils/access.ts. */
-export type AccessList = "organisations_view" | "organisations_manage" | "workspaces_use" | "workspaces_manage" | "courses_edit" | "courses_view" | "courses_join";
+export type AccessList = "organisations_view" | "organisations_manage" | "workspaces_use" | "workspaces_manage" | "courses_edit" | "courses_view" | "courses_join" | "cohorts_teach";
 
 const createdAt = timestamp({ withTimezone: true }).notNull().defaultNow();
 const updatedAt = timestamp({ withTimezone: true }).notNull().defaultNow();
@@ -38,7 +38,11 @@ const ofMySpace = (workspaceId: AnyPgColumn) => sql`(${workspaceId} in (select "
 const hasRole = (role: Role) => sql.raw(`(select '${role}' = any(string_to_array(current_setting('app.roles', true), ',')))`);
 /** The rows of `courses` that the user may change. */
 const taughtCourses = allowed("courses_edit");
-const taughtStudents = sql`(select "user_id" from "enrolments" where "course_id" in ${taughtCourses})`;
+/** Cohorts that the user teaches in a course that they may not change. */
+const taughtCohorts = allowed("cohorts_teach");
+const taughtStudents = sql`(select "user_id" from "enrolments" where "course_id" in ${taughtCourses} or "cohort_id" in ${taughtCohorts})`;
+/** Which students that is, in which course. */
+const ofCohortStudent = (userId: AnyPgColumn, stepId: AnyPgColumn) => sql`(${userId}, "course_of_step"(${stepId})) in (select "user_id", "course_id" from "enrolments" where "cohort_id" in ${taughtCohorts})`;
 const myMembers = sql`(select "user_id" from "members" where "organisation_id" in ${allowed("organisations_manage")})`;
 
 /** Students' work that the user can see, as the policies of `definitions` say. Nobody comments on other definitions. */
@@ -53,7 +57,7 @@ export const users = pgTable("users", {
   roles: text().array().$type<Role[]>().notNull().default(["student"]),
   theme: jsonb().$type<Theme>().notNull().default({ preset: "default" }),
   createdAt,
-}, (table) => [own(sql`${table.id} = ${me}`), pgPolicy("taught", { for: "select", to: appUser, using: sql`${hasRole("admin")} or ${table.id} in ${taughtStudents} or ${table.id} in ${myMembers}` })]);
+}, (table) => [own(sql`${table.id} = ${me}`), pgPolicy("taught", { for: "select", to: appUser, using: sql`${hasRole("admin")} or ${table.id} in ${taughtStudents} or ${table.id} in ${myMembers} or ${table.id} in (select "user_id" from "cohort_instructors")` })]);
 
 /** A school or office, whose members share workspaces and courses. Only the server itself changes these three tables. */
 // @lat: [[organisations#Organisations]]
@@ -193,6 +197,7 @@ export const definitions = pgTable("definitions", {
   // function, because the policies of steps look at definitions, and Postgres refuses a circle.
   own(sql`${table.workspaceId} in ${myWorkspaces} and (${table.learnerId} is null or "course_of_step"(${table.stepId}) in ${taughtCourses})`),
   // Only the server itself adds these, see `startWork` in server/utils/courses.ts.
+  pgPolicy("cohort reads", { for: "select", to: appUser, using: ofCohortStudent(table.learnerId, table.stepId) }),
   pgPolicy("learner reads", { for: "select", to: appUser, using: sql`${table.learnerId} = ${me}` }),
   pgPolicy("learner saves", { for: "update", to: appUser, using: sql`${table.learnerId} = ${me}`, withCheck: sql`${table.learnerId} = ${me}` }),
 ]);
@@ -206,6 +211,8 @@ export const courses = pgTable("courses", {
   description: text().notNull().default(""),
   /** Students only see published courses. */
   isPublished: boolean().notNull().default(false),
+  /** Whether students can join on their own. Otherwise they only come through a cohort. */
+  isOpen: boolean().notNull().default(true),
   /** How many runs a student can start here in a day, because someone pays for each. */
   dailyRuns: integer().notNull().default(DEFAULT_DAILY_RUNS),
   createdAt,
@@ -276,16 +283,62 @@ export const steps = pgTable("steps", {
   readable(sql`${table.lessonId} in ${viewedLessons}`),
 ]);
 
+/** One run of a course, such as a term. Only the server itself changes these three tables, see server/utils/cohorts.ts. */
+// @lat: [[cohorts#Cohorts]]
+export const cohorts = pgTable("cohorts", {
+  id: uuid().primaryKey().defaultRandom(),
+  courseId: uuid().notNull().references(() => courses.id, { onDelete: "cascade" }),
+  name: text().notNull(),
+  /** Steps open from here. Without it, at once. */
+  startsAt: timestamp({ withTimezone: true }),
+  /** From here on, its students can't start runs. */
+  endsAt: timestamp({ withTimezone: true }),
+  /** Of the link that lets people join. Without it, there is none. */
+  joinCode: text().unique(),
+  createdAt,
+}, (table) => [
+  index().on(table.courseId),
+  readable(sql`${table.courseId} in ${taughtCourses} or ${table.id} in ${taughtCohorts} or ${table.id} in (select "cohort_id" from "enrolments" where "user_id" = ${me})`),
+]);
+
+/** Who teaches a cohort besides those who can change the course. */
+export const cohortInstructors = pgTable("cohort_instructors", {
+  cohortId: uuid().notNull().references(() => cohorts.id, { onDelete: "cascade" }),
+  userId: text().notNull().references(() => users.id),
+  createdAt,
+}, (table) => [
+  primaryKey({ columns: [table.cohortId, table.userId] }),
+  index().on(table.userId),
+  readable(sql`${table.cohortId} in ${taughtCohorts} or ${table.cohortId} in (select "id" from "cohorts" where "course_id" in ${taughtCourses})`),
+]);
+
+/** The class list: who may join a cohort. Whether they did is in `enrolments`. */
+// @lat: [[cohorts#Cohorts#Class list]]
+export const classList = pgTable("class_list", {
+  cohortId: uuid().notNull().references(() => cohorts.id, { onDelete: "cascade" }),
+  /** In lower case. */
+  email: text().notNull(),
+  name: text().notNull().default(""),
+  createdAt,
+}, (table) => [
+  primaryKey({ columns: [table.cohortId, table.email] }),
+  index().on(table.email),
+  readable(sql`${table.cohortId} in ${taughtCohorts} or ${table.cohortId} in (select "id" from "cohorts" where "course_id" in ${taughtCourses})`),
+]);
+
 /** Who takes which course. */
 export const enrolments = pgTable("enrolments", {
   courseId: uuid().notNull().references(() => courses.id, { onDelete: "cascade" }),
   userId: text().notNull().references(() => users.id),
+  /** The cohort that they take it in, if any. */
+  cohortId: uuid().references(() => cohorts.id, { onDelete: "set null" }),
   createdAt,
 }, (table) => [
   primaryKey({ columns: [table.courseId, table.userId] }),
   index().on(table.userId),
-  pgPolicy("own", { for: "all", to: appUser, using: sql`${table.userId} = ${me}`, withCheck: sql`${table.userId} = ${me} and ${table.courseId} in ${allowed("courses_join")}` }),
-  pgPolicy("taught", { for: "select", to: appUser, using: sql`${table.courseId} in ${taughtCourses}` }),
+  index().on(table.cohortId),
+  pgPolicy("own", { for: "all", to: appUser, using: sql`${table.userId} = ${me}`, withCheck: sql`${table.userId} = ${me} and ${table.courseId} in ${allowed("courses_join")} and ${table.cohortId} is null` }),
+  pgPolicy("taught", { for: "select", to: appUser, using: sql`${table.courseId} in ${taughtCourses} or ${table.cohortId} in ${taughtCohorts}` }),
 ]);
 
 /** A step that a student has opened, and when they finished it. */
@@ -304,7 +357,7 @@ export const progress = pgTable("progress", {
     for: "all", to: appUser, using: sql`${table.userId} = ${me}`,
     withCheck: sql`${table.userId} = ${me} and ${table.stepId} in (select "id" from "steps" where "lesson_id" in (select "id" from "lessons" where "course_id" in (select "course_id" from "enrolments" where "user_id" = ${me})))`,
   }),
-  pgPolicy("taught", { for: "select", to: appUser, using: sql`${table.stepId} in (select "id" from "steps" where "lesson_id" in ${taughtLessons})` }),
+  pgPolicy("taught", { for: "select", to: appUser, using: sql`${table.stepId} in (select "id" from "steps" where "lesson_id" in ${taughtLessons}) or ${ofCohortStudent(table.userId, table.stepId)}` }),
 ]);
 
 /** What an instructor and a student say about the student's work. It is about nodes and not places, since nodes move. */
@@ -370,6 +423,7 @@ export const runs = pgTable("runs", {
 }, (table) => [index().on(table.definitionId, table.createdAt), index().on(table.createdAt), own(sql`${table.workspaceId} in ${myWorkspaces} and (${table.definitionId} is null or ${table.definitionId} in (select "id" from "definitions"))`),
   // On top of the others: nobody starts a run on someone else's spend. Updates have no grant for this column.
   pgPolicy("starter", { as: "restrictive", for: "insert", to: appUser, withCheck: sql`${table.userId} = ${me}` }),
+  pgPolicy("cohort reads", { for: "select", to: appUser, using: sql`${table.definitionId} in (select "id" from "definitions" where ${sql.raw('("learner_id", "course_of_step"("step_id"))')} in (select "user_id", "course_id" from "enrolments" where "cohort_id" in ${taughtCohorts}))` }),
   // A student's work runs in the workspace that it is in, and in no other.
   pgPolicy("learner", {
     for: "all", to: appUser, using: sql`${table.definitionId} in (select "id" from "definitions" where "learner_id" = ${me})`,
