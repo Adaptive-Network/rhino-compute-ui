@@ -6,7 +6,8 @@ import type { NodePenDocument, NodeTemplate } from "#shared/nodepen";
 import { highlightOf } from "#shared/themes";
 
 const POLL_MS = 3000;
-const id = useRoute().params.id as string;
+const route = useRoute();
+const id = route.params.id as string;
 const toast = useToast();
 const mode = useColorMode();
 
@@ -26,6 +27,8 @@ if (step.value?.isEnrolled && isEditable) useActiveTime(stepId!);
 /** A student can start only so many runs a day in a course. The footer shows how many are left. */
 const { data: today, refresh: refreshToday } = useRunsToday();
 const isOutOfRuns = computed(() => isEditable && !!today.value?.courses.some((course) => course.id === step.value?.courseId && course.used >= course.limit));
+/** An instructor came from the step that this definition is for, and goes back there. */
+const editedStep = !stepId && typeof route.query.step === "string" ? `/steps/${encodeURIComponent(route.query.step)}/edit` : undefined;
 const isStepOpen = ref(!!stepId && window.innerWidth >= 768);
 const confirmStartOver = useOverlay().create(ConfirmStartOver);
 async function startOver() {
@@ -40,7 +43,7 @@ async function startOver() {
 // NodePen has its own class for dark mode. Its colours come from the variables that the user's theme puts on <html>.
 usePage(() => ({
   title: name.value, isFull: true, courseId: step.value?.courseId,
-  parent: step.value ? { label: step.value.course, to: `/courses/${step.value.courseId}` } : { label: "Definitions", to: "/definitions" },
+  parent: step.value ? { label: step.value.course, to: `/courses/${step.value.courseId}` } : editedStep ? { label: "Edit step", to: editedStep } : { label: "Definitions", to: "/definitions" },
 }));
 useHead({ htmlAttrs: { class: () => (mode.value === "dark" ? "np-theme-dark" : undefined) } });
 
@@ -171,6 +174,7 @@ function download() {
   <div class="flex h-full flex-col">
     <header class="flex flex-wrap items-center gap-2 border-b-2 border-(--outline) bg-default px-3 py-2">
       <UButton v-if="step" :to="`/courses/${step.courseId}`" icon="i-lucide-arrow-left" color="neutral" variant="ghost" :aria-label="`Back to ${step.course}`" />
+      <UButton v-else-if="editedStep" :to="editedStep" label="Step" icon="i-lucide-arrow-left" color="neutral" variant="ghost" aria-label="Back to the step" />
       <UButton v-else to="/definitions" icon="i-lucide-arrow-left" color="neutral" variant="ghost" aria-label="Back to definitions" />
       <UButton v-if="step" label="Step" icon="i-lucide-book-open" color="neutral" variant="ghost" active-variant="soft" :active="isStepOpen" :aria-expanded="isStepOpen" @click="isStepOpen = !isStepOpen" />
       <p v-if="!isEditable" class="min-w-0 truncate"><span class="font-semibold text-highlighted">{{ name }}</span> by {{ learner ?? "a student" }}</p>

@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import type { EditorToolbarItem } from "@nuxt/ui";
 import { ConfirmDelete } from "#components";
-import type { NodePenDocument } from "#shared/nodepen";
 
 const id = useRoute().params.id as string;
 const toast = useToast();
@@ -31,22 +30,15 @@ function chooseStart(value: string) {
   form.definitionId = value === NONE ? null : value;
   if (!solution.value) form.solutionId = null;
 }
-const isCopying = ref(false);
-/** A copy of the starting definition, for the instructor to finish. */
-async function makeSolution() {
-  isCopying.value = true;
-  try {
-    const { document, workspaceId } = await $fetch<{ document: NodePenDocument; workspaceId: string }>(`/api/definitions/${form.definitionId}` as string);
-    const { id: copy } = await $fetch<{ id: string }>("/api/definitions" as string, { method: "POST", body: { name: `${form.title.slice(0, 180)} (finished)`, workspaceId, document } });
-    await refreshDefinitions();
-    form.solutionId = copy;
-    if (await save()) await navigateTo(`/definitions/${copy}`);
-  } catch (e) {
-    toast.add({ title: "Couldn't make the finished version", description: errorText(e), color: "error" });
-  } finally {
-    isCopying.value = false;
-  }
+const isNewOpen = reactive({ start: false, solution: false });
+/** Chooses a definition that was just made, and opens it. Its back button leads here again. */
+async function chooseNew(what: "start" | "solution", definitionId: string) {
+  await refreshDefinitions();
+  if (what === "start") chooseStart(definitionId);
+  else form.solutionId = definitionId;
+  if (await save()) await navigateTo(inEditor(definitionId));
 }
+const inEditor = (definitionId: string) => ({ path: `/definitions/${definitionId}`, query: { step: id } });
 
 const toolbar: EditorToolbarItem[][] = [
   [{ kind: "heading", level: 2, icon: "i-lucide-heading-2", "aria-label": "Heading" }, { kind: "heading", level: 3, icon: "i-lucide-heading-3", "aria-label": "Small heading" }],
@@ -122,20 +114,25 @@ onBeforeRouteLeave(() => isRemoved || !isChanged.value || window.confirm("Your c
       </div>
       <p v-if="isSomeoneElses" class="text-muted">The starting definition and its components belong to the instructor of this course, so only they can change them.</p>
       <template v-else>
-        <UFormField label="Starting definition" :help="definitions?.length ? 'Later changes to it reach students who haven\'t started yet.' : undefined">
+        <UFormField label="Starting definition" help="Choose one of yours, or make a new one. Later changes to it reach students who haven't started yet.">
           <div class="flex gap-2">
-            <USelect :model-value="form.definitionId ?? NONE" :items="startItems" class="w-full max-w-md" @update:model-value="(value) => chooseStart(value as string)" />
-            <UButton v-if="start" :to="`/definitions/${start.id}`" label="Open" icon="i-lucide-workflow" color="neutral" variant="outline" />
+            <USelect :model-value="form.definitionId ?? NONE" :items="startItems" class="w-full min-w-0 max-w-md" @update:model-value="(value) => chooseStart(value as string)" />
+            <UButton v-if="start" :to="inEditor(start.id)" label="Open" icon="i-lucide-workflow" color="neutral" variant="outline" aria-label="Open the starting definition" />
+            <UButton label="New" icon="i-lucide-plus" color="neutral" variant="outline" aria-label="New starting definition" :disabled="!form.title.trim()" @click="isNewOpen.start = true" />
           </div>
-          <template v-if="!definitions?.length" #help>Make one under <NuxtLink to="/definitions" class="underline">Definitions</NuxtLink> first.</template>
         </UFormField>
         <UFormField v-if="start" label="Finished version" help="Optional, and never shown to students. They do get its components, so they can build what you left out.">
           <div class="flex gap-2">
-            <USelect :model-value="form.solutionId ?? NONE" :items="solutionItems" class="w-full max-w-md" aria-label="Finished version" @update:model-value="(value) => { form.solutionId = value === NONE ? null : (value as string) }" />
-            <UButton v-if="solution" :to="`/definitions/${form.solutionId}`" label="Open" icon="i-lucide-workflow" color="neutral" variant="outline" aria-label="Open the finished version" />
-            <UButton v-else label="Make one" icon="i-lucide-copy-plus" color="neutral" variant="outline" :loading="isCopying" :disabled="!form.title.trim()" @click="makeSolution" />
+            <USelect :model-value="form.solutionId ?? NONE" :items="solutionItems" class="w-full min-w-0 max-w-md" aria-label="Finished version" @update:model-value="(value) => { form.solutionId = value === NONE ? null : (value as string) }" />
+            <UButton v-if="form.solutionId && solution" :to="inEditor(form.solutionId)" label="Open" icon="i-lucide-workflow" color="neutral" variant="outline" aria-label="Open the finished version" />
+            <UButton label="New" icon="i-lucide-plus" color="neutral" variant="outline" aria-label="New finished version" :disabled="!form.title.trim()" @click="isNewOpen.solution = true" />
           </div>
         </UFormField>
+        <NewDefinition v-model:open="isNewOpen.start" from="empty" :name="form.title.trim()" :workspace-id="start?.workspaceId" :organisation-id="setup.organisationId ?? null" @created="(definitionId: string) => chooseNew('start', definitionId)" />
+        <NewDefinition
+          v-if="start" v-model:open="isNewOpen.solution" from="copy" :copy-of="{ id: start.id, label: 'Copy of the starting definition' }"
+          :name="`${form.title.trim().slice(0, 180)} (finished)`" :workspace-id="start.workspaceId" is-workspace-fixed @created="(definitionId: string) => chooseNew('solution', definitionId)"
+        />
         <StepComponents v-if="start" :definition-id="start.id" :solution-id="form.solutionId" :workspace-id="start.workspaceId" />
       </template>
       <USwitch v-if="form.definitionId" v-model="form.needsRun" label="Needs a successful run" description="Students can only mark the step as done after their definition has run" />
