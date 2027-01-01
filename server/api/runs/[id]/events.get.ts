@@ -4,8 +4,7 @@ import type { RunEvent } from "#shared/runs";
 
 /** The run's events as server-sent events, and `end` after the last one. A browser that reconnects continues where it was. */
 export default defineEventHandler(async (event) => {
-  const db = await useDb();
-  const [run] = await db.select({ workflowRunId: tables.runs.workflowRunId, status: tables.runs.status }).from(tables.runs).where(and(eq(tables.runs.id, uuidParam(event)), inArray(tables.runs.workspaceId, ownedBy(db, requireUser(event)))));
+  const [run] = await asUser(event, (db) => db.select({ workflowRunId: tables.runs.workflowRunId, status: tables.runs.status }).from(tables.runs).where(and(eq(tables.runs.id, uuidParam(event)), inArray(tables.runs.workspaceId, ownedBy(db, requireUser(event))))));
   if (!run?.workflowRunId) throw notFound("Run");
   const seen = getHeader(event, "last-event-id");
   let index = seen ? Number(seen) + 1 : 0;

@@ -1,8 +1,8 @@
 // Who is asking, and what is theirs. Definitions, runs and plugins belong to whoever owns their workspace.
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import type { H3Event } from "h3";
 import { type Db, useDb } from "../db/index";
-import { users, workspaces } from "../db/schema";
+import { appUser, users, workspaces } from "../db/schema";
 import { defaultTemplates } from "../db/templates";
 
 export type User = { id: string; email: string | null };
@@ -57,14 +57,28 @@ export function requireUser(event: H3Event): User {
   return event.context.user;
 }
 
+/**
+ * Runs `work` in a transaction in which Postgres itself hides what isn't the user's. Both settings end with it, so the
+ * connection goes back to the pool as it was. Use only the given `db` inside, and nothing slow: `useDb` and `ownWorkspace`
+ * would wait for a second connection, which PGlite doesn't have.
+ */
+// @lat: [[accounts#Accounts#Row-level security]]
+export async function asUser<T>(event: H3Event, work: (db: Db) => Promise<T>): Promise<T> {
+  const { id } = requireUser(event);
+  return (await useDb()).transaction(async (tx) => {
+    await tx.execute(sql`select set_config('app.user_id', ${id}, true), set_config('role', ${appUser.name}, true)`);
+    return work(tx);
+  });
+}
+
 /** The ids of a user's workspaces, for `inArray`. */
 // @lat: [[accounts#Accounts#What belongs to whom]]
 export const ownedBy = (db: Db, user: User) => db.select({ id: workspaces.id }).from(workspaces).where(eq(workspaces.ownerId, user.id));
 
 /** One of the user's workspaces. Someone else's is as good as missing. */
 export async function ownWorkspace(event: H3Event, id: string) {
-  const [workspace] = await (await useDb()).select({ id: workspaces.id, language: workspaces.language, theme: workspaces.theme }).from(workspaces)
-    .where(and(eq(workspaces.id, id), eq(workspaces.ownerId, requireUser(event).id)));
+  const [workspace] = await asUser(event, (db) => db.select({ id: workspaces.id, language: workspaces.language, theme: workspaces.theme }).from(workspaces)
+    .where(and(eq(workspaces.id, id), eq(workspaces.ownerId, requireUser(event).id))));
   if (!workspace) throw notFound("Workspace");
   return workspace;
 }

@@ -11,15 +11,14 @@ const sampleIn = (color: string) => ({ ...sample, groups: Object.fromEntries(Obj
 export default defineEventHandler(async (event) => {
   const body = await readObject(event);
   const name = toName(body.name);
-  const db = await useDb();
   const set = await ownWorkspace(event, String(body.workspaceId));
-  const [user] = await db.select({ theme: tables.users.theme }).from(tables.users).where(eq(tables.users.id, requireUser(event).id));
+  const [user] = await asUser(event, (db) => db.select({ theme: tables.users.theme }).from(tables.users).where(eq(tables.users.id, requireUser(event).id)));
 
   const id = crypto.randomUUID();
   const source = body.document !== undefined ? toDocument(body.document) : body.sample ? sampleIn(highlightOf(resolveTheme(set.theme, user!.theme), false)) : (empty as unknown as NodePenDocument);
   const document = { ...source, id, meta: { ...source.meta, name, language: source.meta?.language ?? set.language } };
-  const [definition] = await db.insert(tables.definitions)
+  const [definition] = await asUser(event, (db) => db.insert(tables.definitions)
     .values({ id, name, document, workspaceId: set.id, editorVersion: toEditorVersion(body.editorVersion) })
-    .returning({ id: tables.definitions.id });
+    .returning({ id: tables.definitions.id }));
   return definition;
 });

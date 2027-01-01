@@ -32,6 +32,20 @@ Every route limits its query with [[server/utils/access.ts#ownedBy]] or [[server
 
 Snapshots are the exception: the base is the same for everyone, and its cost is shown apart. When a workspace is deleted, its owner is kept, because what it cost stays in their total.
 
+## Row-level security
+
+Postgres checks ownership a second time, so a query that forgets its filter gives back nothing of someone else's.
+
+Routes read and write inside [[server/utils/access.ts#asUser]]. It opens a transaction, names the user in the setting `app.user_id`, and becomes the role `app_user`. The policies in [[server/db/schema.ts]] compare rows with that setting. Both end with the transaction, which also makes them safe with Neon's pooler, where the next query may get another connection.
+
+The app still connects as the owner of the tables, whom policies don't apply to. Workflow steps, first sign-ins, and copying what Vercel reports need that, because they work for no user or for all of them. Because `app_user` can't sign in, there is no second password to keep.
+
+Neon's own `auth.user_id()` reads a token that the browser sends to its Data API. This app has no such token, since the browser never talks to the database.
+
+This guards against mistakes in a query, not against SQL that an attacker writes: that could switch back to the owner. Drizzle sends values apart from the SQL, which is what prevents that.
+
+A table without a grant and a policy is closed to users. `files` and `rhino_starts` are on purpose, because only the server itself uses them.
+
 ## A theme for each user
 
 A user picks a preset under Settings, and can change six colours for light and dark, and the corners. [[shared/themes.ts#colorsOf]] fills in the rest from the preset.

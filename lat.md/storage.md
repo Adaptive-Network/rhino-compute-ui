@@ -8,7 +8,7 @@ Users, workspaces, definitions, runs and snapshot claims live in Postgres, with 
 
 Both use the same schema and migrations. PGlite migrates when the app starts, and a server during the Vercel build. The local database is refused on Vercel, where files don't last.
 
-Migrations only add things, because an older deployment can use the same database for a while. The schema `neon_auth` is Neon's, and no migration touches it.
+Migrations only add things, because an older deployment can use the same database for a while. The schema `neon_auth` is Neon's, and no migration touches it. Users only reach their own rows, see [[accounts#Accounts#Row-level security]].
 
 ## Files
 

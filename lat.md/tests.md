@@ -119,3 +119,27 @@ A user's colours win over the preset's, in light and dark apart, and input that 
 ### Themes inside themes
 
 A card or swatch with another theme than the page resets every variable that it doesn't set itself.
+
+## Row-level security
+
+Two users in one database, with queries that leave out the filter on purpose. `TEST_DATABASE_URL` runs the same on a migrated, empty Postgres server.
+
+### A forgotten filter
+
+Selecting whole tables as a user gives only what they own, plus the spend of their deleted workspaces and of the shared base snapshot.
+
+### Writing to someone else
+
+Changes to someone else's rows do nothing, and adding rows to them or giving rows away is an error. So is claiming their workspace as a former one, which would show their spend.
+
+### The user ends with the transaction
+
+Many requests at once each see their own rows. Afterwards the connections are the owner's again, also when a request failed.
+
+### No table without it
+
+A new table without row-level security fails here, and so does a route that uses the owner's connection directly.
+
+### Deleting a workspace
+
+What is in a workspace goes with it although users can't delete runs themselves, and its spend stays visible to them.
