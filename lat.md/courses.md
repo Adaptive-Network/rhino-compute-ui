@@ -66,7 +66,7 @@ Opening a step with an editor gives the student their own copy of the starting d
 
 Work is a definition with a step and a learner. It is in the workspace of the instructor, so it runs with the right plugins. The student pays for its runs, see [[workspaces#Workspaces#Who pays]]. When the step or its starting definition moves to another workspace, [[server/utils/courses.ts#moveWork]] moves the work too. It can only move within the same organisation, and not by someone who doesn't teach the course ([[server/utils/courses.ts#usesOf]]).
 
-Only the student can change or run their work. The instructor can open it to look, and so can those of the student's cohort ([[cohorts#Cohorts#Who teaches one]]). Colleagues who share the workspace can't. It isn't among anyone's own definitions, since it belongs with the course. Instructors can try their own step the same way, without being counted as a student.
+Only the student can change or run their work. The instructor can open it to look and comment ([[live]]), and so can those of the student's cohort ([[cohorts#Cohorts#Who teaches one]]). Colleagues who share the workspace can't. It isn't among anyone's own definitions, since it belongs with the course. Instructors can try their own step the same way, without being counted as a student.
 
 Students never read the instructor's workspace or starting definition as such. The server reads those for them, after it has checked the step.
 

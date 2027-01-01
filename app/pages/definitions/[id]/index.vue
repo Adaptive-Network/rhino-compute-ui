@@ -69,12 +69,13 @@ const matchParts = computed(() => match.value && [
 const isEquivalent = computed(() => !!match.value?.outputs.total && match.value.outputs.placed === match.value.outputs.total);
 /** What came out of the last run, compared on the server. Gone as soon as the script changes. */
 const { data: results, refresh: refreshResults } = useFetch(`/api/definitions/${id}/results`, { key: `results-${id}`, immediate: !!match.value, getCachedData: () => undefined });
-/** Selects a node and brings it to the middle of the canvas. */
-function findNode(nodeId: string) {
-  if (!document.value.nodes[nodeId]) return;
+/** Selects nodes and brings them into view. */
+function findNodes(nodeIds: string[]) {
+  const found = nodeIds.filter((nodeId) => document.value.nodes[nodeId]);
+  if (!found.length) return;
   const { dispatch } = store.getState();
-  dispatch.selectNodes([nodeId], "set");
-  dispatch.revealNodes([nodeId]);
+  dispatch.selectNodes(found, "set");
+  dispatch.revealNodes(found);
 }
 
 /** What the comparison points out on the canvas, while it is open. */
@@ -108,9 +109,9 @@ const arrange = () => store.getState().dispatch.arrangeNodes();
 const { solution, skipped, show } = useSolution(() => highlightOf(theme.value, mode.value === "dark"));
 const { data: runs, refresh: refreshRuns } = useFetch("/api/runs", { key: `runs-${id}`, query: { definitionId: id } });
 /** What is at the right of the editor. */
-const panel = ref<"runs" | "compare" | null>(null);
+const panel = ref<"runs" | "compare" | "comments" | null>(null);
 const isPanelOpen = computed({ get: () => panel.value === "runs", set: (isOpen) => { panel.value = isOpen ? "runs" : null; } });
-const toggle = (name: "runs" | "compare") => { panel.value = panel.value === name ? null : name; };
+const toggle = (name: "runs" | "compare" | "comments") => { panel.value = panel.value === name ? null : name; };
 const runId = ref<string | null>(null);
 const isStarting = ref(false);
 /** The run that is executing. It changes only when there is a list, so a request that fails doesn't unlock the editor. */
@@ -171,6 +172,31 @@ function showRun() {
   isPanelOpen.value = true;
 }
 
+// ---- Others ----------------------------------------------------------------------------------------------------
+// The student and who teaches the course can have work on a step open together, and comment on it.
+const live = stepId ? useLive({ definitionId: id, learner, revision: () => (isEditable ? null : revision.value), onScript: definition.follow, onRun: followRun }) : null;
+/** The student started a run, or it ended. The instructor gets to see that one. */
+async function followRun() {
+  const before = running.value;
+  await refreshRuns();
+  const last = runs.value?.[0];
+  if (isEditable || !last) return;
+  runId.value = last.id;
+  // One that was seen running shows its results by itself.
+  if (last.status === "succeeded" && last.id !== before) showResults(last.id);
+}
+/** Outlined on the canvas: the nodes with an open comment, or the differences while the comparison is open. */
+// @lat: [[live#Live sessions#On the canvas]]
+const highlights = computed<NodeHighlight[]>(() => {
+  if (panel.value === "compare") return differences.value;
+  const nodeIds = new Set(live?.threads.value.flatMap((thread) => (thread.resolvedAt ? [] : thread.nodeIds)));
+  return [...nodeIds].filter((nodeId) => document.value.nodes[nodeId]).map((nodeId) => ({ nodeId, tone: "warning" }));
+});
+const nodeName = (node: string) => {
+  const found = document.value.nodes[node];
+  return found ? (templates.value?.find((template) => template.guid === found.templateId)?.name ?? "Node") : null;
+};
+
 // ---- Leaving ---------------------------------------------------------------------------------------------------
 onBeforeRouteLeave(async () => (await definition.flush()) || window.confirm("Your last changes aren't saved. Leave anyway?"));
 const reload = () => window.location.reload();
@@ -205,6 +231,7 @@ function download() {
         <UTooltip v-if="isEditable && step?.instructions.length" text="Instructions"><UButton icon="i-lucide-mouse-pointer-click" color="neutral" variant="ghost" active-variant="soft" :active="areInstructionsOpen" aria-label="Instructions" :aria-expanded="areInstructionsOpen" @click="toggleInstructions" /></UTooltip>
         <UTooltip v-if="isEditable" text="Arrange all, or the nodes you select"><UButton icon="i-lucide-workflow" color="neutral" variant="ghost" aria-label="Arrange nodes" :disabled="isLocked || !templates" @click="arrange" /></UTooltip>
         <UTooltip text="Download as a NodePen file"><UButton icon="i-lucide-download" color="neutral" variant="ghost" aria-label="Download as a NodePen file" @click="download" /></UTooltip>
+        <UTooltip v-if="live" text="Comments"><UButton icon="i-lucide-message-square" :label="live.openCount.value ? String(live.openCount.value) : undefined" color="neutral" variant="ghost" active-variant="soft" :active="panel === 'comments'" :aria-label="`Comments, ${live.openCount.value} open`" :aria-expanded="panel === 'comments'" @click="toggle('comments')" /></UTooltip>
         <UTooltip text="Runs and results"><UButton icon="i-lucide-panel-right" color="neutral" variant="ghost" active-variant="soft" :active="isPanelOpen" aria-label="Runs and results" :aria-expanded="isPanelOpen" @click="isPanelOpen = !isPanelOpen" /></UTooltip>
         <UButton v-if="isEditable" label="Run" icon="i-lucide-play" :loading="isRunning" :disabled="isOutOfRuns && !isRunning" class="mb-1" @click="run" />
       </div>
@@ -240,17 +267,20 @@ function download() {
           :document="(document as unknown as Document)"
           :templates="(templates as unknown as EditorTemplate[])"
           :solution="(solution as unknown as DocumentSolutionData | null)"
-          :panels="['info', 'controls', 'library']"
+          :panels="['info', 'controls', 'library', 'people']"
+          :presence="live?.presence.value"
           :editable="!isLocked"
-          :highlights="panel === 'compare' ? differences : []"
+          :highlights="highlights"
           @update:document="isEditable && definition.change($event as unknown as NodePenDocument)"
           @undo="isEditable && definition.undo()"
           @redo="isEditable && definition.redo()"
           @run="run"
+          @activity="live?.onActivity($event)"
           @edit-script="toast.add({ title: 'There is no script editor yet', description: 'Scripts can be run, but their code can only be changed in the NodePen file.' })"
         >
           <template #overlay>
             <!-- Any number of components can be here. They are over the canvas, and only they react to the pointer. -->
+            <CommentMarkers v-if="live" :live="live" :node-name="nodeName" :can-start="!isEditable" />
             <NodePenInstructions
               v-if="step && areInstructionsOpen && !isLocked"
               :instructions="step.instructions"
@@ -262,13 +292,16 @@ function download() {
           </template>
         </NodePenEditor>
         <div v-if="isRunning || !isEditable" class="absolute top-4 left-1/2 flex -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-full border-2 border-(--outline) bg-default px-4 py-1.5 text-sm" role="status">
-          <UIcon name="i-lucide-lock" class="size-4" /> {{ isEditable ? "Locked while it runs" : "You can look, but not change it" }}
+          <UIcon name="i-lucide-lock" class="size-4" /> {{ isEditable ? "Locked while it runs" : live && !live.isConnected.value ? "Not up to date. Connecting again" : "You can look, but not change it" }}
           <UButton v-if="running && !isPanelOpen" label="Show run" size="xs" color="neutral" variant="link" class="p-0" @click="showRun" />
         </div>
       </div>
       <div v-else class="flex-1" />
+      <aside v-if="live && panel === 'comments'" class="w-96 shrink-0 overflow-y-auto border-l-2 border-(--outline) bg-default p-4 max-md:absolute max-md:inset-y-0 max-md:right-0 max-md:z-10" aria-label="Comments">
+        <CommentsPanel :live="live" :node-name="nodeName" @close="panel = null" @show="findNodes" />
+      </aside>
       <aside v-if="panel === 'compare' && canCompare" class="w-96 shrink-0 space-y-4 overflow-y-auto border-l-2 border-(--outline) bg-default p-4 max-md:absolute max-md:inset-y-0 max-md:right-0 max-md:z-10" aria-label="Compared with the finished version">
-        <ScriptDifferences :definition-id="id" :solution-id="step!.setup?.solutionId ?? null" :revision="revision" :run-id="running" @find="findNode" @highlight="differences = $event" @close="panel = null" />
+        <ScriptDifferences :definition-id="id" :solution-id="step!.setup?.solutionId ?? null" :revision="revision" :run-id="running" @find="findNodes([$event])" @highlight="differences = $event" @close="panel = null" />
       </aside>
       <aside v-if="isPanelOpen" class="w-96 shrink-0 space-y-4 overflow-y-auto border-l-2 border-(--outline) bg-default p-4 max-md:absolute max-md:inset-y-0 max-md:right-0 max-md:z-10" aria-label="Runs and results">
         <div class="flex items-center gap-2">

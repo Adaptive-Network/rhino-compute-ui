@@ -260,6 +260,30 @@ They see enrolments, progress, work, runs and numbers of their own cohort only, 
 
 A cohort opens the course to its students without making them members, and an empty OpenFGA learns about cohorts from the database.
 
+## Live sessions
+
+An instructor and a student with the same work, each request as its own user.
+
+### Who can take part
+
+The student and the course's instructor can. A classmate, a colleague with another course, and a write in someone else's name are refused, by the routes and by the policies.
+
+### Instructors of a cohort
+
+They can join and comment on the work of students in their own cohort, and not in another one of the same course.
+
+### Seeing each other
+
+Each sees the other with what they point at, until they leave or go silent. The student doesn't get the instructor's id.
+
+### Only what is new
+
+The script and comments are only sent when they changed, also after a comment is resolved or deleted, and never the script to its own student.
+
+### Answers
+
+An answer reopens a resolved comment and can't have answers itself. Nobody changes or deletes what the other wrote, and everything goes with the work.
+
 ## Row-level security
 
 Two users in one database, with queries that leave out the filter on purpose. `TEST_DATABASE_URL` runs the same on a migrated, empty Postgres server.

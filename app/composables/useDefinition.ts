@@ -89,6 +89,14 @@ export function useDefinition(loaded: Loaded) {
     show(next);
   }
 
+  /** For someone who only looks: what the student saved meanwhile. */
+  function follow(saved: { document: NodePenDocument; name: string; revision: number; match: Match | null }) {
+    document.value = saved.document;
+    name.value = saved.name;
+    revision.value = saved.revision;
+    match.value = saved.match;
+  }
+
   const rename = (value: string) => value.trim() && change({ ...document.value, meta: { ...document.value.meta, name: value.trim() } });
 
   watch(workspaceId, (value) => queue({ workspaceId: value }));
@@ -97,5 +105,5 @@ export function useDefinition(loaded: Loaded) {
   onMounted(() => window.addEventListener("beforeunload", warn));
   onScopeDispose(() => window.removeEventListener("beforeunload", warn));
 
-  return { document, name, workspaceId, revision, match, state, error, change, undo, redo, rename, flush };
+  return { document, name, workspaceId, revision, match, state, error, change, undo, redo, rename, follow, flush };
 }
