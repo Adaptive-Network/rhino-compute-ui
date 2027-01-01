@@ -1,11 +1,13 @@
 <script setup lang="ts">
-const { user } = useUser();
+const { user, can } = useUser();
 const { data: status } = useFetch("/api/status", { key: "status" });
-const links = [
-  { label: "Definitions", to: "/", icon: "i-lucide-workflow" },
+const links = computed(() => [
+  { label: "Courses", to: "/", icon: "i-lucide-graduation-cap" },
+  { label: "Definitions", to: "/definitions", icon: "i-lucide-workflow" },
   { label: "Workspaces", to: "/workspaces", icon: "i-lucide-blocks" },
   { label: "Runs", to: "/runs", icon: "i-lucide-activity" },
-];
+  ...(can.manage.value ? [{ label: "People", to: "/people", icon: "i-lucide-users" }] : []),
+]);
 </script>
 
 <template>
@@ -14,7 +16,7 @@ const links = [
     <header class="relative border-b-2 border-(--outline) bg-default">
       <div class="mx-auto flex h-14 max-w-5xl items-center gap-2 px-4 sm:gap-6">
         <NuxtLink to="/" aria-label="Rhino Compute, home"><AppLogo /></NuxtLink>
-        <nav class="flex gap-1">
+        <nav class="flex gap-1 overflow-x-auto">
           <UButton v-for="link in links" :key="link.to" :to="link.to" :icon="link.icon" :label="link.label" color="neutral" variant="ghost" active-variant="soft" exact :ui="{ leadingIcon: 'max-sm:hidden' }" />
         </nav>
         <div class="ml-auto flex">

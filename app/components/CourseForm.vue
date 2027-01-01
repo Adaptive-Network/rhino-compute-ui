@@ -1,0 +1,38 @@
+<script setup lang="ts">
+/** Adds a course, or changes `course`. */
+const props = defineProps<{ course?: { id: string; title: string; description: string } }>();
+const emit = defineEmits<{ saved: [id: string] }>();
+const isOpen = defineModel<boolean>("open", { default: false });
+const toast = useToast();
+const form = reactive({ title: "", description: "" });
+const isBusy = ref(false);
+watch(isOpen, (value) => value && Object.assign(form, { title: props.course?.title ?? "", description: props.course?.description ?? "" }));
+
+async function save() {
+  isBusy.value = true;
+  try {
+    const { id } = await $fetch<{ id: string }>((props.course ? `/api/courses/${props.course.id}` : "/api/courses") as string, { method: props.course ? "PUT" : "POST", body: { ...form } });
+    isOpen.value = false;
+    emit("saved", id);
+  } catch (e) {
+    toast.add({ title: "Couldn't save the course", description: errorText(e), color: "error" });
+  } finally {
+    isBusy.value = false;
+  }
+}
+</script>
+
+<template>
+  <UModal v-model:open="isOpen" :title="course ? 'Edit course' : 'New course'" description="Students see its title and description before they join.">
+    <template #body>
+      <form id="course" class="space-y-4" @submit.prevent="save">
+        <UFormField label="Title"><UInput v-model="form.title" autofocus class="w-full" maxlength="200" placeholder="Introduction to Grasshopper" /></UFormField>
+        <UFormField label="Description" hint="Optional"><UTextarea v-model="form.description" class="w-full" :rows="3" maxlength="2000" /></UFormField>
+      </form>
+    </template>
+    <template #footer>
+      <UButton type="submit" form="course" label="Save" :disabled="!form.title.trim()" :loading="isBusy" />
+      <UButton label="Cancel" color="neutral" variant="ghost" @click="isOpen = false" />
+    </template>
+  </UModal>
+</template>

@@ -63,7 +63,7 @@ it("gives each user a workspace once, and the admin what was there before", asyn
 it("has no route that answers without looking at the user", () => {
   const open = ["auth/code.post.ts", "auth/sign-in.post.ts", "auth/sign-out.post.ts", "status.get.ts"];
   const routes = readdirSync("server/api", { recursive: true, encoding: "utf8" }).filter((file) => file.endsWith(".ts"));
-  const careless = routes.filter((file) => !/requireUser\(event\)|ownWorkspace\(event/.test(readFileSync(`server/api/${file}`, "utf8")));
+  const careless = routes.filter((file) => !/(requireUser|ownWorkspace|taughtCourse|taughtLesson|openLesson)\(event/.test(readFileSync(`server/api/${file}`, "utf8")));
   expect(careless.map((file) => file.replaceAll("\\", "/")).sort()).toEqual(open);
 });
 

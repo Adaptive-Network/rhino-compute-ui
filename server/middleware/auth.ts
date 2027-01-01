@@ -14,11 +14,11 @@ export default defineEventHandler(async (event) => {
   if (!event.path.startsWith("/api/") || PUBLIC.some((path) => event.path.startsWith(path))) return;
 
   const settings = authSettings();
-  if (!settings) event.context.user = LOCAL_USER;
+  if (!settings) event.context.user = await ensureUser(LOCAL_USER);
   else {
     const session = await readSession(event, settings);
     // Neon lets anyone sign up, with addresses that aren't theirs too. So check both here, on every request.
-    if (session?.emailVerified && isAllowed(session.email)) event.context.user = { id: session.id, email: session.email };
+    if (session?.emailVerified && isAllowed(session.email)) event.context.user = await ensureUser({ id: session.id, email: session.email });
   }
-  await ensureUser(requireUser(event));
+  requireUser(event);
 });

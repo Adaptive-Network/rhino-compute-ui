@@ -24,9 +24,19 @@ The first request of a new user creates `My workspace` for them ([[server/utils/
 
 The first address in `ALLOWED_EMAILS` is the admin. Workspaces from before there were accounts have no owner, and go to the admin with their definitions and runs.
 
+## Roles
+
+Everyone starts as a student. An admin can make them an instructor, both, or an admin under People. [[shared/roles.ts#ROLES]] has the combinations that exist.
+
+The first address in `ALLOWED_EMAILS` is always an admin, so there is always someone who can change roles. Roles are read on every request, which makes a change work at once.
+
+[[server/utils/access.ts#setRoles]] is the only way to change them. It works as the owner of the tables, because `app_user` has no grant for that column: a mistake in a query can't give someone a role.
+
 ## What belongs to whom
 
-Only a workspace has an owner. Definitions, runs, plugins and files belong to whoever owns their workspace, so there is one place to look and nothing to keep in step.
+Only workspaces and courses have an owner. Definitions, runs, plugins and files belong to whoever owns their workspace, so there is one place to look and nothing to keep in step.
+
+Work on a lesson is the exception: it is in the instructor's workspace, but belongs to its student too. See [[courses#Courses#Work]].
 
 Every route limits its query with [[server/utils/access.ts#ownedBy]] or [[server/utils/access.ts#ownWorkspace]]. Both throw when there is no user, so a route that the middleware missed refuses to answer. What belongs to someone else is "not found", which doesn't reveal that it exists.
 
@@ -36,7 +46,7 @@ Snapshots are the exception: the base is the same for everyone, and its cost is 
 
 Postgres checks ownership a second time, so a query that forgets its filter gives back nothing of someone else's.
 
-Routes read and write inside [[server/utils/access.ts#asUser]]. It opens a transaction, names the user in the setting `app.user_id`, and becomes the role `app_user`. The policies in [[server/db/schema.ts]] compare rows with that setting. Both end with the transaction, which also makes them safe with Neon's pooler, where the next query may get another connection.
+Routes read and write inside [[server/utils/access.ts#asUser]]. It opens a transaction, names the user and their roles in the settings `app.user_id` and `app.roles`, and becomes the role `app_user`. The policies in [[server/db/schema.ts]] compare rows with those. All of it ends with the transaction, which also makes them safe with Neon's pooler, where the next query may get another connection.
 
 The app still connects as the owner of the tables, whom policies don't apply to. Workflow steps, first sign-ins, and copying what Vercel reports need that, because they work for no user or for all of them. Because `app_user` can't sign in, there is no second password to keep.
 

@@ -11,7 +11,7 @@ import type { NodePenDocument } from "../shared/nodepen";
 
 vi.stubGlobal("createError", (options: { statusMessage: string }) => new Error(options.statusMessage));
 
-const as = <T>(id: string, work: (db: Db) => Promise<T>) => asUser({ context: { user: { id, email: null } } } as unknown as H3Event, work);
+const as = <T>(id: string, work: (db: Db) => Promise<T>) => asUser({ context: { user: { id, email: null, roles: ["student"] } } } as unknown as H3Event, work);
 /** Drizzle's own message is the query. Postgres' is in its cause. */
 const refusal = (work: Promise<unknown>) => work.then(() => "allowed", (error: Error) => String((error.cause as Error | undefined)?.message ?? error.message));
 const document = {} as NodePenDocument;

@@ -5,7 +5,7 @@ import type { RunKind, RunStatus, RunTimings } from "#shared/runs";
 /** Runs with what they cost: all of them, or those of one definition or workspace. */
 const props = defineProps<{ definitionId?: string; workspaceId?: string }>();
 const emit = defineEmits<{ ended: [] }>();
-type Run = { id: string; kind: RunKind; status: RunStatus; definition: string | null; workspace: string; createdAt: string; timings: RunTimings | null; vercelUsd: number | null; rhinoUsd: number | null };
+type Run = { id: string; kind: RunKind; status: RunStatus; definition: string | null; workspace: string | null; createdAt: string; timings: RunTimings | null; vercelUsd: number | null; rhinoUsd: number | null };
 
 const PAGE = 50;
 const limit = ref(PAGE);
@@ -28,7 +28,7 @@ const columns = computed<TableColumn<Run>[]>(() => [
   { id: "rhino", header: "Rhino", accessorFn: (run) => formatUsd(run.rhinoUsd), meta: number },
   { id: "total", header: "Total", accessorFn: (run) => formatUsd(run.vercelUsd === null ? null : run.vercelUsd + (run.rhinoUsd ?? 0)), meta: number },
 ]);
-const nameOf = (run: Run) => (run.kind === "build" ? (props.workspaceId ? "Build" : `Build of ${run.workspace}`) : run.definition ?? "");
+const nameOf = (run: Run) => (run.kind === "build" ? (props.workspaceId ? "Build" : `Build of ${run.workspace ?? "a workspace"}`) : run.definition ?? "");
 const dateOf = (run: Run) => new Date(run.createdAt).toLocaleString("en", { dateStyle: "medium", timeStyle: "short" });
 </script>
 

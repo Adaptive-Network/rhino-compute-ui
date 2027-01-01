@@ -1,6 +1,7 @@
 import type { H3Event } from "h3";
 import type { NodePenDocument, NodeTemplate } from "#shared/nodepen";
 import { COLORS, type Colors, MAX_CORNERS, type Theme, type WorkspaceTheme, isThemeId } from "#shared/themes";
+import { ROLES, type Role } from "#shared/roles";
 import type { ComponentFilter, Package } from "#shared/runs";
 import { SAFE } from "../compute/policy";
 
@@ -15,10 +16,40 @@ export async function readObject(event: H3Event) {
   return body;
 }
 
+const isUuid = (value: unknown): value is string => typeof value === "string" && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value);
+
 export function uuidParam(event: H3Event) {
   const id = getRouterParam(event, "id") ?? "";
-  if (!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id)) throw notFound("Page");
+  if (!isUuid(id)) throw notFound("Page");
   return id;
+}
+
+export function toUuid(value: unknown, what: string) {
+  if (!isUuid(value)) throw invalid(`${what} isn't a valid id`);
+  return value;
+}
+
+export function toText(value: unknown, max: number) {
+  if (typeof value !== "string" || value.length > max) throw invalid(`The text can have at most ${max} characters`);
+  return value;
+}
+
+export function toBoolean(value: unknown) {
+  if (typeof value !== "boolean") throw invalid("That must be true or false");
+  return value;
+}
+
+/** Only the combinations in `ROLES`: an admin is nothing else as well. */
+export function toRoles(value: unknown): Role[] {
+  if (typeof value !== "string" || !Object.hasOwn(ROLES, value)) throw invalid("Unknown role");
+  return [...ROLES[value as keyof typeof ROLES].roles];
+}
+
+/** Guids of components, or null for all of them. */
+export function toComponents(value: unknown) {
+  if (value === null) return null;
+  if (!Array.isArray(value) || value.length > 5000 || value.some((guid) => typeof guid !== "string" || guid.length > 100)) throw invalid("Components must be a list of guids");
+  return [...new Set(value as string[])];
 }
 
 export function toName(value: unknown) {

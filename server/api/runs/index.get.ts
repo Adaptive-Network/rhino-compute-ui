@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 
 const MAX = 1000;
 
@@ -7,7 +7,7 @@ export default defineEventHandler(async (event) => {
   const { definitionId, workspaceId, limit } = getQuery(event);
   return asUser(event, (db) => selectRuns(db)
     .where(and(
-      inArray(tables.runs.workspaceId, ownedBy(db, requireUser(event))),
+      runsOf(db, requireUser(event)),
       definitionId ? eq(tables.runs.definitionId, String(definitionId)) : undefined,
       workspaceId ? eq(tables.runs.workspaceId, String(workspaceId)) : undefined,
     ))

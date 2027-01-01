@@ -14,7 +14,8 @@ export const selectRuns = (db: Db) => {
     .select({ ...columns, definition: definitions.name, workspace: workspaces.name, vercelUsd: cost.vercelUsd, rhinoUsd: cost.rhinoUsd })
     .from(runs)
     .leftJoin(definitions, eq(definitions.id, runs.definitionId))
-    .innerJoin(workspaces, eq(workspaces.id, runs.workspaceId))
+    // A student may see the runs of their work, but not the workspace of their instructor.
+    .leftJoin(workspaces, eq(workspaces.id, runs.workspaceId))
     .leftJoin(cost, eq(cost.runId, runs.id))
     .$dynamic();
 };

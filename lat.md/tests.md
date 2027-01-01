@@ -120,6 +120,42 @@ A user's colours win over the preset's, in light and dark apart, and input that 
 
 A card or swatch with another theme than the page resets every variable that it doesn't set itself.
 
+## Courses
+
+Students, instructors and admins share rows here, unlike in the rest of the app. Most checks leave out the app's own filter, so that the policies have to hold.
+
+### Roles
+
+Only the four combinations are accepted, a user can't change their own, the first admin can't be changed, and a new role counts from the next request.
+
+### Who can change a course
+
+Its instructor and admins can. Other instructors, students, and an instructor who lost the role can't, and nobody can start a lesson from someone else's definition.
+
+### Drafts and joining
+
+A lesson opens for students who joined and for its instructor. Drafts stay hidden, and nobody can join for someone else or record progress without joining.
+
+### Work on a lesson
+
+Starting twice gives the same copy. The student changes and runs it, the instructor only sees it, and the student sees nothing else of the instructor.
+
+### Components of a lesson
+
+The editor offers what the instructor chose plus what the starting definition uses, or everything when nothing was chosen.
+
+### Another workspace
+
+Students' work moves along with the starting definition, so that its plugins stay available.
+
+### Progress is the student's
+
+The student, the instructor and admins see it, only the student changes it, and instructors see the addresses of their own students only.
+
+### Deleting a course
+
+Lessons, work, runs and progress go, and the instructor's starting definition stays.
+
 ## Row-level security
 
 Two users in one database, with queries that leave out the filter on purpose. `TEST_DATABASE_URL` runs the same on a migrated, empty Postgres server.
