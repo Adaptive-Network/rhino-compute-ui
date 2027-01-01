@@ -71,6 +71,13 @@
       "when": 1798821704080,
       "tag": "0009_organisations",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798826318729,
+      "tag": "0010_live_sessions",
+      "breakpoints": true
     }
   ]
 }

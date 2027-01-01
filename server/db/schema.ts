@@ -41,6 +41,9 @@ const taughtCourses = allowed("courses_edit");
 const taughtStudents = sql`(select "user_id" from "enrolments" where "course_id" in ${taughtCourses})`;
 const myMembers = sql`(select "user_id" from "members" where "organisation_id" in ${allowed("organisations_manage")})`;
 
+/** Students' work that the user can see, as the policies of `definitions` say. Nobody comments on other definitions. */
+const ofVisibleWork = (definitionId: AnyPgColumn) => sql`${definitionId} in (select "id" from "definitions" where "learner_id" is not null)`;
+
 /** What only the app knows about a user, and their address, so that a list of people needs nothing from Neon Auth. */
 export const users = pgTable("users", {
   /** Of the user in Neon Auth, or `local`. */
@@ -302,6 +305,46 @@ export const progress = pgTable("progress", {
     withCheck: sql`${table.userId} = ${me} and ${table.stepId} in (select "id" from "steps" where "lesson_id" in (select "id" from "lessons" where "course_id" in (select "course_id" from "enrolments" where "user_id" = ${me})))`,
   }),
   pgPolicy("taught", { for: "select", to: appUser, using: sql`${table.stepId} in (select "id" from "steps" where "lesson_id" in ${taughtLessons})` }),
+]);
+
+/** What an instructor and a student say about the student's work. It is about nodes and not places, since nodes move. */
+// @lat: [[live#Live sessions#Comments]]
+export const comments = pgTable("comments", {
+  id: uuid().primaryKey().defaultRandom(),
+  definitionId: uuid().notNull().references(() => definitions.id, { onDelete: "cascade" }),
+  /** The comment that this answers. An answer has no nodes, and can't be resolved on its own. */
+  parentId: uuid().references((): AnyPgColumn => comments.id, { onDelete: "cascade" }),
+  authorId: text().notNull().references(() => users.id),
+  text: text().notNull(),
+  /** Empty for a comment on the whole script. */
+  nodeIds: text().array().notNull().default([]),
+  resolvedAt: timestamp({ withTimezone: true }),
+  createdAt,
+  updatedAt,
+}, (table) => [
+  index().on(table.definitionId, table.createdAt),
+  // The policies of definitions decide whose work this is: the student's, and for who teaches the course.
+  readable(ofVisibleWork(table.definitionId)),
+  pgPolicy("author", { for: "insert", to: appUser, withCheck: sql`${table.authorId} = ${me} and ${ofVisibleWork(table.definitionId)}` }),
+  // Both can resolve it. The grant leaves out the text, so nobody changes what someone said.
+  pgPolicy("resolve", { for: "update", to: appUser, using: ofVisibleWork(table.definitionId), withCheck: ofVisibleWork(table.definitionId) }),
+  pgPolicy("author deletes", { for: "delete", to: appUser, using: sql`${table.authorId} = ${me} and ${ofVisibleWork(table.definitionId)}` }),
+]);
+
+/** Who has a student's work open, and what they point at. A row is only worth something while `seenAt` is recent. */
+// @lat: [[live#Live sessions#Who is there]]
+export const presence = pgTable("presence", {
+  definitionId: uuid().notNull().references(() => definitions.id, { onDelete: "cascade" }),
+  userId: text().notNull().references(() => users.id),
+  /** What the others know this person by, instead of their user id. */
+  sessionId: uuid().notNull().defaultRandom(),
+  nodeIds: text().array().notNull().default([]),
+  cursor: jsonb().$type<{ x: number; y: number }>(),
+  seenAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  primaryKey({ columns: [table.definitionId, table.userId] }),
+  pgPolicy("own", { for: "all", to: appUser, using: sql`${table.userId} = ${me}`, withCheck: sql`${table.userId} = ${me} and ${ofVisibleWork(table.definitionId)}` }),
+  readable(ofVisibleWork(table.definitionId)),
 ]);
 
 export const runs = pgTable("runs", {

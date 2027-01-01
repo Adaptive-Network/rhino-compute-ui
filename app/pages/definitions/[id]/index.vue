@@ -130,6 +130,27 @@ function showRun() {
   isPanelOpen.value = true;
 }
 
+// ---- Others ----------------------------------------------------------------------------------------------------
+// The student and who teaches the course can have work on a step open together, and comment on it.
+const live = stepId ? useLive({ definitionId: id, learner, revision: () => (isEditable ? null : revision.value), onScript: definition.follow, onRun: () => refreshRuns() }) : null;
+const isCommentsOpen = ref(false);
+watch(isCommentsOpen, (isOpen) => { if (isOpen) isPanelOpen.value = false; });
+watch(isPanelOpen, (isOpen) => { if (isOpen) isCommentsOpen.value = false; });
+const nodeName = (node: string) => {
+  const found = document.value.nodes[node];
+  return found ? (templates.value?.find((template) => template.guid === found.templateId)?.name ?? "Node") : null;
+};
+/** Selects the nodes that a comment is about, and moves them into view. */
+function showNodes(nodeIds: string[]) {
+  const there = nodeIds.map((node) => document.value.nodes[node]).filter(Boolean);
+  if (!there.length) return;
+  const middle = (axis: "x" | "y") => there.reduce((sum, node) => sum + node.position[axis], 0) / there.length;
+  const { dispatch } = store.getState();
+  dispatch.selectNodes(there.map((node) => node.instanceId), "set");
+  // The camera's y goes up, and that of the nodes down.
+  dispatch.setCameraPosition(middle("x"), -middle("y"));
+}
+
 // ---- Leaving ---------------------------------------------------------------------------------------------------
 onBeforeRouteLeave(async () => (await definition.flush()) || window.confirm("Your last changes aren't saved. Leave anyway?"));
 const reload = () => window.location.reload();
@@ -157,6 +178,7 @@ function download() {
         </RingStat>
         <UTooltip v-if="isEditable" text="Arrange all, or the nodes you select"><UButton icon="i-lucide-workflow" color="neutral" variant="ghost" aria-label="Arrange nodes" :disabled="isLocked || !templates" @click="arrange" /></UTooltip>
         <UTooltip text="Download as a NodePen file"><UButton icon="i-lucide-download" color="neutral" variant="ghost" aria-label="Download as a NodePen file" @click="download" /></UTooltip>
+        <UTooltip v-if="live" text="Comments"><UButton icon="i-lucide-message-square" :label="live.openCount.value ? String(live.openCount.value) : undefined" color="neutral" variant="ghost" active-variant="soft" :active="isCommentsOpen" :aria-label="`Comments, ${live.openCount.value} open`" :aria-expanded="isCommentsOpen" @click="isCommentsOpen = !isCommentsOpen" /></UTooltip>
         <UTooltip text="Runs and results"><UButton icon="i-lucide-panel-right" color="neutral" variant="ghost" active-variant="soft" :active="isPanelOpen" aria-label="Runs and results" :aria-expanded="isPanelOpen" @click="isPanelOpen = !isPanelOpen" /></UTooltip>
         <UButton v-if="isEditable" label="Run" icon="i-lucide-play" :loading="isRunning" :disabled="isOutOfRuns && !isRunning" class="mb-1" @click="run" />
       </div>
@@ -192,12 +214,14 @@ function download() {
           :document="(document as unknown as Document)"
           :templates="(templates as unknown as EditorTemplate[])"
           :solution="(solution as unknown as DocumentSolutionData | null)"
-          :panels="['info', 'controls', 'library']"
+          :panels="['info', 'controls', 'library', 'people']"
+          :presence="live?.presence.value"
           :editable="!isLocked"
           @update:document="isEditable && definition.change($event as unknown as NodePenDocument)"
           @undo="isEditable && definition.undo()"
           @redo="isEditable && definition.redo()"
           @run="run"
+          @activity="live?.onActivity($event)"
           @edit-script="toast.add({ title: 'There is no script editor yet', description: 'Scripts can be run, but their code can only be changed in the NodePen file.' })"
         />
         <div v-if="isRunning || !isEditable" class="absolute top-4 left-1/2 flex -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-full border-2 border-(--outline) bg-default px-4 py-1.5 text-sm" role="status">
@@ -206,6 +230,9 @@ function download() {
         </div>
       </div>
       <div v-else class="flex-1" />
+      <aside v-if="live && isCommentsOpen" class="w-96 shrink-0 overflow-y-auto border-l-2 border-(--outline) bg-default p-4 max-md:absolute max-md:inset-y-0 max-md:right-0 max-md:z-10" aria-label="Comments">
+        <CommentsPanel :live="live" :node-name="nodeName" @close="isCommentsOpen = false" @show="showNodes" />
+      </aside>
       <aside v-if="isPanelOpen" class="w-96 shrink-0 space-y-4 overflow-y-auto border-l-2 border-(--outline) bg-default p-4 max-md:absolute max-md:inset-y-0 max-md:right-0 max-md:z-10" aria-label="Runs and results">
         <div class="flex items-center gap-2">
           <USelect

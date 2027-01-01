@@ -1,5 +1,6 @@
 import type { H3Event } from "h3";
 import { MAX_DAILY_RUNS } from "#shared/courses";
+import { MAX_COMMENT, MAX_COMMENT_NODES, type Point } from "#shared/live";
 import type { NodePenDocument, NodeTemplate } from "#shared/nodepen";
 import { COLORS, type Colors, MAX_CORNERS, type Theme, isThemeId } from "#shared/themes";
 import { ORGANISATION_ROLES, type OrganisationRole, ROLES, type Role } from "#shared/roles";
@@ -120,4 +121,21 @@ export function toTheme(value: unknown): Theme {
   const { preset, light, dark, corners } = value;
   if (corners !== undefined && !(Number.isInteger(corners) && Number(corners) >= 0 && Number(corners) <= MAX_CORNERS)) throw invalid(`Corners go from 0 to ${MAX_CORNERS}`);
   return { preset, ...(light !== undefined && { light: toColors(light) }), ...(dark !== undefined && { dark: toColors(dark) }), ...(corners !== undefined && { corners: Number(corners) }) };
+}
+
+export function toComment(value: unknown) {
+  const text = toText(value, MAX_COMMENT).trim();
+  if (!text) throw invalid("Write something first");
+  return text;
+}
+
+export function toNodeIds(value: unknown, max = MAX_COMMENT_NODES): string[] {
+  if (!Array.isArray(value) || value.length > max || value.some((id) => typeof id !== "string" || !id || id.length > 100)) throw invalid(`Nodes must be a list of at most ${max} ids`);
+  return [...new Set<string>(value)];
+}
+
+export function toPoint(value: unknown): Point | null {
+  if (!isObject(value)) return null;
+  const { x, y } = value;
+  return Number.isFinite(x) && Number.isFinite(y) ? { x: x as number, y: y as number } : null;
 }
