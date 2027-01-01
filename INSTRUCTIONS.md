@@ -125,6 +125,10 @@ Every user picks a theme under **Settings**, and sees it everywhere. To add a pr
 
 **Check:** sign in as a student in a private window, join the course, open a step and press **Run**. On the course page, the instructor sees the student's progress, runs and spend under **Students** and can open their work. **Insights** has the numbers of the whole course. The pencil beside the title changes how many runs each student gets per day.
 
+To help a student while they work, press **Join** beside their step under **Students**. You see their script change and they see your pointer. Select nodes and press the button at their corner to comment there. The student finds the comment on the node, also later.
+
+> **Worth knowing:** this is polling, not SignalR: `useLive.ts` posts what you do every second and gets back only what changed since the revision it sends along. With two people per script that is cheap, it survives a dropped connection by itself, and no server has to remember who is connected.
+
 Each run counts towards the spend of who started it, which everyone finds under **Runs**. Builds of the workspace count for the instructor, so press **Build** before students start.
 
 ## 8. Share with an organisation

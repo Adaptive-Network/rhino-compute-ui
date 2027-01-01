@@ -188,6 +188,26 @@ Enrolment, completion, time, failed runs and the step where students stopped are
 
 Lessons, steps, work, runs and progress go, and the instructor's starting definition and what the student spent stay.
 
+## Live sessions
+
+An instructor and a student with the same work, each request as its own user.
+
+### Who can take part
+
+The student and the course's instructor can. A classmate, a colleague with another course, and a write in someone else's name are refused, by the routes and by the policies.
+
+### Seeing each other
+
+Each sees the other with what they point at, until they leave or go silent. The student doesn't get the instructor's id.
+
+### Only what is new
+
+The script and comments are only sent when they changed, also after a comment is resolved or deleted, and never the script to its own student.
+
+### Answers
+
+An answer reopens a resolved comment and can't have answers itself. Nobody changes or deletes what the other wrote, and everything goes with the work.
+
 ## Row-level security
 
 Two users in one database, with queries that leave out the filter on purpose. `TEST_DATABASE_URL` runs the same on a migrated, empty Postgres server.

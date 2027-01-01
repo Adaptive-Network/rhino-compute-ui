@@ -3,7 +3,10 @@ import { type CourseItem, isQuiet, lessonsIn } from "#shared/courses";
 
 /** How far each student is, what they used, and links to what they made. */
 const props = defineProps<{ courseId: string; tree: CourseItem[]; dailyRuns: number }>();
-const { data: students, error } = useFetch(`/api/courses/${props.courseId}/students`, { key: `students-${props.courseId}`, getCachedData: () => undefined });
+const { data: students, error, refresh } = useFetch(`/api/courses/${props.courseId}/students`, { key: `students-${props.courseId}`, getCachedData: () => undefined });
+// Who is working now changes while an instructor looks.
+const timer = setInterval(() => document.hidden || refresh(), 20_000);
+onScopeDispose(() => clearInterval(timer));
 const lessons = computed(() => lessonsIn(props.tree));
 const stepCount = computed(() => lessons.value.reduce((sum, lesson) => sum + lesson.items.length, 0));
 
@@ -14,7 +17,7 @@ const rows = computed(() => students.value?.map((student) => {
     ...lesson,
     items: lesson.items.map((step) => {
       const mark = student.steps.find((item) => item.id === step.id);
-      return { ...step, state: mark?.state ?? ("new" as const), definitionId: mark?.definitionId ?? null };
+      return { ...step, state: mark?.state ?? ("new" as const), definitionId: mark?.definitionId ?? null, isOpen: student.openSteps.includes(step.id) };
     }),
   }));
   const doneCount = marks.flatMap((lesson) => lesson.items).filter((step) => step.state === "done").length;
@@ -53,7 +56,7 @@ const states = { new: "not started", started: "started", done: "done" };
                 <td class="text-right">{{ row.use.runs }}</td>
                 <td class="whitespace-nowrap text-right">{{ row.use.computeMs ? formatDuration(row.use.computeMs / 1000) : "–" }}</td>
                 <td class="whitespace-nowrap text-right">{{ row.cost ? formatUsd(row.cost) : "–" }}</td>
-                <td class="whitespace-nowrap text-muted">{{ formatAgo(row.lastActiveAt) }} <UBadge v-if="row.isQuiet" label="Quiet" color="warning" variant="subtle" size="sm" /></td>
+                <td class="whitespace-nowrap text-muted"><UBadge v-if="row.openSteps.length" label="Working now" color="success" variant="subtle" size="sm" /><template v-else>{{ formatAgo(row.lastActiveAt) }}</template> <UBadge v-if="row.isQuiet" label="Quiet" color="warning" variant="subtle" size="sm" /></td>
                 <td class="text-right"><UButton :icon="open === row.id ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'" size="sm" color="neutral" variant="ghost" :aria-label="`Steps of ${row.email}`" :aria-expanded="open === row.id" @click="open = open === row.id ? null : row.id" /></td>
               </tr>
               <tr v-if="open === row.id">
@@ -65,6 +68,7 @@ const states = { new: "not started", started: "started", done: "done" };
                         <UIcon :name="icons[step.state]" class="size-4 shrink-0" :class="step.state === 'new' ? 'text-dimmed' : 'text-success'" role="img" :aria-label="states[step.state]" />
                         <NuxtLink v-if="step.definitionId" :to="`/definitions/${step.definitionId}`" class="underline" :aria-label="`Open the work of ${row.email} on ${step.title}`">{{ step.title }}</NuxtLink>
                         <span v-else>{{ step.title }}</span>
+                        <UButton v-if="step.isOpen" :to="`/definitions/${step.definitionId}`" label="Join" icon="i-lucide-users" size="xs" color="success" variant="subtle" :aria-label="`Join ${row.email} on ${step.title}`" />
                       </dd>
                     </div>
                   </dl>

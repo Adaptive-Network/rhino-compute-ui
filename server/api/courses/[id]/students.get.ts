@@ -6,7 +6,7 @@ import { stepState } from "#shared/courses";
 export default defineEventHandler(async (event) => {
   const { id } = await taughtCourse(event, uuidParam(event));
   const spent = await courseUse(id);
-  const { users, enrolments, lessons, steps, progress, definitions } = tables;
+  const { users, enrolments, lessons, steps, progress, definitions, presence } = tables;
   return asUser(event, async (db) => {
     const ofCourse = db.select({ id: steps.id }).from(steps).innerJoin(lessons, eq(lessons.id, steps.lessonId)).where(eq(lessons.courseId, id));
     const students = await db.select({ id: users.id, email: users.email, joinedAt: enrolments.createdAt }).from(enrolments).innerJoin(users, eq(users.id, enrolments.userId)).where(eq(enrolments.courseId, id)).orderBy(asc(users.email));
@@ -14,6 +14,7 @@ export default defineEventHandler(async (event) => {
     // An admin sees progress, but work only in workspaces of their own.
     const work = await db.select({ id: definitions.id, stepId: definitions.stepId, learnerId: definitions.learnerId, updatedAt: definitions.updatedAt }).from(definitions)
       .where(and(inArray(definitions.stepId, ofCourse), isNotNull(definitions.learnerId), visibleTo(db, requireUser(event))));
+    const here = await db.select({ definitionId: presence.definitionId, userId: presence.userId }).from(presence).where(isPresent);
     return students.map((student) => {
       const mine = marks.filter((mark) => mark.userId === student.id);
       const made = work.filter((item) => item.learnerId === student.id);
@@ -22,6 +23,8 @@ export default defineEventHandler(async (event) => {
         use: spent.students.get(student.id) ?? noUse,
         lastActiveAt: lastOf(student.joinedAt, ...mine.flatMap((mark) => [mark.startedAt, mark.completedAt, mark.activeAt]), ...made.map((item) => item.updatedAt)),
         steps: mine.map((mark) => ({ id: mark.stepId, state: stepState(mark), definitionId: made.find((item) => item.stepId === mark.stepId)?.id ?? null })),
+        /** The steps that they have open now. */
+        openSteps: made.filter((item) => here.some((row) => row.definitionId === item.id && row.userId === student.id)).map((item) => item.stepId),
       };
     });
   });

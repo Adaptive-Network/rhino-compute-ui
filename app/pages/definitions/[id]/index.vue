@@ -132,7 +132,17 @@ function showRun() {
 
 // ---- Others ----------------------------------------------------------------------------------------------------
 // The student and who teaches the course can have work on a step open together, and comment on it.
-const live = stepId ? useLive({ definitionId: id, learner, revision: () => (isEditable ? null : revision.value), onScript: definition.follow, onRun: () => refreshRuns() }) : null;
+const live = stepId ? useLive({ definitionId: id, learner, revision: () => (isEditable ? null : revision.value), onScript: definition.follow, onRun: followRun }) : null;
+/** The student started a run, or it ended. The instructor gets to see that one. */
+async function followRun() {
+  const before = running.value;
+  await refreshRuns();
+  const last = runs.value?.[0];
+  if (isEditable || !last) return;
+  runId.value = last.id;
+  // One that was seen running shows its results by itself.
+  if (last.status === "succeeded" && last.id !== before) showResults(last.id);
+}
 const isCommentsOpen = ref(false);
 watch(isCommentsOpen, (isOpen) => { if (isOpen) isPanelOpen.value = false; });
 watch(isPanelOpen, (isOpen) => { if (isOpen) isCommentsOpen.value = false; });
