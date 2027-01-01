@@ -3,18 +3,22 @@ import type { H3Event } from "h3";
 import { beforeAll, expect, it, vi } from "vitest";
 import { type Db, useDb } from "../server/db/index";
 import { chapters, courses, definitions, enrolments, lessons, steps, progress, runs, sandboxes, users, workspaces } from "../server/db/schema";
+import * as tables from "../server/db/schema";
 import { spendByWorkspace, spendElsewhere, usageOf } from "../server/compute/usage";
+import { putFile, runPath } from "../server/compute/files";
 import { defaultTemplates } from "../server/db/templates";
 import * as access from "../server/utils/access";
 import * as input from "../server/utils/input";
-import { componentsPlaced, type CourseItem, moveItem, nextStep, nudgeItem, type Place } from "../shared/courses";
+import { type CourseItem, moveItem, nextStep, nudgeItem, type Place } from "../shared/courses";
 import type { NodePenDocument } from "../shared/nodepen";
 import { ROLES, type Role, roleChoiceOf } from "../shared/roles";
 
 // Nitro provides these everywhere on the server.
 vi.stubGlobal("createError", (options: { statusMessage: string }) => new Error(options.statusMessage));
 for (const [name, value] of Object.entries({ ...access, ...input })) vi.stubGlobal(name, value);
-const { checkDailyRuns, componentsToGo, courseTree, moveWork, openStep, runsToday, saveOrder, startWork, stepTemplates, taughtCourse, taughtStep, usageToday } = await import("../server/utils/courses");
+const { checkDailyRuns, courseTree, differencesOf, matchOf, resultsOf, moveWork, openStep, runsToday, saveOrder, startWork, stepTemplates, taughtCourse, taughtStep, usageToday } = await import("../server/utils/courses");
+// What a route finds without an import.
+for (const [name, value] of Object.entries({ taughtStep, differencesOf, resultsOf, tables, defineEventHandler: (handler: unknown) => handler })) vi.stubGlobal(name, value);
 const { addActiveTime, courseInsights, courseUse } = await import("../server/utils/course-insights");
 
 /** Each look at it is a new request, because one request asks OpenFGA only once. */
@@ -236,16 +240,54 @@ it("saves the whole order of a course, or nothing", async () => {
   await db.delete(courses).where(eq(courses.id, theirs));
 });
 
-// @lat: [[tests#Tests#Courses#Components to go]]
-it("counts components towards the finished version by type", async () => {
+// @lat: [[tests#Tests#Courses#Parts to go]]
+it("gives students numbers, and the differences only to who teaches the step", async () => {
+  const db = await useDb();
   const scriptOf = (...guids: string[]) => ({ ...document, nodes: Object.fromEntries(guids.map((templateId, i) => [i, { templateId }])) }) as unknown as NodePenDocument;
-  const goal = scriptOf(used, added, added);
-  expect(componentsPlaced(scriptOf(), goal)).toEqual({ placed: 0, total: 3 });
-  // A third of the same and something else don't bring it closer.
-  expect(componentsPlaced(scriptOf(added, added, added, hidden), goal)).toEqual({ placed: 2, total: 3 });
-  expect(componentsPlaced(goal, goal)).toEqual({ placed: 3, total: 3 });
-  for (const none of [undefined, scriptOf()]) expect(componentsPlaced(goal, none)).toBeNull();
-  expect(await componentsToGo(step, goal)).toBeNull();
+  for (const none of [await matchOf(step, document), await differencesOf(step, document)]) expect(none).toBeNull();
+  const [solution] = await db.insert(definitions).values({ name: "Finished", document: scriptOf(used, added, added), workspaceId: "ws-teacher" }).returning();
+  await db.update(steps).set({ solutionId: solution!.id }).where(eq(steps.id, step));
+  const none = { placed: 0, total: 0 };
+  // Exactly this, so that nothing else can get through to a student.
+  expect(await matchOf(step, scriptOf(used, added))).toEqual({ placed: 2, total: 3, parts: { components: { placed: 2, total: 3 }, connections: none, values: none }, outputs: { placed: 3, total: 3 } });
+  const name = defaultTemplates.gh.find((template) => template.guid === added)!.name;
+  // The starting script has the only output of this one, so that says nothing about the work.
+  await db.update(definitions).set({ document }).where(eq(definitions.id, solution!.id));
+  expect((await matchOf(step, document))!.outputs).toEqual({ placed: 0, total: 0 });
+  await db.update(definitions).set({ document: scriptOf(used, added, added) }).where(eq(definitions.id, solution!.id));
+  expect((await differencesOf(step, scriptOf(used, added)))!.differences).toEqual([{ part: "components", kind: "missing", nodeId: null, name, port: null, has: [], wants: [] }]);
+
+  const { default: route } = await import("../server/api/definitions/[id]/differences.get");
+  const [work] = await db.select({ id: definitions.id }).from(definitions).where(eq(definitions.learnerId, "student"));
+  const ask = (event: H3Event, id = work!.id) => { vi.stubGlobal("uuidParam", () => id); return route(event as never); };
+  expect((await ask(teacher))!.differences.length).toBeGreaterThan(0);
+  const { default: resultsRoute } = await import("../server/api/definitions/[id]/results.get");
+  const results = (event: H3Event) => { vi.stubGlobal("uuidParam", () => work!.id); return resultsRoute(event as never); };
+  expect(await results(student)).toBeNull();
+  expect(await ask(teacher)).toMatchObject({ needs: "finished", results: null });
+  const solve = async (definitionId: string, script: NodePenDocument, value: string) => {
+    const [{ revision }] = await db.select({ revision: definitions.revision }).from(definitions).where(eq(definitions.id, definitionId)) as [{ revision: number }];
+    const [run] = await db.insert(runs).values({ kind: "solve", status: "succeeded", hasOutput: true, definitionId, workspaceId: "ws-teacher", document: script, revision }).returning();
+    await putFile(runPath(run!, "output.json"), JSON.stringify({ outputs: [{ name: "x", nodeInstanceId: "n", portInstanceId: "out" }], values: [{ ParamName: "x", InnerTree: { "{0}": [{ type: "System.Double", data: value }] } }] }));
+    return run!.id;
+  };
+  const script = { ...document, nodes: { n: { templateId: used, outputs: { out: 0 } } } } as unknown as NodePenDocument;
+  const made = [await solve(solution!.id, script, "5")];
+  expect(await ask(teacher)).toMatchObject({ needs: "work" });
+  made.push(await solve(work!.id, script, "5.0000000001"));
+  expect(await results(student)).toEqual({ same: 1, unclear: 0, total: 1 });
+  expect(await ask(teacher)).toMatchObject({ needs: null, results: ["same"] });
+  for (const event of [stranger, other, admin]) await expect(results(event)).rejects.toThrow("not found");
+  // A change makes the last run old.
+  await db.update(definitions).set({ revision: 99 }).where(eq(definitions.id, work!.id));
+  expect(await results(student)).toBeNull();
+  for (const id of made) await db.delete(runs).where(eq(runs.id, id));
+  // An admin of the app sees progress, but not work.
+  for (const event of [student, stranger, other, admin]) await expect(ask(event)).rejects.toThrow("not found");
+  await expect(ask(teacher, start)).rejects.toThrow("not found");
+  await db.update(steps).set({ solutionId: null }).where(eq(steps.id, step));
+  await expect(ask(teacher)).rejects.toThrow("not found");
+  await db.delete(definitions).where(eq(definitions.id, solution!.id));
 });
 
 // @lat: [[tests#Tests#Courses#Another workspace]]

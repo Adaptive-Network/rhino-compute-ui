@@ -20,4 +20,4 @@ Each page calls [[app/composables/usePage.ts#usePage]], which also sets the titl
 
 The ring is about the course on the page. Elsewhere it shows the course that is closest to its limit, and pressing it lists all of them. Who takes no course has no limit, so they see a number of runs without a ring.
 
-The ring is blue, amber from 80% and red when nothing is left. The one for components, in the editor, is green, so that the two don't get mixed up.
+The ring is blue, amber from 80% and red when nothing is left. The one in the editor, for how much of the finished version is there, is green, so that the two don't get mixed up.

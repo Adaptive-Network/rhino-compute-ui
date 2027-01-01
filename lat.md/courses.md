@@ -64,15 +64,49 @@ Students see their progress on the course, and go on at the first step that isn'
 
 A lesson is done once its steps are, and a chapter once its lessons are. Nothing of that is stored.
 
-Nothing judges whether the work is right: that is up to the instructor.
+Nothing judges whether the work is right: that is up to the instructor, who can compare it with the finished version ([[courses#Courses#Comparing scripts]]).
 
-## Components to go
+## Parts to go
 
-A ring in the editor shows how many of the finished version's components a student has on the canvas, such as 7 of 12. Without a finished version there is no ring.
+A ring in the editor shows how much of the finished version a student has, such as 12 of 20. Pressing it splits that into components, connections, and values and settings. Without a finished version there is no ring.
 
-[[shared/courses.ts#componentsPlaced]] counts by type, each up to as often as the finished version has it, so extras don't bring it closer. It doesn't look at wires or values.
+[[server/utils/courses.ts#matchOf]] counts after each save and sends only numbers, because what is missing would give the finished version away. When every output is worked out in the same way, the ring is full, however the script is built. The ring is a hint: it doesn't decide whether a step is done, as another script can be right too.
 
-The server counts after each save and sends only the two numbers, because which ones are missing would give the finished version away.
+## Comparing scripts
+
+[[shared/compare.ts#compareScripts]] compares a student's script with the finished version by its components, how they are wired and what they hold. Positions, ids, groups and labels don't matter.
+
+Each component of the finished version counts as one part, and so does each input that has wires or a value, and each setting, such as a toggle, a grafted port or a disabled node. An input counts only if all of its wires are right. Extras are differences, but don't lower the count.
+
+What means the same counts as the same: a wire through relays, the swapped inputs of components such as Addition, and 1 and 1.0. The range of a slider and a panel that leads nowhere are ignored. A cluster counts as one component, and its contents aren't compared.
+
+### Pairs
+
+Before anything can be compared, each node needs its counterpart. Two nodes of one type are more alike the more they hold the same and have the same around them, and the best pairs are made first.
+
+Likeness spreads one wire further each round, so that two equal sliders are told apart by what they lead to. Between lookalikes, the one beside a pair that is already made goes first. The same id only tips the balance, since students start from a copy. In very large scripts only what the nodes hold is used, to keep saving fast.
+
+### Outputs
+
+Two scripts can be laid out differently and work out the same. So each output of the finished version is also traced back through everything that leads to it, to the values at the start.
+
+An output is a node that leads nowhere, or what a panel at the end shows. [[shared/compare.ts#meaningsOf]] gives nodes of both scripts one number when their component, settings and inputs work out the same. One shared slider or two with the same value, and a slider or a typed value, make no difference.
+
+The student's script has an output if any of its nodes works it out, so going on from there is fine. When the starting script has all of them already, outputs say nothing about the work and don't fill the ring. Different components that happen to give the same are only recognised by their results.
+
+### Results
+
+What came out of the last runs is compared too, as [[shared/compare.ts#compareResults]] does, because other components can give the same result. It starts no run itself, since those cost something.
+
+[[server/utils/courses.ts#resultsOf]] needs a successful run of both scripts as they are now, so the instructor runs the finished version once after changing it. Numbers may differ by rounding, and how values are grouped has to match. Surfaces, meshes and free curves are blocks of data: equal ones are the same, and others can't be told apart from another way to make one shape, so they show as not comparable.
+
+An equal result can be luck, such as with one slider value, so it is shown beside the ring and doesn't fill it. Students get only how many are the same.
+
+### Differences
+
+Whoever teaches the step can press **Compare** in a student's work, and sees each difference with what the student has and what the finished version has. Pressing one selects its node on the canvas.
+
+[[server/api/definitions/[id]/differences.get.ts]] gives them to nobody else, because they are the answer. It includes the outputs and their results. It asks for both: seeing the work and teaching the course. An instructor who tries their own step has the button too.
 
 ## Runs per day
 
