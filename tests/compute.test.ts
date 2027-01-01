@@ -4,7 +4,7 @@ import { baseName, imageName } from "../server/compute/policy";
 import { claimImage, finishRun, markReady, releaseImages } from "../server/compute/store";
 import { missingSettings } from "../server/compute/target";
 import { useDb } from "../server/db/index";
-import { images, runs } from "../server/db/schema";
+import { images, runs, workspaces } from "../server/db/schema";
 
 beforeAll(() => {
   process.env.PGLITE_DIR = "memory://";
@@ -65,6 +65,7 @@ describe("building snapshots", () => {
 // @lat: [[tests#Tests#Runs#Cancelled runs stay cancelled]]
 it("doesn't let a late result change a cancelled run", async () => {
   const db = await useDb();
+  await db.insert(workspaces).values({ id: "default", name: "Test" });
   const [run] = await db.insert(runs).values({ kind: "solve", workspaceId: "default", status: "cancelled" }).returning();
   await finishRun(run!.id, { status: "succeeded" });
   expect((await db.select().from(runs)).map((row) => row.status)).toEqual(["cancelled"]);

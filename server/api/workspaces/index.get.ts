@@ -1,19 +1,19 @@
-import { asc, desc, getTableColumns, isNotNull } from "drizzle-orm";
+import { and, asc, eq, getTableColumns, inArray, isNotNull } from "drizzle-orm";
 import { baseName, imageName } from "../../compute/policy";
 import { computeTarget } from "../../compute/target";
 import { vmVersion } from "../../compute/vm-assets.gen";
 
-export default defineEventHandler(async () => {
-  const db = await useDb();
+export default defineEventHandler(async (event) => {
+  const user = requireUser(event);
   // Without the lists of components, which are megabytes.
-  const { ownTemplates, library: _, ...columns } = getTableColumns(tables.workspaces);
+  const { ownTemplates, library: _, ownerId, isBuiltIn: __, ...columns } = getTableColumns(tables.workspaces);
   const { id, workspaceId, fileName, size, sha256 } = getTableColumns(tables.plugins);
-  const [workspaces, plugins, images] = await Promise.all([
+  const [workspaces, plugins, images] = await asUser(event, (db) => Promise.all([
     db.select({ ...columns, hasOwnTemplates: isNotNull(ownTemplates).mapWith(Boolean) }).from(tables.workspaces)
-      .orderBy(desc(tables.workspaces.isBuiltIn), asc(tables.workspaces.createdAt), asc(tables.workspaces.name)),
-    db.select({ id, workspaceId, fileName, size, sha256 }).from(tables.plugins).where(isNotNull(sha256)).orderBy(asc(tables.plugins.createdAt)),
+      .where(eq(ownerId, user.id)).orderBy(asc(tables.workspaces.createdAt), asc(tables.workspaces.name)),
+    db.select({ id, workspaceId, fileName, size, sha256 }).from(tables.plugins).where(and(isNotNull(sha256), inArray(workspaceId, ownedBy(db, user)))).orderBy(asc(tables.plugins.createdAt)),
     db.select().from(tables.images),
-  ]);
+  ]));
   const ready = new Set(images.filter((image) => image.readyAt).map((image) => image.name));
   const isLocal = computeTarget() === "local";
 

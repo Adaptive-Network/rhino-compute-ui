@@ -1,6 +1,6 @@
 import type { H3Event } from "h3";
 import type { NodePenDocument, NodeTemplate } from "#shared/editor-protocol";
-import { type ThemeId, isThemeId } from "#shared/themes";
+import { COLORS, type Colors, MAX_CORNERS, type Theme, type WorkspaceTheme, isThemeId } from "#shared/themes";
 import type { ComponentFilter, Package } from "#shared/runs";
 import { versions } from "../../editors/versions.json";
 import { SAFE } from "../compute/policy";
@@ -60,7 +60,22 @@ export function toComponentFilter(value: unknown): ComponentFilter {
   return value;
 }
 
-export function toTheme(value: unknown): ThemeId {
-  if (!isThemeId(value)) throw invalid("Unknown theme");
+export function toWorkspaceTheme(value: unknown): WorkspaceTheme {
+  if (value !== "user" && !isThemeId(value)) throw invalid("Unknown theme");
   return value;
+}
+
+/** The colours end up in a style attribute, so nothing but `#rrggbb` gets through. */
+function toColors(value: unknown): Colors {
+  if (!isObject(value)) throw invalid("The colours must be an object");
+  const colors = Object.entries(value);
+  if (colors.some(([name, color]) => !Object.hasOwn(COLORS, name) || typeof color !== "string" || !/^#[0-9a-f]{6}$/i.test(color))) throw invalid("Colours must look like #7bbfa5");
+  return Object.fromEntries(colors);
+}
+
+export function toTheme(value: unknown): Theme {
+  if (!isObject(value) || !isThemeId(value.preset)) throw invalid("Unknown theme");
+  const { preset, light, dark, corners } = value;
+  if (corners !== undefined && !(Number.isInteger(corners) && Number(corners) >= 0 && Number(corners) <= MAX_CORNERS)) throw invalid(`Corners go from 0 to ${MAX_CORNERS}`);
+  return { preset, ...(light !== undefined && { light: toColors(light) }), ...(dark !== undefined && { dark: toColors(dark) }), ...(corners !== undefined && { corners: Number(corners) }) };
 }

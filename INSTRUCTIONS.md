@@ -28,13 +28,13 @@ The converter and the solver are real here; only Rhino is replaced. If you have 
 | Variable | Value |
 |---|---|
 | `DATABASE_URL` | The Neon connection string. The build creates the tables |
-| `APP_PASSWORD` | A password you choose. Without it, a deployed app answers 503 |
+| `NEON_AUTH_BASE_URL`, `NEON_AUTH_COOKIE_SECRET`, `ALLOWED_EMAILS` | See step 4. Without them, a deployed app answers 503 or lets nobody in |
 | `CORE_HOUR_BILLING_TOKEN` | From Rhino Accounts, the same as in Compute-Container-Test |
 | `BASE_IMAGE` | See step 3 |
 
 `NODE_AUTH_TOKEN` is optional: a classic GitHub token with `read:packages`, to install NodePen releases from GitHub Packages. Without it, the build packs them from their Git tag.
 
-**Check:** the site asks for a password, and `/api/status` shows `"database":"postgres"` and an empty `missing` list once step 3 is done.
+**Check:** the site shows a sign-in page. The app warns about missing settings until step 3 is done.
 
 ## 3. Make the base image available
 
@@ -43,7 +43,7 @@ Sandboxes start from a small Ubuntu image in Vercel's registry, and images belon
 - **Build it for this project:** `vercel link`, then `cd image && vercel vcr build docker image rhino-base:noble --push -- --provenance=false`. Set `BASE_IMAGE=rhino-base:noble`.
 - **Reuse the one from Compute-Container-Test:** share that repository with this project, and set `BASE_IMAGE=<team>/<project>/rhino-base:noble`.
 
-**Check:** **Workspaces > Grasshopper > Build** goes through "Building the base snapshot". This installs Rhino and takes several minutes, once. Later runs start from the snapshot.
+**Check:** **Workspaces > My workspace > Build** goes through "Building the base snapshot". This installs Rhino and takes several minutes, once. Later runs start from the snapshot.
 
 > **Worth knowing:** a snapshot's name contains a hash of `vm/` and of the workspace's packages and plugins. Change `install.sh`, or add a plugin, and the next run builds a new snapshot by itself. There is no version number to raise.
 
@@ -51,7 +51,30 @@ Sandboxes start from a small Ubuntu image in Vercel's registry, and images belon
 
 To use sandboxes from your own machine, run `vercel env pull .env` and leave `LOCAL_COMPUTE_URL` empty.
 
-## 4. Add an editor version
+## 4. Turn on accounts
+
+1. In the Neon console, open **Settings > Better Auth** and enable it for your branch. Copy its URL to `NEON_AUTH_BASE_URL`.
+2. Keep **Sign-up with Email** on. Codes need it, and `ALLOWED_EMAILS` decides who gets in.
+3. Under **Domains**, add each address that the app runs on, such as `https://rhino-compute-ui.vercel.app`. Localhost is there already.
+4. Set `NEON_AUTH_COOKIE_SECRET` to the output of `openssl rand -base64 32`, and `ALLOWED_EMAILS` to who may use the app, **yourself first**: the first address gets the workspaces from before there were accounts.
+
+| `ALLOWED_EMAILS` | Lets in |
+|---|---|
+| `you@example.com, friend@example.com` | These two |
+| `you@example.com, @example.com` | Everyone at example.com |
+| `you@example.com, *` | Anyone. They can start runs that you pay for |
+
+**Check:** you get a code by email, and after signing in you have **My workspace**. Another address gets a workspace of its own and can't see yours.
+
+Neon sends the emails from a shared address that is meant for testing and has limits. Before you invite people, set your own email service in the same place.
+
+> **Worth knowing:** `server/utils/neon-auth.ts` is the whole connection to Neon Auth. The SDK has no Nuxt version, but `@neon/auth/server` works with the standard `Request` and `Response`, and h3 is close enough to those that the bridge is one function.
+
+To try accounts on your own machine without Neon, run `pnpm fake-auth` and set `NEON_AUTH_BASE_URL=http://localhost:6600/auth` with any secret of 32 characters. The codes appear in its terminal.
+
+Give previews a Neon branch of their own, so that they can't change the real data: create a branch, and set `DATABASE_URL` and `NEON_AUTH_BASE_URL` in Vercel for **Preview** with that branch's values.
+
+## 5. Add an editor version
 
 Add an entry to `editors/versions.json`, either with a release or with a commit:
 
@@ -66,7 +89,7 @@ Leave `layer` out for `"flavor": "react"`. If a version has other props than its
 
 **Check:** the new version is in the editor menu, and a definition keeps its content when you switch to it.
 
-## 5. Make a workspace with plugins
+## 6. Make a workspace with plugins
 
 1. **Workspaces > New workspace**. List packages from Yak with their versions, if you need any.
 2. On its page, drop a `.gha`, or a `.zip` with the `.gha` and its libraries.
@@ -94,11 +117,24 @@ The page also shows usage. Sandbox runs and runtimes are Vercel's own numbers, a
 
 ### Give it a look
 
-Pick a **theme** in the workspace's form. To add your own, copy an entry in `shared/themes.ts`: the `editor` part takes [NodePen's CSS variables](https://github.com/Adaptive-Network/nodepen-nodes/blob/main/lat.md/theme.md), such as `--np-canvas` and `--np-node-radius`, and the `app` part has the few colours that NodePen has no name for. It then appears in the form by itself.
+Every user has a theme under **Settings**, and a workspace can have a preset of its own in its form. To add a preset, copy an entry in `shared/themes.ts`: the `editor` part takes [NodePen's CSS variables](https://github.com/Adaptive-Network/nodepen-nodes/blob/main/lat.md/theme.md), such as `--np-canvas` and `--np-node-radius`, and the `app` part has the few colours that NodePen has no name for. It then appears in both places by itself.
 
-## 6. Change the database
+## 7. Change the database
 
 Edit `server/db/schema.ts`, then `pnpm db:generate`, and commit the new file in `server/db/migrations`. Local databases migrate when the app starts, Neon when Vercel builds.
+
+A new API route has to limit its query to the user, with `ownWorkspace(event, id)` for one workspace or `ownedBy(db, requireUser(event))` for things inside them. It also has to run that query with `asUser(event, (db) => ...)`, so that Postgres checks it too. A test fails if you forget either.
+
+A new table needs two things for that: a policy in `schema.ts` (copy `own(...)` from a table like it), and by hand in the generated migration a `GRANT` to `app_user`. Without the grant you get `permission denied for table ...`.
+
+> **Worth knowing:** `asUser` is a transaction that starts with two settings: who the user is, and `role = app_user`. Postgres then adds the policy to every query as if it were another `where`. To see it work, run this in Neon's SQL editor with a real user id:
+>
+> ```sql
+> begin;
+> select set_config('app.user_id', '<id from the users table>', true), set_config('role', 'app_user', true);
+> select id, name from workspaces; -- only theirs
+> rollback;
+> ```
 
 ## Troubleshooting
 
@@ -108,6 +144,8 @@ Edit `server/db/schema.ts`, then `pnpm db:generate`, and commit the new file in 
 | `Cannot find module ... vm-assets.gen` | `pnpm vm:embed` |
 | `nodepen-solve gave no result. Did you run pnpm vm:build?` | `pnpm vm:build` |
 | `BASE_IMAGE` can't be found | Images belong to a project. See step 3 |
+| `Invalid origin` when you ask for a code | Add the app's address to Neon Auth's domains. See step 4 |
+| "This address isn't on the list" | Add it to `ALLOWED_EMAILS` and deploy again |
 | "Couldn't start the run" with an authorization error locally | `VERCEL_OIDC_TOKEN` expired: `vercel env pull .env` |
 | A build succeeds, but a plugin has no components | Read the Compute lines in the build's log. Grasshopper says there why it didn't load the plugin |
 | Runs are refused with `BLOB_STORE_ID` missing | Connect a Blob store. See step 2 |

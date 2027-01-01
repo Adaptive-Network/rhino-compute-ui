@@ -4,7 +4,11 @@ const { data: definitions, error } = await useFetch("/api/definitions", { key: "
 const definition = computed(() => definitions.value?.find((item) => item.id === id));
 if (!definition.value) throw createError({ statusCode: error.value?.status ?? 404, statusMessage: error.value ? errorText(error.value) : "Definition not found", fatal: true });
 const { data: workspaces } = useFetch("/api/workspaces", { key: "workspaces" });
-usePageTheme(() => workspaces.value?.find((workspace) => workspace.id === definition.value?.workspaceId)?.theme);
+const { themeOf } = useUser();
+usePageTheme(() => {
+  const workspace = workspaces.value?.find((item) => item.id === definition.value?.workspaceId);
+  return workspace && themeOf(workspace.theme);
+});
 useHead({ title: () => `Runs of ${definition.value?.name}` });
 </script>
 

@@ -1,22 +1,51 @@
-import { bigint, boolean, customType, doublePrecision, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { type SQL, sql } from "drizzle-orm";
+import { type AnyPgColumn, bigint, boolean, customType, doublePrecision, index, integer, jsonb, pgPolicy, pgRole, pgTable, primaryKey, text, timestamp, uuid } from "drizzle-orm/pg-core";
 import type { LibraryTemplate, NodePenDocument, NodeTemplate } from "../../shared/editor-protocol.ts";
-import type { ThemeId } from "../../shared/themes.ts";
+import type { Theme, WorkspaceTheme } from "../../shared/themes.ts";
 import type { ComponentFilter, Package, RunKind, RunStatus, RunTimings } from "../../shared/runs.ts";
 
 const createdAt = timestamp({ withTimezone: true }).notNull().defaultNow();
 const updatedAt = timestamp({ withTimezone: true }).notNull().defaultNow();
 
+/**
+ * What the server becomes while it works for a user, see `asUser` in server/utils/access.ts. It can't sign in, and is
+ * made in the migration, which also grants what it may do. A new table needs both a policy here and a grant there.
+ */
+// @lat: [[accounts#Accounts#Row-level security]]
+export const appUser = pgRole("app_user").existing();
+
+/** The user of this transaction. In a subquery, so that Postgres looks it up once and not for every row. */
+const me = sql.raw("(select current_setting('app.user_id', true))");
+const myWorkspaces = sql`(select "id" from "workspaces" where "owner_id" = ${me})`;
+const myFormerWorkspaces = sql`(select "id" from "former_workspaces" where "owner_id" = ${me})`;
+
+/** Reads and writes only what is the user's own. */
+const own = (rule: SQL) => pgPolicy("own", { for: "all", to: appUser, using: rule, withCheck: rule });
+const readable = (rule: SQL) => pgPolicy("readable", { for: "select", to: appUser, using: rule });
+/** Spend: of the user's workspaces, deleted ones included, and of the base snapshot that everyone shares. */
+const spendOf = (workspaceId: AnyPgColumn) => readable(sql`${workspaceId} in ${myWorkspaces} or ${workspaceId} in ${myFormerWorkspaces} or ${workspaceId} = '_shared'`);
+
+/** Neon Auth has their name and address. This is what only the app knows. */
+export const users = pgTable("users", {
+  /** Of the user in Neon Auth, or `local`. */
+  id: text().primaryKey(),
+  theme: jsonb().$type<Theme>().notNull().default({ preset: "default" }),
+  createdAt,
+}, (table) => [own(sql`${table.id} = ${me}`)]);
+
 /** Grasshopper with a choice of plugins: what the editor offers, and what the sandbox of a run has installed. */
 export const workspaces = pgTable("workspaces", {
   id: text().primaryKey(),
+  /** Empty for what was made before there were accounts, until the admin signs in. */
+  ownerId: text().references(() => users.id),
   name: text().notNull(),
   description: text().notNull().default(""),
   /** `gh` is Grasshopper 1. Grasshopper 2 (`ghz`) definitions can be edited, but the converter can't run them. */
   language: text().$type<"gh" | "ghz">().notNull().default("gh"),
   packages: jsonb().$type<Package[]>().notNull().default([]),
   componentFilter: text().$type<ComponentFilter>().notNull().default("all"),
-  /** How the editor and the pages of this workspace look. */
-  theme: text().$type<ThemeId>().notNull().default("default"),
+  /** How the editor and the pages of this workspace look: a preset, or `user` for its owner's own theme. */
+  theme: text().$type<WorkspaceTheme>().notNull().default("user"),
   /** A list to use instead of Grasshopper's default components. */
   ownTemplates: jsonb().$type<NodeTemplate[]>(),
   /** Every component that Grasshopper had loaded in the last build, before any filter. */
@@ -25,11 +54,21 @@ export const workspaces = pgTable("workspaces", {
   libraryImage: text(),
   /** How many components the editor shows. Kept here because the lists are large. */
   templateCount: integer().notNull().default(0),
-  /** Comes with the app: can be built and used, but not changed or deleted. */
+  /** Not used any more. It is still here so that an older deployment on the same database keeps working. */
   isBuiltIn: boolean().notNull().default(false),
   createdAt,
   updatedAt,
-});
+}, (table) => [index().on(table.ownerId), own(sql`${table.ownerId} = ${me}`)]);
+
+/** Whose a deleted workspace was, because what it cost still counts. */
+export const formerWorkspaces = pgTable("former_workspaces", {
+  id: text().primaryKey(),
+  ownerId: text().notNull().references(() => users.id),
+}, (table) => [
+  readable(sql`${table.ownerId} = ${me}`),
+  // Someone else's id would open their spend, so it has to be the user's workspace until now.
+  pgPolicy("addable", { for: "insert", to: appUser, withCheck: sql`${table.ownerId} = ${me} and ${table.id} in ${myWorkspaces}` }),
+]);
 
 const bytes = customType<{ data: Buffer; driverData: Uint8Array }>({ dataType: () => "bytea", fromDriver: (value) => Buffer.from(value) });
 
@@ -42,14 +81,14 @@ export const plugins = pgTable("plugins", {
   /** Set once every part has arrived and the file was checked. */
   sha256: text(),
   createdAt,
-});
+}, (table) => [own(sql`${table.workspaceId} in ${myWorkspaces}`)]);
 
 /** An upload that is still arriving: in parts, because Vercel takes at most 4.5 MB in one request. */
 export const pluginParts = pgTable("plugin_parts", {
   pluginId: uuid().notNull().references(() => plugins.id, { onDelete: "cascade" }),
   index: integer().notNull(),
   content: bytes().notNull(),
-}, (table) => [primaryKey({ columns: [table.pluginId, table.index] })]);
+}, (table) => [primaryKey({ columns: [table.pluginId, table.index] }), own(sql`${table.pluginId} in (select "id" from "plugins")`)]);
 
 export const definitions = pgTable("definitions", {
   id: uuid().primaryKey().defaultRandom(),
@@ -62,7 +101,7 @@ export const definitions = pgTable("definitions", {
   revision: integer().notNull().default(1),
   createdAt,
   updatedAt,
-});
+}, (table) => [own(sql`${table.workspaceId} in ${myWorkspaces}`)]);
 
 export const runs = pgTable("runs", {
   id: uuid().primaryKey().defaultRandom(),
@@ -82,7 +121,7 @@ export const runs = pgTable("runs", {
   error: text(),
   createdAt,
   finishedAt: timestamp({ withTimezone: true }),
-}, (table) => [index().on(table.definitionId, table.createdAt), index().on(table.createdAt)]);
+}, (table) => [index().on(table.definitionId, table.createdAt), index().on(table.createdAt), own(sql`${table.workspaceId} in ${myWorkspaces}`)]);
 
 /** Sandbox snapshots that runs boot from. A row without `readyAt` is a lock: that run is building it now. */
 export const images = pgTable("images", {
@@ -92,15 +131,15 @@ export const images = pgTable("images", {
   workspaceId: text(),
   startedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   readyAt: timestamp({ withTimezone: true }),
-});
+}, (table) => [readable(sql`${table.workspaceId} is null or ${table.workspaceId} in ${myWorkspaces}`)]);
 
-/** Stands in for a blob store while there is none. */
+/** Stands in for a blob store while there is none. Only the server itself may read it: no policy means no rows. */
 export const files = pgTable("files", {
   path: text().primaryKey(),
   content: bytes().notNull(),
   size: integer().notNull(),
   createdAt,
-});
+}).enableRLS();
 
 /**
  * A copy of what Vercel reports, which it only keeps for 14 days. A name is used again when a snapshot is rebuilt.
@@ -122,13 +161,13 @@ export const sandboxes = pgTable("sandboxes", {
   rhinoUsd: doublePrecision().notNull(),
   /** It has stopped, so its duration won't change any more. */
   isFinal: boolean().notNull().default(false),
-}, (table) => [primaryKey({ columns: [table.name, table.createdAt] }), index().on(table.workspaceId, table.createdAt), index().on(table.runId)]);
+}, (table) => [primaryKey({ columns: [table.name, table.createdAt] }), index().on(table.workspaceId, table.createdAt), index().on(table.runId), spendOf(table.workspaceId)]);
 
-/** When Rhino started in a sandbox. McNeel bills from then until the sandbox stops. */
+/** When Rhino started in a sandbox. McNeel bills from then until the sandbox stops. Only for the server itself. */
 export const rhinoStarts = pgTable("rhino_starts", {
   sandbox: text().primaryKey(),
   startedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-});
+}).enableRLS();
 
 /** Every snapshot there ever was, because Vercel bills for its storage until it is deleted. */
 export const snapshots = pgTable("snapshots", {
@@ -139,4 +178,4 @@ export const snapshots = pgTable("snapshots", {
   sizeBytes: bigint({ mode: "number" }).notNull(),
   createdAt,
   removedAt: timestamp({ withTimezone: true }),
-});
+}, (table) => [spendOf(table.workspaceId)]);

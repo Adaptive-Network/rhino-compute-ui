@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { getRun } from "workflow/api";
 import { runName } from "../../../compute/policy";
 import { stopRun } from "../../../compute/sandbox";
@@ -9,8 +9,8 @@ import { computeTarget } from "../../../compute/target";
 /** Cancels a run. A cancelled workflow runs no more steps, not even its `finally`, so this stops the sandbox itself. */
 export default defineEventHandler(async (event) => {
   const id = uuidParam(event);
-  const [run] = await (await useDb()).update(tables.runs).set({ status: "cancelled", finishedAt: new Date() })
-    .where(and(eq(tables.runs.id, id), eq(tables.runs.status, "running"))).returning({ workflowRunId: tables.runs.workflowRunId, workspaceId: tables.runs.workspaceId });
+  const [run] = await asUser(event, (db) => db.update(tables.runs).set({ status: "cancelled", finishedAt: new Date() })
+    .where(and(eq(tables.runs.id, id), inArray(tables.runs.workspaceId, ownedBy(db, requireUser(event))), eq(tables.runs.status, "running"))).returning({ workflowRunId: tables.runs.workflowRunId, workspaceId: tables.runs.workspaceId }));
   if (!run) throw createError({ statusCode: 409, statusMessage: "This run has already ended" });
   if (run.workflowRunId) await getRun(run.workflowRunId).cancel();
   if (computeTarget() === "vercel") {

@@ -7,11 +7,13 @@ const toast = useToast();
 const { data: workspaces } = useFetch("/api/workspaces", { key: "workspaces" });
 
 const start = ref<"sample" | "empty" | "file">("sample");
-const form = reactive({ name: "", workspaceId: props.workspaceId ?? "default", editorVersion: editors.versions[0]!.id });
+const form = reactive({ name: "", workspaceId: props.workspaceId ?? "", editorVersion: editors.versions[0]!.id });
+// The first workspace is the one that every user starts with.
+watch(workspaces, (list) => (form.workspaceId ||= list?.[0]?.id ?? ""), { immediate: true });
 const file = shallowRef<File | null>(null);
 const isBusy = ref(false);
 
-const canCreate = computed(() => form.name.trim() && (start.value !== "file" || file.value));
+const canCreate = computed(() => form.name.trim() && form.workspaceId && (start.value !== "file" || file.value));
 watch(file, (value) => {
   if (value && !form.name) form.name = value.name.replace(/\.json$/i, "");
 });

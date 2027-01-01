@@ -8,10 +8,9 @@ export default defineEventHandler(async (event) => {
   const size = Number(body.size);
   if (!/\.(gha|zip|yak)$/i.test(fileName)) throw invalid("Upload a .gha, .zip or .yak file");
   if (!Number.isInteger(size) || size < 1 || size > MAX_PLUGIN) throw invalid("A plugin can be at most 50 MB");
-  const db = await useDb();
-  const [workspace] = await db.select({ id: tables.workspaces.id }).from(tables.workspaces)
-    .where(and(eq(tables.workspaces.id, getRouterParam(event, "id")!), eq(tables.workspaces.isBuiltIn, false), eq(tables.workspaces.language, "gh")));
-  if (!workspace) throw notFound("Your own Grasshopper 1 workspace");
-  const [plugin] = await db.insert(tables.plugins).values({ workspaceId: workspace.id, fileName, size }).returning({ id: tables.plugins.id });
+  const [workspace] = await asUser(event, (db) => db.select({ id: tables.workspaces.id }).from(tables.workspaces)
+    .where(and(eq(tables.workspaces.id, getRouterParam(event, "id")!), eq(tables.workspaces.ownerId, requireUser(event).id), eq(tables.workspaces.language, "gh"))));
+  if (!workspace) throw notFound("Grasshopper 1 workspace");
+  const [plugin] = await asUser(event, (db) => db.insert(tables.plugins).values({ workspaceId: workspace.id, fileName, size }).returning({ id: tables.plugins.id }));
   return plugin;
 });

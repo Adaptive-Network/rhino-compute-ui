@@ -5,7 +5,7 @@ import type { RunTimings } from "../../shared/runs.ts";
 import { visibleTemplates } from "../../shared/templates.ts";
 import { useDb } from "../db/index.ts";
 import { images, pluginParts, plugins, runs, workspaces } from "../db/schema.ts";
-import { defaultTemplates } from "../db/seed.ts";
+import { defaultTemplates } from "../db/templates.ts";
 import { pluginPath, readFile } from "./files.ts";
 import { findSnapshot } from "./sandbox.ts";
 import { retireSandbox } from "./usage.ts";
