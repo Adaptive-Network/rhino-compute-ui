@@ -1,0 +1,80 @@
+<script setup lang="ts">
+import { type CourseItem, isQuiet, lessonsIn } from "#shared/courses";
+
+/** How far each student is, what they used, and links to what they made. */
+const props = defineProps<{ courseId: string; tree: CourseItem[]; dailyRuns: number }>();
+const { data: students, error } = useFetch(`/api/courses/${props.courseId}/students`, { key: `students-${props.courseId}`, getCachedData: () => undefined });
+const lessons = computed(() => lessonsIn(props.tree));
+const stepCount = computed(() => lessons.value.reduce((sum, lesson) => sum + lesson.items.length, 0));
+
+const sorts = { name: "Name", progress: "Progress", cost: "Cost", compute: "Compute time", active: "Last active" };
+const sort = ref<keyof typeof sorts>("name");
+const rows = computed(() => students.value?.map((student) => {
+  const marks = lessons.value.map((lesson) => ({
+    ...lesson,
+    items: lesson.items.map((step) => {
+      const mark = student.steps.find((item) => item.id === step.id);
+      return { ...step, state: mark?.state ?? ("new" as const), definitionId: mark?.definitionId ?? null };
+    }),
+  }));
+  const doneCount = marks.flatMap((lesson) => lesson.items).filter((step) => step.state === "done").length;
+  return { ...student, marks, doneCount, cost: student.use.vercelUsd + student.use.rhinoUsd, isQuiet: doneCount < stepCount.value && isQuiet(student.lastActiveAt) };
+}).sort((a, b) => ({
+  name: 0,
+  progress: b.doneCount - a.doneCount,
+  cost: b.cost - a.cost,
+  compute: b.use.computeMs - a.use.computeMs,
+  active: +new Date(b.lastActiveAt) - +new Date(a.lastActiveAt),
+})[sort.value]));
+const open = ref<string | null>(null);
+const icons = { new: "i-lucide-circle", started: "i-lucide-circle-dot", done: "i-lucide-circle-check" };
+const states = { new: "not started", started: "started", done: "done" };
+</script>
+
+<template>
+  <section class="space-y-4">
+    <UAlert v-if="error" color="error" variant="subtle" :description="errorText(error)" />
+    <template v-else-if="rows?.length">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <p class="text-sm text-muted">Compute and cost are only for this course. Costs are estimates. Each student can start {{ dailyRuns }} runs a day.</p>
+        <USelect v-model="sort" :items="Object.entries(sorts).map(([value, label]) => ({ value, label: `Sort by ${label.toLowerCase()}` }))" size="sm" class="w-48" aria-label="Sort students" />
+      </div>
+      <div class="node-card overflow-x-auto">
+        <table class="w-full text-left text-sm">
+          <thead class="border-b border-default text-muted">
+            <tr class="[&>th]:px-4 [&>th]:py-2 [&>th]:font-medium"><th>Student</th><th>Steps done</th><th class="text-right">Runs today</th><th class="text-right">Runs</th><th class="text-right">Compute time</th><th class="text-right">Cost</th><th>Last active</th><th><span class="sr-only">Work</span></th></tr>
+          </thead>
+          <tbody class="divide-y divide-default">
+            <template v-for="row in rows" :key="row.id">
+              <tr class="tabular-nums [&>td]:px-4 [&>td]:py-2">
+                <td class="font-medium text-highlighted">{{ row.email ?? "Unknown" }}</td>
+                <td class="whitespace-nowrap">{{ row.doneCount }} of {{ stepCount }}</td>
+                <td class="whitespace-nowrap text-right"><UBadge v-if="row.use.runsToday >= dailyRuns" :label="`${row.use.runsToday}, at the limit`" color="warning" variant="subtle" /><template v-else>{{ row.use.runsToday }}</template></td>
+                <td class="text-right">{{ row.use.runs }}</td>
+                <td class="whitespace-nowrap text-right">{{ row.use.computeMs ? formatDuration(row.use.computeMs / 1000) : "–" }}</td>
+                <td class="whitespace-nowrap text-right">{{ row.cost ? formatUsd(row.cost) : "–" }}</td>
+                <td class="whitespace-nowrap text-muted">{{ formatAgo(row.lastActiveAt) }} <UBadge v-if="row.isQuiet" label="Quiet" color="warning" variant="subtle" size="sm" /></td>
+                <td class="text-right"><UButton :icon="open === row.id ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'" size="sm" color="neutral" variant="ghost" :aria-label="`Steps of ${row.email}`" :aria-expanded="open === row.id" @click="open = open === row.id ? null : row.id" /></td>
+              </tr>
+              <tr v-if="open === row.id">
+                <td colspan="8" class="bg-muted px-4 py-3">
+                  <dl class="grid gap-x-6 gap-y-3 sm:grid-cols-2">
+                    <div v-for="(lesson, i) in row.marks" :key="lesson.id">
+                      <dt class="font-medium">{{ i + 1 }} {{ lesson.title }}</dt>
+                      <dd v-for="step in lesson.items" :key="step.id" class="flex items-center gap-2 py-0.5">
+                        <UIcon :name="icons[step.state]" class="size-4 shrink-0" :class="step.state === 'new' ? 'text-dimmed' : 'text-success'" role="img" :aria-label="states[step.state]" />
+                        <NuxtLink v-if="step.definitionId" :to="`/definitions/${step.definitionId}`" class="underline" :aria-label="`Open the work of ${row.email} on ${step.title}`">{{ step.title }}</NuxtLink>
+                        <span v-else>{{ step.title }}</span>
+                      </dd>
+                    </div>
+                  </dl>
+                </td>
+              </tr>
+            </template>
+          </tbody>
+        </table>
+      </div>
+    </template>
+    <p v-else-if="rows" class="text-muted">Nobody has joined yet.</p>
+  </section>
+</template>

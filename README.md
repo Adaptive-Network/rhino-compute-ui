@@ -1,6 +1,6 @@
 # Rhino Compute UI
 
-Edit Grasshopper definitions in the NodePen editor, save them, and run each one on Rhino.Compute in a Vercel Sandbox of its own. Each user signs in with an emailed code and has their own workspaces and theme.
+Learn computational design with Grasshopper in the browser. Instructors make courses of chapters, lessons and steps, whose steps have a NodePen editor set up for them, and students work in it and keep track of their progress. Each run is solved by Rhino.Compute in a Vercel Sandbox of its own. Each user signs in with an emailed code and has their own workspaces and theme.
 
 ![A definition after a run](docs/editor.png)
 
@@ -29,7 +29,8 @@ LOCAL_COMPUTE_URL=http://localhost:6500 pnpm dev      # terminal 2
 
 ## Limits
 
-- A workspace belongs to one user. There is no sharing yet.
+- A workspace belongs to one user. Students only use it through a course.
+- Any student can join any published course. There are no invitations, and no limit on how often students run.
 - Runs are Grasshopper 1 only, without clusters. Grasshopper 2 workspaces can be edited.
 - Existing `.gh` and `.ghx` files can't be opened. The converter only goes from NodePen to `.ghx`.
 - A workspace starts with the 39 components that `nodepen-nodes` ships. Building it adds the rest of Grasshopper's and those of its plugins.

@@ -9,7 +9,7 @@ export function useThemed() {
 type PageTheme = { theme: Theme };
 const usePageThemeState = () => useState<PageTheme | null>("page-theme", () => null);
 
-/** Shows a page in another theme than the user's, such as that of a workspace, until the page is left. */
+/** Shows a page in another theme than the user's saved one, such as a draft of it, until the page is left. */
 export function usePageTheme(theme: () => Theme | undefined) {
   const state = usePageThemeState();
   let mine: PageTheme | null = null;

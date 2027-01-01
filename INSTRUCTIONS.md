@@ -112,21 +112,32 @@ The page also shows usage. Sandbox runs and runtimes are Vercel's own numbers, a
 
 ### Give it a look
 
-Every user has a theme under **Settings**, and a workspace can have a preset of its own in its form. To add a preset, copy an entry in `shared/themes.ts`: the `editor` part takes [NodePen's CSS variables](https://github.com/Adaptive-Network/nodepen-nodes/blob/main/lat.md/theme.md), such as `--np-canvas` and `--np-node-radius`, and the `app` part has the few colours that NodePen has no name for. It then appears in both places by itself.
+Every user picks a theme under **Settings**, and sees it everywhere. To add a preset, copy an entry in `shared/themes.ts`: the `editor` part takes [NodePen's CSS variables](https://github.com/Adaptive-Network/nodepen-nodes/blob/main/lat.md/theme.md), such as `--np-canvas` and `--np-node-radius`, and the `app` part has the few colours that NodePen has no name for. It then appears there by itself.
 
-## 7. Change the database
+## 7. Make a course
+
+1. Sign in with the first address of `ALLOWED_EMAILS`, which is the admin. Under **People**, give others a role. They need to have signed in once.
+2. Under **Definitions**, make the definition that students start from, in the workspace with the plugins they need.
+3. **Courses > New course**, add chapters, lessons and steps, and drag them into order. Press a step to write its text and choose the **Starting definition**, or press **New** beside it to make one from an empty canvas. The arrow in the editor leads back to the step. Students can use only the components that are in that definition. To leave something for them to work out, press **New** under **Finished version**, which starts from a copy, and complete the script there: students get its components and see how many they have to go, but never see the script itself.
+4. Press **Try it** to see the step like a student does, then **Publish** the course.
+
+**Check:** sign in as a student in a private window, join the course, open a step and press **Run**. On the course page, the instructor sees the student's progress, runs and spend under **Students** and can open their work. **Insights** has the numbers of the whole course. The pencil beside the title changes how many runs each student gets per day.
+
+Each run counts towards the spend of who started it, which everyone finds under **Runs**. Builds of the workspace count for the instructor, so press **Build** before students start.
+
+## 8. Change the database
 
 Edit `server/db/schema.ts`, then `pnpm db:generate`, and commit the new file in `server/db/migrations`. Local databases migrate when the app starts, Neon when Vercel builds.
 
-A new API route has to limit its query to the user, with `ownWorkspace(event, id)` for one workspace or `ownedBy(db, requireUser(event))` for things inside them. It also has to run that query with `asUser(event, (db) => ...)`, so that Postgres checks it too. A test fails if you forget either.
+A new API route has to limit its query to the user, with `ownWorkspace(event, id)` for one workspace, `taughtCourse(event, id)` or `openStep(event, id)` for courses, or `ownedBy(db, requireUser(event))` for things inside them. It also has to run that query with `asUser(event, (db) => ...)`, so that Postgres checks it too. A test fails if you forget either.
 
 A new table needs two things for that: a policy in `schema.ts` (copy `own(...)` from a table like it), and by hand in the generated migration a `GRANT` to `app_user`. Without the grant you get `permission denied for table ...`.
 
-> **Worth knowing:** `asUser` is a transaction that starts with two settings: who the user is, and `role = app_user`. Postgres then adds the policy to every query as if it were another `where`. To see it work, run this in Neon's SQL editor with a real user id:
+> **Worth knowing:** `asUser` is a transaction that starts with three settings: who the user is, their roles, and `role = app_user`. Postgres then adds the policy to every query as if it were another `where`. To see it work, run this in Neon's SQL editor with a real user id:
 >
 > ```sql
 > begin;
-> select set_config('app.user_id', '<id from the users table>', true), set_config('role', 'app_user', true);
+> select set_config('app.user_id', '<id from the users table>', true), set_config('app.roles', 'student', true), set_config('role', 'app_user', true);
 > select id, name from workspaces; -- only theirs
 > rollback;
 > ```

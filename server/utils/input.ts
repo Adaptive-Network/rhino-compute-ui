@@ -1,6 +1,8 @@
 import type { H3Event } from "h3";
+import { MAX_DAILY_RUNS } from "#shared/courses";
 import type { NodePenDocument, NodeTemplate } from "#shared/nodepen";
-import { COLORS, type Colors, MAX_CORNERS, type Theme, type WorkspaceTheme, isThemeId } from "#shared/themes";
+import { COLORS, type Colors, MAX_CORNERS, type Theme, isThemeId } from "#shared/themes";
+import { ROLES, type Role } from "#shared/roles";
 import type { ComponentFilter, Package } from "#shared/runs";
 import { SAFE } from "../compute/policy";
 
@@ -15,10 +17,33 @@ export async function readObject(event: H3Event) {
   return body;
 }
 
+const isUuid = (value: unknown): value is string => typeof value === "string" && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value);
+
 export function uuidParam(event: H3Event) {
   const id = getRouterParam(event, "id") ?? "";
-  if (!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id)) throw notFound("Page");
+  if (!isUuid(id)) throw notFound("Page");
   return id;
+}
+
+export function toUuid(value: unknown, what: string) {
+  if (!isUuid(value)) throw invalid(`${what} isn't a valid id`);
+  return value;
+}
+
+export function toText(value: unknown, max: number) {
+  if (typeof value !== "string" || value.length > max) throw invalid(`The text can have at most ${max} characters`);
+  return value;
+}
+
+export function toBoolean(value: unknown) {
+  if (typeof value !== "boolean") throw invalid("That must be true or false");
+  return value;
+}
+
+/** Only the combinations in `ROLES`: an admin is nothing else as well. */
+export function toRoles(value: unknown): Role[] {
+  if (typeof value !== "string" || !Object.hasOwn(ROLES, value)) throw invalid("Unknown role");
+  return [...ROLES[value as keyof typeof ROLES].roles];
 }
 
 export function toName(value: unknown) {
@@ -54,9 +79,20 @@ export function toComponentFilter(value: unknown): ComponentFilter {
   return value;
 }
 
-export function toWorkspaceTheme(value: unknown): WorkspaceTheme {
-  if (value !== "user" && !isThemeId(value)) throw invalid("Unknown theme");
-  return value;
+/** What is in a course by id, with what is in that. */
+type Order = { id: string; items: Order[] };
+export function toOrder(value: unknown, depth = 0): Order[] {
+  // Chapters, lessons and steps.
+  if (!Array.isArray(value) || (depth > 2 && value.length)) throw invalid("The order must be a list of chapters, lessons and steps");
+  return value.map((item: unknown) => {
+    if (!isObject(item)) throw invalid("The order must be a list of chapters, lessons and steps");
+    return { id: toUuid(item.id, "An item"), items: toOrder(item.items ?? [], depth + 1) };
+  });
+}
+
+export function toDailyRuns(value: unknown) {
+  if (!Number.isInteger(value) || (value as number) < 1 || (value as number) > MAX_DAILY_RUNS) throw invalid(`Runs per day must be between 1 and ${MAX_DAILY_RUNS}`);
+  return value as number;
 }
 
 /** The colours end up in a style attribute, so nothing but `#rrggbb` gets through. */

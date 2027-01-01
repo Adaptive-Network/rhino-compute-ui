@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import type { NodePenDocument } from "#shared/nodepen";
-import { highlightOf, resolveTheme } from "#shared/themes";
+import { highlightOf } from "#shared/themes";
 import sample from "../../seed/sample-document.json";
 
 const empty = { version: 1, nodes: {}, groups: {}, clusters: {}, controls: { input: {}, output: {} }, settings: { units: "mm" } };
@@ -15,7 +15,7 @@ export default defineEventHandler(async (event) => {
   const [user] = await asUser(event, (db) => db.select({ theme: tables.users.theme }).from(tables.users).where(eq(tables.users.id, requireUser(event).id)));
 
   const id = crypto.randomUUID();
-  const source = body.document !== undefined ? toDocument(body.document) : body.sample ? sampleIn(highlightOf(resolveTheme(set.theme, user!.theme), false)) : (empty as unknown as NodePenDocument);
+  const source = body.document !== undefined ? toDocument(body.document) : body.sample ? sampleIn(highlightOf(user!.theme, false)) : (empty as unknown as NodePenDocument);
   const document = { ...source, id, meta: { ...source.meta, name, language: source.meta?.language ?? set.language } };
   const [definition] = await asUser(event, (db) => db.insert(tables.definitions)
     .values({ id, name, document, workspaceId: set.id })

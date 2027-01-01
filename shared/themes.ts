@@ -21,7 +21,7 @@ const monotoneShape: Variables = {
 const sharp = { "--ui-radius": "0rem", "--card-radius": "0px", "--font-sans": systemFont };
 const round = { "--ui-radius": "0.5rem", "--card-radius": "1rem" };
 
-// @lat: [[workspaces#Workspaces#Themes]]
+// @lat: [[accounts#Accounts#Presets]]
 export const themes = {
   default: { label: "NodePen", highlight: "#7bbfa5" },
   // Indigo and Clay are presets of NodePen's theme editor, which has no dark ones.
@@ -89,10 +89,6 @@ export type Colors = Partial<Record<ColorName, string>>;
 /** A user's own theme. Light and dark have their own colours, and `corners` is in pixels. */
 export type Theme = { preset: ThemeId; light?: Colors; dark?: Colors; corners?: number };
 export const MAX_CORNERS = 24;
-/** A workspace has a preset, or the theme of the user it belongs to. */
-export type WorkspaceTheme = ThemeId | "user";
-export const resolveTheme = (theme: WorkspaceTheme, own: Theme): Theme => (theme === "user" ? own : { preset: theme });
-
 /** The look without a theme, which NodePen and main.css have by themselves. Needed to change a part of it, and inside another theme. */
 const plain = { "--ui-radius": "0.3rem", "--card-radius": "0.5rem", "--font-sans": "Barlow, ui-sans-serif, system-ui, sans-serif" };
 const nodePen: Record<"light" | "dark", Look> = {

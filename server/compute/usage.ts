@@ -1,5 +1,5 @@
 // What a workspace has used and spent. Sandboxes carry their workspace and run as tags, so Vercel's list can be split.
-import { and, count, eq, inArray, isNotNull, isNull, max, min, sql } from "drizzle-orm";
+import { and, count, eq, inArray, isNotNull, isNull, max, min, notInArray, or, sql } from "drizzle-orm";
 import { rhinoUsd, sandboxUsd, snapshotUsd } from "../../shared/prices.ts";
 import type { Spend, WorkspaceUsage } from "../../shared/runs.ts";
 import { type Db, useDb } from "../db/index.ts";
@@ -78,13 +78,17 @@ export async function retireSandbox(name: string, { end, remove, list }: Remover
   await db.delete(rhinoStarts).where(eq(rhinoStarts.sandbox, name));
 }
 
-/** What each of these workspaces has spent. They may be deleted ones, or `SHARED`. */
-export async function spendByWorkspace(workspaceIds: string[], database?: Db): Promise<Record<string, Spend>> {
+/** Of what was used in a workspace, the part that its owner pays: not the runs of students on lessons. */
+const paidByOwner = (ownerId: string | null) => (ownerId ? or(isNull(sandboxes.userId), eq(sandboxes.userId, ownerId)) : isNull(sandboxes.userId));
+const sum = (column: unknown) => sql`coalesce(sum(${column}), 0)`.mapWith(Number);
+
+/** What the owner of these workspaces has spent in each. They may be deleted ones, or `SHARED`. */
+// @lat: [[workspaces#Workspaces#Who pays]]
+export async function spendByWorkspace(workspaceIds: string[], ownerId: string | null, database?: Db): Promise<Record<string, Spend>> {
   const db = database ?? (await useDb());
-  const sum = (column: unknown) => sql`sum(${column})`.mapWith(Number);
   const [used, stored] = await Promise.all([
     db.select({ workspaceId: sandboxes.workspaceId, vercelUsd: sum(sandboxes.vercelUsd), rhinoUsd: sum(sandboxes.rhinoUsd) }).from(sandboxes)
-      .where(inArray(sandboxes.workspaceId, workspaceIds)).groupBy(sandboxes.workspaceId),
+      .where(and(inArray(sandboxes.workspaceId, workspaceIds), paidByOwner(ownerId))).groupBy(sandboxes.workspaceId),
     db.select().from(snapshots).where(inArray(snapshots.workspaceId, workspaceIds)),
   ]);
   const spend: Record<string, Spend> = {};
@@ -94,7 +98,15 @@ export async function spendByWorkspace(workspaceIds: string[], database?: Db): P
   return spend;
 }
 
-export async function usageOf(workspaceId: string, listed?: List): Promise<WorkspaceUsage> {
+/** What a user has spent in workspaces other than these, which is on the lessons of others. */
+export async function spendElsewhere(userId: string, workspaceIds: string[], db: Db): Promise<Spend> {
+  const [spent] = await db.select({ vercelUsd: sum(sandboxes.vercelUsd), rhinoUsd: sum(sandboxes.rhinoUsd) }).from(sandboxes)
+    .where(and(eq(sandboxes.userId, userId), notInArray(sandboxes.workspaceId, workspaceIds)));
+  return spent!;
+}
+
+/** What the owner of a workspace has used in it. Files are all of the workspace's, also those of students' runs. */
+export async function usageOf(workspaceId: string, ownerId: string | null, listed?: List): Promise<WorkspaceUsage> {
   const db = await useDb();
   const isVercel = computeTarget() === "vercel";
   const isCurrent = !isVercel || (await syncSandboxes(workspaceId, listed).then(() => true, (error) => {
@@ -104,11 +116,11 @@ export async function usageOf(workspaceId: string, listed?: List): Promise<Works
   const average = (column: unknown) => sql`avg(${column})`.mapWith(Number);
   const [[used], [saved], storageBytes, spend] = await Promise.all([
     isVercel
-      ? db.select({ count: count(), averageMs: average(sandboxes.durationMs) }).from(sandboxes).where(eq(sandboxes.workspaceId, workspaceId))
-      : db.select({ count: count(), averageMs: average(sql`(${runs.timings}->>'totalMs')::numeric`) }).from(runs).where(and(eq(runs.workspaceId, workspaceId), isNotNull(runs.finishedAt))),
-    db.select({ count: count() }).from(definitions).where(eq(definitions.workspaceId, workspaceId)),
+      ? db.select({ count: count(), averageMs: average(sandboxes.durationMs) }).from(sandboxes).where(and(eq(sandboxes.workspaceId, workspaceId), paidByOwner(ownerId)))
+      : db.select({ count: count(), averageMs: average(sql`(${runs.timings}->>'totalMs')::numeric`) }).from(runs).where(and(eq(runs.workspaceId, workspaceId), isNotNull(runs.finishedAt), ownerId ? or(isNull(runs.userId), eq(runs.userId, ownerId)) : isNull(runs.userId))),
+    db.select({ count: count() }).from(definitions).where(and(eq(definitions.workspaceId, workspaceId), isNull(definitions.learnerId))),
     folderSize(workspaceFolder(workspaceId)),
-    spendByWorkspace([workspaceId]),
+    spendByWorkspace([workspaceId], ownerId),
   ]);
   return { source: isVercel ? "vercel" : "local", isCurrent, sandboxRuns: used!.count, averageMs: used!.averageMs, definitions: saved!.count, storageBytes, spend: spend[workspaceId] ?? { vercelUsd: 0, rhinoUsd: 0 } };
 }

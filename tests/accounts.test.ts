@@ -5,7 +5,7 @@ import { useDb } from "../server/db/index";
 import { workspaces } from "../server/db/schema";
 import { LOCAL_USER, authSettings, ensureUser, isAllowed, ownedBy } from "../server/utils/access";
 import { toTheme } from "../server/utils/input";
-import { appVariables, colorsOf, contrast, nestedVariables, resolveTheme } from "../shared/themes";
+import { appVariables, colorsOf, contrast, nestedVariables } from "../shared/themes";
 
 // Nitro provides this one everywhere on the server.
 vi.stubGlobal("createError", (options: { statusMessage: string }) => new Error(options.statusMessage));
@@ -63,7 +63,7 @@ it("gives each user a workspace once, and the admin what was there before", asyn
 it("has no route that answers without looking at the user", () => {
   const open = ["auth/code.post.ts", "auth/sign-in.post.ts", "auth/sign-out.post.ts", "status.get.ts"];
   const routes = readdirSync("server/api", { recursive: true, encoding: "utf8" }).filter((file) => file.endsWith(".ts"));
-  const careless = routes.filter((file) => !/requireUser\(event\)|ownWorkspace\(event/.test(readFileSync(`server/api/${file}`, "utf8")));
+  const careless = routes.filter((file) => !/(requireUser|ownWorkspace|taughtCourse|taughtStep|openStep)\(event/.test(readFileSync(`server/api/${file}`, "utf8")));
   expect(careless.map((file) => file.replaceAll("\\", "/")).sort()).toEqual(open);
 });
 
@@ -76,8 +76,6 @@ it("puts a user's colours on top of a preset, and accepts nothing but colours", 
   expect(colorsOf(theme, true)).toEqual(colorsOf({ preset: "indigo" }, true));
   expect(appVariables({ preset: "default" }, true)).toBeNull();
   expect(colorsOf({ preset: "default", light: { panels: "#123456" } }, false).nodes).toBe("#123456");
-  expect(resolveTheme("clay", theme)).toEqual({ preset: "clay" });
-  expect(resolveTheme("user", theme)).toBe(theme);
   expect(contrast("#000000", "#ffffff")).toBeCloseTo(21);
   for (const bad of [{ preset: "nope" }, { preset: "clay", light: { canvas: "red;}" } }, { preset: "clay", light: { other: "#000000" } }, { preset: "clay", corners: 99 }]) expect(() => toTheme(bad)).toThrow();
 });

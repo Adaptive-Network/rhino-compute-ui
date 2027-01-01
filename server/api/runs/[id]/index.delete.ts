@@ -1,4 +1,4 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { getRun } from "workflow/api";
 import { runName } from "../../../compute/policy";
 import { stopRun } from "../../../compute/sandbox";
@@ -10,7 +10,7 @@ import { computeTarget } from "../../../compute/target";
 export default defineEventHandler(async (event) => {
   const id = uuidParam(event);
   const [run] = await asUser(event, (db) => db.update(tables.runs).set({ status: "cancelled", finishedAt: new Date() })
-    .where(and(eq(tables.runs.id, id), inArray(tables.runs.workspaceId, ownedBy(db, requireUser(event))), eq(tables.runs.status, "running"))).returning({ workflowRunId: tables.runs.workflowRunId, workspaceId: tables.runs.workspaceId }));
+    .where(and(eq(tables.runs.id, id), runsOf(db, requireUser(event)), eq(tables.runs.status, "running"))).returning({ workflowRunId: tables.runs.workflowRunId, workspaceId: tables.runs.workspaceId }));
   if (!run) throw createError({ statusCode: 409, statusMessage: "This run has already ended" });
   if (run.workflowRunId) await getRun(run.workflowRunId).cancel();
   if (computeTarget() === "vercel") {

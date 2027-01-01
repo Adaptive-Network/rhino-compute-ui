@@ -1,7 +1,9 @@
 import { type SQL, sql } from "drizzle-orm";
-import { type AnyPgColumn, bigint, boolean, customType, doublePrecision, index, integer, jsonb, pgPolicy, pgRole, pgTable, primaryKey, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { type AnyPgColumn, bigint, boolean, customType, doublePrecision, index, integer, jsonb, pgPolicy, pgRole, pgTable, primaryKey, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
+import { DEFAULT_DAILY_RUNS } from "../../shared/courses.ts";
 import type { LibraryTemplate, NodePenDocument, NodeTemplate } from "../../shared/nodepen.ts";
-import type { Theme, WorkspaceTheme } from "../../shared/themes.ts";
+import type { Theme } from "../../shared/themes.ts";
+import type { Role } from "../../shared/roles.ts";
 import type { ComponentFilter, Package, RunKind, RunStatus, RunTimings } from "../../shared/runs.ts";
 
 const createdAt = timestamp({ withTimezone: true }).notNull().defaultNow();
@@ -22,16 +24,25 @@ const myFormerWorkspaces = sql`(select "id" from "former_workspaces" where "owne
 /** Reads and writes only what is the user's own. */
 const own = (rule: SQL) => pgPolicy("own", { for: "all", to: appUser, using: rule, withCheck: rule });
 const readable = (rule: SQL) => pgPolicy("readable", { for: "select", to: appUser, using: rule });
-/** Spend: of the user's workspaces, deleted ones included, and of the base snapshot that everyone shares. */
-const spendOf = (workspaceId: AnyPgColumn) => readable(sql`${workspaceId} in ${myWorkspaces} or ${workspaceId} in ${myFormerWorkspaces} or ${workspaceId} = '_shared'`);
+/** Spend of the user's workspaces, deleted ones included, and of the base snapshot that everyone shares. */
+const ofMySpace = (workspaceId: AnyPgColumn) => sql`(${workspaceId} in ${myWorkspaces} or ${workspaceId} in ${myFormerWorkspaces} or ${workspaceId} = '_shared')`;
 
-/** Neon Auth has their name and address. This is what only the app knows. */
+const hasRole = (role: Role) => sql.raw(`(select '${role}' = any(string_to_array(current_setting('app.roles', true), ',')))`);
+/** The rows of `courses` that the user may change. */
+const taught = sql`(("instructor_id" = ${me} and ${hasRole("instructor")}) or ${hasRole("admin")})`;
+const taughtCourses = sql`(select "id" from "courses" where ${taught})`;
+const taughtStudents = sql`(select "user_id" from "enrolments" where "course_id" in ${taughtCourses})`;
+
+/** What only the app knows about a user, and their address, so that a list of people needs nothing from Neon Auth. */
 export const users = pgTable("users", {
   /** Of the user in Neon Auth, or `local`. */
   id: text().primaryKey(),
+  email: text(),
+  /** `app_user` has no grant to change these, so no query of a user can raise their own. See `setRoles`. */
+  roles: text().array().$type<Role[]>().notNull().default(["student"]),
   theme: jsonb().$type<Theme>().notNull().default({ preset: "default" }),
   createdAt,
-}, (table) => [own(sql`${table.id} = ${me}`)]);
+}, (table) => [own(sql`${table.id} = ${me}`), pgPolicy("taught", { for: "select", to: appUser, using: sql`${hasRole("admin")} or ${table.id} in ${taughtStudents}` })]);
 
 /** Grasshopper with a choice of plugins: what the editor offers, and what the sandbox of a run has installed. */
 export const workspaces = pgTable("workspaces", {
@@ -44,8 +55,8 @@ export const workspaces = pgTable("workspaces", {
   language: text().$type<"gh" | "ghz">().notNull().default("gh"),
   packages: jsonb().$type<Package[]>().notNull().default([]),
   componentFilter: text().$type<ComponentFilter>().notNull().default("all"),
-  /** How the editor and the pages of this workspace look: a preset, or `user` for its owner's own theme. */
-  theme: text().$type<WorkspaceTheme>().notNull().default("user"),
+  /** Not used any more: everyone sees their own theme. Drop it once no deployed version reads it. */
+  theme: text().notNull().default("user"),
   /** A list to use instead of Grasshopper's default components. */
   ownTemplates: jsonb().$type<NodeTemplate[]>(),
   /** Every component that Grasshopper had loaded in the last build, before any filter. */
@@ -99,9 +110,121 @@ export const definitions = pgTable("definitions", {
   editorVersion: text().notNull().$default(() => "vue"),
   /** Goes up with every save, so that a second tab can't silently overwrite the first. */
   revision: integer().notNull().default(1),
+  /** Set for a student's work on a step. It stays in the instructor's workspace, which has the plugins. */
+  stepId: uuid().references((): AnyPgColumn => steps.id, { onDelete: "cascade" }),
+  learnerId: text().references(() => users.id),
   createdAt,
   updatedAt,
-}, (table) => [own(sql`${table.workspaceId} in ${myWorkspaces}`)]);
+}, (table) => [
+  unique().on(table.stepId, table.learnerId),
+  own(sql`${table.workspaceId} in ${myWorkspaces}`),
+  // Only the server itself adds these, see `startWork` in server/utils/courses.ts.
+  pgPolicy("learner reads", { for: "select", to: appUser, using: sql`${table.learnerId} = ${me}` }),
+  pgPolicy("learner saves", { for: "update", to: appUser, using: sql`${table.learnerId} = ${me}`, withCheck: sql`${table.learnerId} = ${me}` }),
+]);
+
+export const courses = pgTable("courses", {
+  id: uuid().primaryKey().defaultRandom(),
+  instructorId: text().notNull().references(() => users.id),
+  title: text().notNull(),
+  description: text().notNull().default(""),
+  /** Students only see published courses. */
+  isPublished: boolean().notNull().default(false),
+  /** How many runs a student can start here in a day, because someone pays for each. */
+  dailyRuns: integer().notNull().default(DEFAULT_DAILY_RUNS),
+  createdAt,
+  updatedAt,
+}, (table) => [index().on(table.instructorId), own(taught), readable(sql`${table.isPublished}`)]);
+
+const taughtLessons = sql`(select "id" from "lessons" where "course_id" in ${taughtCourses})`;
+const isMineOrNone = (definitionId: AnyPgColumn) => sql`(${definitionId} is null or ${definitionId} in (select "id" from "definitions" where "workspace_id" in ${myWorkspaces}))`;
+
+// A course has chapters, they have lessons, and those have steps. A lesson can also stand between the chapters.
+
+const publishedCourses = sql`(select "id" from "courses" where "is_published")`;
+
+export const chapters = pgTable("chapters", {
+  id: uuid().primaryKey().defaultRandom(),
+  courseId: uuid().notNull().references(() => courses.id, { onDelete: "cascade" }),
+  /** Among the other chapters and the lessons without one. */
+  position: integer().notNull(),
+  title: text().notNull(),
+  createdAt,
+}, (table) => [index().on(table.courseId, table.position), own(sql`${table.courseId} in ${taughtCourses}`), readable(sql`${table.courseId} in ${publishedCourses}`)]);
+
+export const lessons = pgTable("lessons", {
+  id: uuid().primaryKey().defaultRandom(),
+  courseId: uuid().notNull().references(() => courses.id, { onDelete: "cascade" }),
+  chapterId: uuid().references(() => chapters.id, { onDelete: "set null" }),
+  /** Within its chapter, or among the chapters. */
+  position: integer().notNull(),
+  title: text().notNull(),
+  createdAt,
+}, (table) => [
+  index().on(table.courseId, table.position),
+  pgPolicy("own", {
+    for: "all", to: appUser, using: sql`${table.courseId} in ${taughtCourses}`,
+    withCheck: sql`${table.courseId} in ${taughtCourses} and (${table.chapterId} is null or (${table.chapterId}, ${table.courseId}) in (select "id", "course_id" from "chapters"))`,
+  }),
+  readable(sql`${table.courseId} in ${publishedCourses}`),
+]);
+
+/** Where students work. */
+export const steps = pgTable("steps", {
+  id: uuid().primaryKey().defaultRandom(),
+  lessonId: uuid().notNull().references(() => lessons.id, { onDelete: "cascade" }),
+  position: integer().notNull(),
+  title: text().notNull(),
+  /** Markdown. */
+  content: text().notNull().default(""),
+  /** The definition of the instructor that students start from. Its workspace is the step's. Without it, there is no editor. */
+  definitionId: uuid().references((): AnyPgColumn => definitions.id),
+  /** The instructor's finished version, which students never see. They get the components of both. */
+  solutionId: uuid().references((): AnyPgColumn => definitions.id),
+  /** Whether the step can only be done after a run that succeeded. */
+  needsRun: boolean().notNull().default(false),
+  createdAt,
+  updatedAt,
+}, (table) => [
+  index().on(table.lessonId, table.position),
+  // Students work in the workspace of the starting definition, and get the components of both, so neither can be someone else's.
+  pgPolicy("own", {
+    for: "all", to: appUser, using: sql`${table.lessonId} in ${taughtLessons}`,
+    withCheck: sql`${table.lessonId} in ${taughtLessons} and (${hasRole("admin")} or (${isMineOrNone(table.definitionId)} and ${isMineOrNone(table.solutionId)}))`,
+  }),
+  readable(sql`${table.lessonId} in (select "id" from "lessons" where "course_id" in ${publishedCourses})`),
+]);
+
+/** Who takes which course. */
+export const enrolments = pgTable("enrolments", {
+  courseId: uuid().notNull().references(() => courses.id, { onDelete: "cascade" }),
+  userId: text().notNull().references(() => users.id),
+  createdAt,
+}, (table) => [
+  primaryKey({ columns: [table.courseId, table.userId] }),
+  index().on(table.userId),
+  pgPolicy("own", { for: "all", to: appUser, using: sql`${table.userId} = ${me}`, withCheck: sql`${table.userId} = ${me} and ${hasRole("student")} and ${table.courseId} in (select "id" from "courses" where "is_published")` }),
+  pgPolicy("taught", { for: "select", to: appUser, using: sql`${table.courseId} in ${taughtCourses}` }),
+]);
+
+/** A step that a student has opened, and when they finished it. */
+export const progress = pgTable("progress", {
+  stepId: uuid().notNull().references(() => steps.id, { onDelete: "cascade" }),
+  userId: text().notNull().references(() => users.id),
+  startedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  completedAt: timestamp({ withTimezone: true }),
+  /** How long the student worked on it until it was done, without the time that they were away. */
+  activeSeconds: integer().notNull().default(0),
+  /** When they last worked on it. */
+  activeAt: timestamp({ withTimezone: true }),
+}, (table) => [
+  primaryKey({ columns: [table.stepId, table.userId] }),
+  pgPolicy("own", {
+    for: "all", to: appUser, using: sql`${table.userId} = ${me}`,
+    withCheck: sql`${table.userId} = ${me} and ${table.stepId} in (select "id" from "steps" where "lesson_id" in (select "id" from "lessons" where "course_id" in (select "course_id" from "enrolments" where "user_id" = ${me})))`,
+  }),
+  pgPolicy("taught", { for: "select", to: appUser, using: sql`${table.stepId} in (select "id" from "steps" where "lesson_id" in ${taughtLessons})` }),
+]);
 
 export const runs = pgTable("runs", {
   id: uuid().primaryKey().defaultRandom(),
@@ -111,6 +234,8 @@ export const runs = pgTable("runs", {
   workflowRunId: text(),
   definitionId: uuid().references(() => definitions.id, { onDelete: "cascade" }),
   workspaceId: text().notNull().references(() => workspaces.id, { onDelete: "cascade" }),
+  /** Who started it, and whose spend it is. Empty for runs from before this was kept, which were all by the workspace's owner. */
+  userId: text().references(() => users.id),
   /** What was run, because the definition may change meanwhile. */
   document: jsonb().$type<NodePenDocument>(),
   revision: integer(),
@@ -121,7 +246,15 @@ export const runs = pgTable("runs", {
   error: text(),
   createdAt,
   finishedAt: timestamp({ withTimezone: true }),
-}, (table) => [index().on(table.definitionId, table.createdAt), index().on(table.createdAt), own(sql`${table.workspaceId} in ${myWorkspaces}`)]);
+}, (table) => [index().on(table.definitionId, table.createdAt), index().on(table.createdAt), own(sql`${table.workspaceId} in ${myWorkspaces}`),
+  // On top of the others: nobody starts a run on someone else's spend. Updates have no grant for this column.
+  pgPolicy("starter", { as: "restrictive", for: "insert", to: appUser, withCheck: sql`${table.userId} = ${me}` }),
+  // A student's work runs in the workspace that it is in, and in no other.
+  pgPolicy("learner", {
+    for: "all", to: appUser, using: sql`${table.definitionId} in (select "id" from "definitions" where "learner_id" = ${me})`,
+    withCheck: sql`(${table.definitionId}, ${table.workspaceId}) in (select "id", "workspace_id" from "definitions" where "learner_id" = ${me})`,
+  }),
+]);
 
 /** Sandbox snapshots that runs boot from. A row without `readyAt` is a lock: that run is building it now. */
 export const images = pgTable("images", {
@@ -150,6 +283,8 @@ export const sandboxes = pgTable("sandboxes", {
   createdAt: timestamp({ withTimezone: true }).notNull(),
   /** Or `SHARED`, for the base snapshot that every workspace uses. */
   workspaceId: text().notNull(),
+  /** Whose spend this is: who started the run. Empty for snapshots and older rows, which are the workspace owner's. */
+  userId: text(),
   runId: uuid(),
   region: text().notNull(),
   vcpus: doublePrecision().notNull(),
@@ -161,7 +296,8 @@ export const sandboxes = pgTable("sandboxes", {
   rhinoUsd: doublePrecision().notNull(),
   /** It has stopped, so its duration won't change any more. */
   isFinal: boolean().notNull().default(false),
-}, (table) => [primaryKey({ columns: [table.name, table.createdAt] }), index().on(table.workspaceId, table.createdAt), index().on(table.runId), spendOf(table.workspaceId)]);
+}, (table) => [primaryKey({ columns: [table.name, table.createdAt] }), index().on(table.workspaceId, table.createdAt), index().on(table.runId), index().on(table.userId),
+  readable(sql`${table.userId} = ${me} or (${table.userId} is null and ${ofMySpace(table.workspaceId)})`)]);
 
 /** When Rhino started in a sandbox. McNeel bills from then until the sandbox stops. Only for the server itself. */
 export const rhinoStarts = pgTable("rhino_starts", {
@@ -178,4 +314,4 @@ export const snapshots = pgTable("snapshots", {
   sizeBytes: bigint({ mode: "number" }).notNull(),
   createdAt,
   removedAt: timestamp({ withTimezone: true }),
-}, (table) => [spendOf(table.workspaceId)]);
+}, (table) => [readable(ofMySpace(table.workspaceId))]);

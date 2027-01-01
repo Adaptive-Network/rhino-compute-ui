@@ -34,7 +34,7 @@ The page builds after each change of plugins. A run also builds a missing snapsh
 
 ## Usage
 
-The workspace page shows sandbox runs, their average runtime, saved definitions and stored files. The first two come from Vercel's list of sandboxes.
+The workspace page shows its owner's sandbox runs, their average runtime, saved definitions and stored files. The first two come from Vercel's list of sandboxes.
 
 Each sandbox has its workspace as a tag, so [[server/compute/usage.ts#syncSandboxes]] can ask for one workspace only. Builds count too. The base snapshot belongs to no workspace, so it isn't counted.
 
@@ -42,7 +42,7 @@ Vercel removes stopped sandboxes from its list after 14 days. The app therefore 
 
 ## Spend
 
-Each workspace shows what it has cost on Vercel and on Rhino Compute, and so does each run. Both are estimates, because neither service reports the cost of one sandbox.
+Each workspace shows what its owner has spent in it on Vercel and on Rhino Compute, and so does each run. Both are estimates, because neither service reports the cost of one sandbox.
 
 Vercel does report the CPU time, memory and duration of each, and [[shared/prices.ts#sandboxUsd]] applies its list prices. Sandboxes also have their run as a tag, so a run is charged for a snapshot that it had to build. [[shared/prices.ts#rhinoUsd]] charges every vCPU from the start of Rhino until the sandbox stopped. McNeel bills by core and doesn't define one for virtual machines.
 
@@ -50,15 +50,15 @@ Snapshots cost storage until they are deleted, which only the workspace's total 
 
 The amounts are stored with each sandbox, so new prices don't change old numbers, and they stay when a run or workspace is deleted. Deleting a sandbox also removes it from Vercel's list, so [[server/compute/usage.ts#retireSandbox]] reads it a last time first.
 
-## Themes
+## Who pays
 
-A workspace has its owner's theme ([[accounts#Accounts#A theme for each user]]) or a preset ([[shared/themes.ts#themes]]). It applies to the editor, the page around it, and the workspace's page and card.
+Every run counts towards the usage and spend of the person who started it. For a student's run on a lesson that is the student, although it uses the instructor's workspace.
 
-A theme is a set of NodePen's own CSS variables. Indigo and Clay are presets of NodePen's theme editor, and Monotone is this app's. The dark versions are all ours, because the presets are light only.
+The sandbox of a run has that person as a tag, and the copy in the database keeps it, so spend stays right when the run or course is deleted. Snapshots of a workspace have no such tag and count for its owner, also when a student's run happened to build one. Stored files count for the workspace too.
 
-A page can show other themes than its own, such as on cards. [[shared/themes.ts#nestedVariables]] therefore also resets what the page's theme sets and the inner one doesn't.
+[[server/compute/usage.ts#spendByWorkspace]] gives an owner their part of a workspace, and [[server/compute/usage.ts#spendElsewhere]] what someone spent on lessons. An instructor sees what a student spent in their own courses ([[courses#Courses#Insights]]), and nothing else of it. Nobody is charged: these are records to base that on.
 
-The variables are on the page itself, so the editor and the app around it read the same ones. The app derives its own colours from them.
+A policy makes sure that a run starts on the user's own name, and `app_user` has no grant to change it afterwards.
 
 ## Unknown nodes
 

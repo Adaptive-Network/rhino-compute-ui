@@ -1,0 +1,99 @@
+# Courses
+
+The app teaches computational design. Instructors make courses, whose steps can have a NodePen editor that is set up for them. Students join a course, work through it and see how far they are.
+
+## Who may do what
+
+A user is a student, an instructor, both, or an admin ([[accounts#Accounts#Roles]]). Students join courses, instructors make them, and admins manage people and every course.
+
+[[server/utils/courses.ts#taughtBy]] decides which courses someone may change, for the routes, and policies in [[server/db/schema.ts]] check the same again. An instructor who loses the role also loses the right to change their courses.
+
+Only the instructor of a course can choose the starting definitions of its steps, not an admin, because students then work in its workspace.
+
+## Joining
+
+Every signed-in student sees published courses with the titles of what is in them, and can join any of them. Steps open after that, as [[server/utils/courses.ts#openStep]] checks.
+
+A course starts as a draft, which only its instructor and admins see. Unpublishing closes it for its students too: their work and progress stay, but they can't open or run anything until it is published again.
+
+## Chapters, lessons and steps
+
+A course has chapters, they have lessons, and those have steps. "Vector arithmetic" is a lesson, and "Vector addition" one of its steps. Only steps have content: a text, maybe an editor, and a student's progress. The rest groups them.
+
+Chapters are optional, so a lesson can also stand between them. [[shared/courses.ts#HOLDS]] says what can be in what, for the page and the server alike. Access has no rules of its own here: each part is checked through its course.
+
+The instructor arranges them in one tree, [[app/components/CourseTree.vue]]. Dragging starts at the handle, so that a finger can still scroll the page, and a line shows where the item would land. The arrow keys on a handle do the same. [[shared/courses.ts#moveItem]] and [[shared/courses.ts#nudgeItem]] work out the new tree, apart from the page.
+
+[[server/utils/courses.ts#saveOrder]] stores the whole order at once, and refuses one that misses something or has too much, which means that another tab changed the course. Removing a chapter leaves its lessons in its place. Deleting a lesson deletes its steps.
+
+## The editor of a step
+
+A step is text in Markdown, and optionally an editor: a starting definition, whose components it offers. Without a starting definition the step is only for reading.
+
+The starting definition is one of the instructor's own, so they make and change it in the normal editor. They choose an existing one or make a new one from the step, empty unless they say otherwise. That saves the step with it chosen and opens it, and the back button leads to the step again. Its workspace comes with it, including plugins and the sandbox snapshot. Changes to it reach students who haven't started, and those who start over.
+
+[[server/utils/courses.ts#stepTemplates]] limits the components to those in the starting definition and the finished version. It reads them from the scripts each time, so the list follows when the instructor changes one, also for students who started already. While both are empty there is nothing to limit to, so the step offers all of the workspace's.
+
+The finished version is optional: a second definition in the same workspace, with what the instructor left out of the first. A new one starts as a copy of the starting definition, or empty. Students never see it or hear of it, but they get its components, so that they can work out the rest.
+
+The limit is only for steps. Instructors make both scripts in the normal editor, with every component, before and after they publish. **Try it** shows the step as students get it, limit included.
+
+What a student's own copy uses is included too, because NodePen can't draw a node without its component. This limits what the editor offers, and isn't a guard: a run doesn't check which components were used.
+
+The step text is shown with Nuxt UI's editor in its read-only state. It builds the page from the parts that it knows, so HTML or scripts in a step don't run for its readers.
+
+## Work
+
+Opening a step with an editor gives the student their own copy of the starting definition, made once by [[server/utils/courses.ts#startWork]]. It opens on the same page as any definition, with the step beside it.
+
+Work is a definition with a step and a learner. It is in the workspace of the instructor, so it runs with the right plugins. The student pays for its runs, see [[workspaces#Workspaces#Who pays]]. When the step or its starting definition moves to another workspace, [[server/utils/courses.ts#moveWork]] moves the work too.
+
+Only the student can change or run their work. The instructor can open it to look. It isn't among anyone's own definitions, since it belongs with the course. Instructors can try their own step the same way, without being counted as a student.
+
+Students never read the instructor's workspace or starting definition as such. The server reads those for them, after it has checked the step.
+
+## Progress
+
+A step is new, started once a student opens it, and done when they say so. An instructor can ask for a successful run first, which the server checks.
+
+Students see their progress on the course, and go on at the first step that isn't done. The instructor sees every student with the state of each step, when they were last active, and a link to their work. Admins see progress too, but not the work.
+
+A lesson is done once its steps are, and a chapter once its lessons are. Nothing of that is stored.
+
+Nothing judges whether the work is right: that is up to the instructor.
+
+## Components to go
+
+A ring in the editor shows how many of the finished version's components a student has on the canvas, such as 7 of 12. Without a finished version there is no ring.
+
+[[shared/courses.ts#componentsPlaced]] counts by type, each up to as often as the finished version has it, so extras don't bring it closer. It doesn't look at wires or values.
+
+The server counts after each save and sends only the two numbers, because which ones are missing would give the finished version away.
+
+## Runs per day
+
+Each student can start a number of runs per day in a course, 50 unless the instructor changes it, because every run costs something. A ring in the footer fills up as they use them ([[layout#Layout#Footer]]).
+
+[[server/utils/courses.ts#checkDailyRuns]] counts and refuses in the transaction that adds the run, under a lock, so that several at once can't pass it. Failed runs count, as they used compute too, but not one that never started. Days are in UTC, and the page shows the reset in the student's own time.
+
+The limit is only for students of the course. Its instructor isn't held to it, and neither is what a student runs in their own workspaces.
+
+## Active time
+
+How long a student works on a step is measured, not taken from when they opened and finished it, since they may come back days later.
+
+[[app/composables/useActiveTime.ts#useActiveTime]] counts while the page is in sight and was touched in the last two minutes, and reports every half minute. [[server/utils/course-insights.ts#addActiveTime]] adds at most what passed since the last report, so two tabs don't count double, and nothing after the step is done.
+
+## Insights
+
+The instructor sees how the course does: who joined, finished and is still active, the time per lesson and step, the runs and how many failed, and what the compute took and cost.
+
+Everything is about students who joined, so an instructor's own tries don't count. The average time of a lesson is over those who did all its steps. "Stopped here" counts quiet students, who did nothing for a week, at the step where they would go on.
+
+[[server/utils/course-insights.ts#courseUse]] gives the compute time and cost of each student, so that heavy use stands out. It covers their runs in this course only, never what they do elsewhere. Policies hide other people's spend, so the server reads it as itself, after checking who teaches the course. Deleting a step takes its runs out of these numbers, but not out of the student's own spend.
+
+## Deleting
+
+Deleting a step, lesson or course also deletes its progress and the work of students, with the files of their runs. Spend stays. The starting definition is the instructor's and stays too.
+
+A definition that a step starts from can't be deleted, nor can a workspace with work in it.

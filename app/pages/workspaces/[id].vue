@@ -12,9 +12,7 @@ const { data: workspaces, refresh, error } = await useFetch("/api/workspaces", {
 const workspace = computed(() => workspaces.value?.find((item) => item.id === id));
 if (!workspace.value) await refresh(); // The list can be from before this workspace was created.
 if (!workspace.value) throw createError({ statusCode: error.value?.status ?? 404, statusMessage: error.value ? errorText(error.value) : "Workspace not found", fatal: true });
-useHead({ title: () => workspace.value?.name ?? "Workspace" });
-const { themeOf } = useUser();
-usePageTheme(() => workspace.value && themeOf(workspace.value.theme));
+usePage(() => ({ title: workspace.value?.name ?? "Workspace", parent: { label: "Workspaces", to: "/workspaces" } }));
 
 const { data: templates, refresh: refreshTemplates } = useFetch<LibraryTemplate[]>(`/api/workspaces/${id}/templates`, { key: `templates-${id}` });
 const pluginComponents = computed(() => {

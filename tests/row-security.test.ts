@@ -11,7 +11,7 @@ import type { NodePenDocument } from "../shared/nodepen";
 
 vi.stubGlobal("createError", (options: { statusMessage: string }) => new Error(options.statusMessage));
 
-const as = <T>(id: string, work: (db: Db) => Promise<T>) => asUser({ context: { user: { id, email: null } } } as unknown as H3Event, work);
+const as = <T>(id: string, work: (db: Db) => Promise<T>) => asUser({ context: { user: { id, email: null, roles: ["student"] } } } as unknown as H3Event, work);
 /** Drizzle's own message is the query. Postgres' is in its cause. */
 const refusal = (work: Promise<unknown>) => work.then(() => "allowed", (error: Error) => String((error.cause as Error | undefined)?.message ?? error.message));
 const document = {} as NodePenDocument;
@@ -50,7 +50,7 @@ describe("row-level security", () => {
       parts: (await db.select().from(pluginParts)).map((row) => row.content.toString()),
       images: (await db.select().from(images)).map((row) => row.name),
       sandboxes: (await db.select().from(sandboxes)).map((row) => row.name).sort(),
-      spend: Object.keys(await spendByWorkspace(["ws-ann", "ws-bob", "old-bob"], db)),
+      spend: Object.keys(await spendByWorkspace(["ws-ann", "ws-bob", "old-bob"], "ann", db)),
     }));
     expect(seen).toEqual({
       users: ["ann"], workspaces: ["ws-ann"], former: ["old-ann"], definitions: ["ann"], runs: ["ws-ann"], plugins: ["ann.gha"], parts: ["ann"],
@@ -107,6 +107,6 @@ describe("row-level security", () => {
     const db = await useDb();
     expect((await db.select().from(plugins)).map((row) => row.fileName)).toEqual(["ann.gha"]);
     expect((await db.select().from(runs)).map((row) => row.workspaceId)).toEqual(["ws-ann"]);
-    expect(await as("bob", (tx) => spendByWorkspace(["ws-bob"], tx))).toEqual({ "ws-bob": { vercelUsd: 1, rhinoUsd: 0 } });
+    expect(await as("bob", (tx) => spendByWorkspace(["ws-bob"], "bob", tx))).toEqual({ "ws-bob": { vercelUsd: 1, rhinoUsd: 0 } });
   });
 });

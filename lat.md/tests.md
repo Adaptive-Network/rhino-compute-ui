@@ -118,7 +118,73 @@ A user's colours win over the preset's, in light and dark apart, and input that 
 
 ### Themes inside themes
 
-A card or swatch with another theme than the page resets every variable that it doesn't set itself.
+A swatch with another theme than the page resets every variable that it doesn't set itself.
+
+## Courses
+
+Students, instructors and admins share rows here, unlike in the rest of the app. Most checks leave out the app's own filter, so that the policies have to hold.
+
+### Roles
+
+Only the four combinations are accepted, a user can't change their own, the first admin can't be changed, and a new role counts from the next request.
+
+### Who can change a course
+
+Its instructor and admins can. Other instructors, students, and an instructor who lost the role can't, and nobody can start a step from someone else's definition.
+
+### Drafts and joining
+
+A step opens for students who joined and for its instructor. Drafts stay hidden, and nobody can join for someone else or record progress without joining.
+
+### Work on a step
+
+Starting twice gives the same copy. The student changes and runs it, the instructor only sees it, and the student sees nothing else of the instructor.
+
+### Who pays for a run
+
+A student's run on a step is in the student's spend and not the instructor's, who keeps the builds and their own runs. Nobody can start a run in someone else's name or change whose it is.
+
+### Components of a step
+
+The editor offers what the instructor's two scripts use, follows their changes, and keeps what a student's work uses already. Two empty scripts offer everything.
+
+Students can't read the finished version, and it can't be someone else's.
+
+### Moving in the tree
+
+Dragging and the arrow keys put chapters, lessons and steps only where they can be, and dropping something into itself changes nothing.
+
+### Saving the order
+
+An order with something missing, twice, in the wrong place or from another course is refused and changes nothing. Only the instructor can save one, and removing a chapter keeps its lessons.
+
+### Components to go
+
+Each type counts up to as often as the finished version has it, extras don't count, and without a finished version there is nothing to count.
+
+### Another workspace
+
+Students' work moves along with the starting definition, so that its plugins stay available.
+
+### Progress is the student's
+
+The student, the instructor and admins see it, only the student changes it, and instructors see the addresses of their own students only.
+
+### Active time
+
+Two tabs, a report of too much time and work after the step is done don't add more than really passed.
+
+### Runs per day
+
+Of five runs at once only those within the limit start. Yesterday's runs and those that never started don't count, and a student can't change the limit. The footer's numbers agree, and someone without a limit gets none.
+
+### Insights
+
+Enrolment, completion, time, failed runs and the step where students stopped are right, and a student's cost leaves out builds and their work elsewhere.
+
+### Deleting a course
+
+Lessons, steps, work, runs and progress go, and the instructor's starting definition and what the student spent stay.
 
 ## Row-level security
 

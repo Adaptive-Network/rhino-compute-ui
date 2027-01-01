@@ -1,34 +1,62 @@
 <script setup lang="ts">
 import { store } from "@adaptive-network/nodepen-core";
 import type { Document, DocumentSolutionData, NodeTemplate as EditorTemplate } from "@adaptive-network/nodepen-core";
+import { ConfirmStartOver } from "#components";
 import type { NodePenDocument, NodeTemplate } from "#shared/nodepen";
 import { highlightOf } from "#shared/themes";
 
-definePageMeta({ layout: false });
 const POLL_MS = 3000;
-const id = useRoute().params.id as string;
+const route = useRoute();
+const id = route.params.id as string;
 const toast = useToast();
 const mode = useColorMode();
 
 const { data: loaded, error: loadError } = await useFetch(`/api/definitions/${id}`, { key: `definition-${id}`, getCachedData: () => undefined });
 if (!loaded.value) throw createError({ statusCode: loadError.value?.status ?? 500, statusMessage: errorText(loadError.value), fatal: true });
 const definition = useDefinition(loaded.value as unknown as Parameters<typeof useDefinition>[0]);
-const { document, name, workspaceId, revision, state, error } = definition;
-// NodePen has its own class for dark mode. Its colours come from the variables that the page's theme puts on <html>.
-useHead({ title: name, htmlAttrs: { class: () => (mode.value === "dark" ? "np-theme-dark" : undefined) } });
+const { document, name, workspaceId, revision, components, state, error } = definition;
+/** False for an instructor who looks at a student's work. */
+const { isEditable, learner } = loaded.value;
+
+// ---- Step -----------------------------------------------------------------------------------------------
+// Work on a step has the text beside it, and the step decides on the components.
+const { stepId } = loaded.value;
+const { data: step, error: stepError, refresh: refreshStep } = await useFetch(`/api/steps/${stepId}`, { key: `step-${stepId}`, immediate: !!stepId, getCachedData: () => undefined });
+if (stepId && !step.value) throw createError({ statusCode: stepError.value?.status ?? 500, statusMessage: errorText(stepError.value), fatal: true });
+if (step.value?.isEnrolled && isEditable) useActiveTime(stepId!);
+/** A student can start only so many runs a day in a course. The footer shows how many are left. */
+const { data: today, refresh: refreshToday } = useRunsToday();
+const isOutOfRuns = computed(() => isEditable && !!today.value?.courses.some((course) => course.id === step.value?.courseId && course.used >= course.limit));
+/** An instructor came from the step that this definition is for, and goes back there. */
+const editedStep = !stepId && typeof route.query.step === "string" ? `/steps/${encodeURIComponent(route.query.step)}/edit` : undefined;
+const isStepOpen = ref(!!stepId && window.innerWidth >= 768);
+const confirmStartOver = useOverlay().create(ConfirmStartOver);
+async function startOver() {
+  if (!(await confirmStartOver.open().result)) return;
+  try {
+    const start = await $fetch<NodePenDocument>(`/api/steps/${stepId}/document`);
+    definition.change({ ...start, id, meta: { ...start.meta, name: name.value } });
+  } catch (e) {
+    toast.add({ title: "Couldn't start over", description: errorText(e), color: "error" });
+  }
+}
+// NodePen has its own class for dark mode. Its colours come from the variables that the user's theme puts on <html>.
+usePage(() => ({
+  title: name.value, isFull: true, courseId: step.value?.courseId,
+  parent: step.value ? { label: step.value.course, to: `/courses/${step.value.courseId}` } : editedStep ? { label: "Edit step", to: editedStep } : { label: "Definitions", to: "/definitions" },
+}));
+useHead({ htmlAttrs: { class: () => (mode.value === "dark" ? "np-theme-dark" : undefined) } });
 
 // ---- Workspace --------------------------------------------------------------------------------------------
 const { data: workspaces } = await useFetch("/api/workspaces", { key: "workspaces" });
-const { themeOf } = useUser();
-const theme = computed(() => themeOf(workspaces.value?.find((workspace) => workspace.id === workspaceId.value)?.theme ?? "user"));
-usePageTheme(() => theme.value);
+const { theme } = useUser();
 const templates = shallowRef<NodeTemplate[] | null>(null);
 watch(workspaceId, async (selected) => {
   try {
-    const list = await $fetch<NodeTemplate[]>(`/api/workspaces/${selected}/templates`);
+    const list = await $fetch<NodeTemplate[]>(stepId ? `/api/steps/${stepId}/templates?definitionId=${id}` : `/api/workspaces/${selected}/templates`);
     if (selected === workspaceId.value) templates.value = list;
   } catch (e) {
-    toast.add({ title: "Couldn't load the workspace", description: errorText(e), color: "error" });
+    toast.add({ title: "Couldn't load the components", description: errorText(e), color: "error" });
   }
 }, { immediate: true });
 
@@ -53,7 +81,8 @@ const isStarting = ref(false);
 const running = ref<string | null>(null);
 /** From Run until the end of the run, so the results belong to what is on the canvas. */
 // @lat: [[runs#Runs#Locked editor]]
-const isLocked = computed(() => isStarting.value || running.value !== null);
+const isRunning = computed(() => isStarting.value || running.value !== null);
+const isLocked = computed(() => !isEditable || isRunning.value);
 
 const showResults = (run: string) => show(run).catch((e) => toast.add({ title: "Couldn't show the results", description: errorText(e), color: "error" }));
 
@@ -72,6 +101,11 @@ watch(runs, (list) => {
   running.value = list.find((run) => run.status === "running")?.id ?? null;
   if (before && before !== running.value && list.find((run) => run.id === before)?.status === "succeeded") showResults(before);
 }, { immediate: true });
+// For the runs of today, and a step that needs a successful one.
+watch(running, () => {
+  refreshToday();
+  if (stepId) refreshStep();
+});
 // The panel says at once when a run ends. This is for when it is closed, shows another run or loses its connection.
 watch(running, (run, _, onCleanup) => {
   if (!run) return;
@@ -80,7 +114,7 @@ watch(running, (run, _, onCleanup) => {
 }, { immediate: true });
 
 async function run() {
-  if (isLocked.value) return;
+  if (isLocked.value || isOutOfRuns.value) return;
   isStarting.value = true;
   try {
     if (!(await definition.flush())) return;
@@ -89,6 +123,7 @@ async function run() {
     await refreshRuns();
   } catch (e) {
     toast.add({ title: "Couldn't start the run", description: errorText(e), color: "error" });
+    refreshToday();
   } finally {
     isStarting.value = false;
   }
@@ -110,18 +145,24 @@ function download() {
 </script>
 
 <template>
-  <div class="flex h-dvh flex-col">
+  <div class="flex h-full flex-col">
     <header class="flex flex-wrap items-center gap-2 border-b-2 border-(--outline) bg-default px-3 py-2">
-      <UButton to="/" icon="i-lucide-arrow-left" color="neutral" variant="ghost" aria-label="Back to definitions" />
-      <UInput :model-value="name" variant="ghost" class="w-56" :ui="{ base: 'font-semibold text-highlighted text-base' }" aria-label="Name" maxlength="200" :disabled="isLocked" @change="definition.rename(($event.target as HTMLInputElement).value)" />
-      <span class="w-16 text-sm" :class="state === 'conflict' || state === 'error' ? 'text-error' : 'text-muted'" role="status">{{ saveLabel }}</span>
+      <UButton v-if="step" :to="`/courses/${step.courseId}`" icon="i-lucide-arrow-left" color="neutral" variant="ghost" :aria-label="`Back to ${step.course}`" />
+      <UButton v-else-if="editedStep" :to="editedStep" label="Step" icon="i-lucide-arrow-left" color="neutral" variant="ghost" aria-label="Back to the step" />
+      <UButton v-else to="/definitions" icon="i-lucide-arrow-left" color="neutral" variant="ghost" aria-label="Back to definitions" />
+      <UButton v-if="step" label="Step" icon="i-lucide-book-open" color="neutral" variant="ghost" active-variant="soft" :active="isStepOpen" :aria-expanded="isStepOpen" @click="isStepOpen = !isStepOpen" />
+      <p v-if="!isEditable" class="min-w-0 truncate"><span class="font-semibold text-highlighted">{{ name }}</span> by {{ learner ?? "a student" }}</p>
+      <UInput v-else :model-value="name" variant="ghost" class="w-56" :ui="{ base: 'font-semibold text-highlighted text-base' }" aria-label="Name" maxlength="200" :disabled="isLocked" @change="definition.rename(($event.target as HTMLInputElement).value)" />
+      <span v-if="isEditable" class="w-16 text-sm" :class="state === 'conflict' || state === 'error' ? 'text-error' : 'text-muted'" role="status">{{ saveLabel }}</span>
       <div class="ml-auto flex flex-wrap items-center gap-2">
-        <USelect v-model="workspaceId" icon="i-lucide-blocks" class="w-56" aria-label="Workspace" :disabled="isLocked" :items="workspaces?.map((workspace) => ({ label: workspace.name, value: workspace.id })) ?? []" />
-        <UTooltip text="Arrange all, or the nodes you select"><UButton icon="i-lucide-workflow" color="neutral" variant="ghost" aria-label="Arrange nodes" :disabled="isLocked || !templates" @click="arrange" /></UTooltip>
+        <USelect v-if="!stepId" v-model="workspaceId" icon="i-lucide-blocks" class="w-56" aria-label="Workspace" :disabled="isLocked" :items="workspaces?.map((workspace) => ({ label: workspace.name, value: workspace.id })) ?? []" />
+        <RingStat v-if="components" :value="components.placed" :max="components.total" label="Components" :text="`${components.placed}/${components.total}`" color="success">
+          {{ components.placed === components.total ? "All of them are there. Now check how they are connected." : `${components.total - components.placed} to go until ${isEditable ? "you have" : "they have"} what the finished version has. Others don't count.` }}
+        </RingStat>
+        <UTooltip v-if="isEditable" text="Arrange all, or the nodes you select"><UButton icon="i-lucide-workflow" color="neutral" variant="ghost" aria-label="Arrange nodes" :disabled="isLocked || !templates" @click="arrange" /></UTooltip>
         <UTooltip text="Download as a NodePen file"><UButton icon="i-lucide-download" color="neutral" variant="ghost" aria-label="Download as a NodePen file" @click="download" /></UTooltip>
-        <ColorModeButton />
         <UTooltip text="Runs and results"><UButton icon="i-lucide-panel-right" color="neutral" variant="ghost" active-variant="soft" :active="isPanelOpen" aria-label="Runs and results" :aria-expanded="isPanelOpen" @click="isPanelOpen = !isPanelOpen" /></UTooltip>
-        <UButton label="Run" icon="i-lucide-play" :loading="isLocked" class="mb-1" @click="run" />
+        <UButton v-if="isEditable" label="Run" icon="i-lucide-play" :loading="isRunning" :disabled="isOutOfRuns && !isRunning" class="mb-1" @click="run" />
       </div>
     </header>
 
@@ -142,10 +183,13 @@ function download() {
       variant="subtle"
       class="rounded-none"
       icon="i-lucide-triangle-alert"
-      :description="`${unknownNodes} ${unknownNodes === 1 ? 'node is' : 'nodes are'} not in this workspace. A run leaves ${unknownNodes === 1 ? 'it' : 'them'} out.`"
+      :description="`${unknownNodes} ${unknownNodes === 1 ? 'node is' : 'nodes are'} not in this ${stepId ? 'step' : 'workspace'}. A run leaves ${unknownNodes === 1 ? 'it' : 'them'} out.`"
     />
 
-    <div class="flex min-h-0 flex-1">
+    <div class="relative flex min-h-0 flex-1">
+      <aside v-if="step && isStepOpen" class="w-96 shrink-0 overflow-y-auto border-r-2 border-(--outline) bg-default p-5 max-md:absolute max-md:inset-0 max-md:z-10 max-md:w-full" aria-label="Step">
+        <StepText :step="step" :can-start-over="isEditable && !isRunning" @start-over="startOver" @changed="refreshStep()" />
+      </aside>
       <!-- NodePen has one store per page, so there can only be one editor here. See lat.md/editors.md. -->
       <div v-if="templates" class="relative min-w-0 flex-1">
         <NodePenEditor
@@ -154,14 +198,14 @@ function download() {
           :solution="(solution as unknown as DocumentSolutionData | null)"
           :panels="['info', 'controls', 'library']"
           :editable="!isLocked"
-          @update:document="definition.change($event as unknown as NodePenDocument)"
-          @undo="definition.undo"
-          @redo="definition.redo"
+          @update:document="isEditable && definition.change($event as unknown as NodePenDocument)"
+          @undo="isEditable && definition.undo()"
+          @redo="isEditable && definition.redo()"
           @run="run"
           @edit-script="toast.add({ title: 'There is no script editor yet', description: 'Scripts can be run, but their code can only be changed in the NodePen file.' })"
         />
-        <div v-if="isLocked" class="absolute top-4 left-1/2 flex -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-full border-2 border-(--outline) bg-default px-4 py-1.5 text-sm" role="status">
-          <UIcon name="i-lucide-lock" class="size-4" /> Locked while it runs
+        <div v-if="isRunning || !isEditable" class="absolute top-4 left-1/2 flex -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-full border-2 border-(--outline) bg-default px-4 py-1.5 text-sm" role="status">
+          <UIcon name="i-lucide-lock" class="size-4" /> {{ isEditable ? "Locked while it runs" : "You can look, but not change it" }}
           <UButton v-if="running && !isPanelOpen" label="Show run" size="xs" color="neutral" variant="link" class="p-0" @click="showRun" />
         </div>
       </div>
@@ -176,11 +220,11 @@ function download() {
             :items="runs.map((run) => ({ label: `${statusBadge(run.status).label}, ${formatAgo(run.createdAt)}`, value: run.id }))"
             @update:model-value="(value) => { runId = value as string }"
           />
-          <UTooltip text="All runs, with their cost"><UButton :to="`/definitions/${id}/runs`" icon="i-lucide-table-2" color="neutral" variant="ghost" class="ml-auto" aria-label="All runs, with their cost" /></UTooltip>
+          <UTooltip v-if="!stepId" text="All runs, with their cost"><UButton :to="`/definitions/${id}/runs`" icon="i-lucide-table-2" color="neutral" variant="ghost" class="ml-auto" aria-label="All runs, with their cost" /></UTooltip>
           <UButton icon="i-lucide-x" color="neutral" variant="ghost" aria-label="Close" @click="isPanelOpen = false" />
         </div>
         <RunDetails v-if="runId" :key="runId" :run-id="runId" @ended="refreshRuns()" />
-        <p v-else class="text-sm text-muted">Press Run to solve this definition on Rhino Compute.</p>
+        <p v-else class="text-sm text-muted">{{ isEditable ? "Press Run to solve this definition on Rhino Compute." : "This student hasn't run it yet." }}</p>
         <p v-if="skipped" class="text-sm text-muted">{{ skipped }} {{ skipped === 1 ? "object has" : "objects have" }} no 3D preview.</p>
       </aside>
     </div>

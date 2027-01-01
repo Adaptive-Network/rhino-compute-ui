@@ -1,8 +1,8 @@
-import type { Theme, WorkspaceTheme } from "#shared/themes";
-import { resolveTheme } from "#shared/themes";
+import { type Role, canLearn, canTeach, isAdminRole } from "#shared/roles";
+import type { Theme } from "#shared/themes";
 
 /** `email` is null when the app runs without accounts. */
-type Me = { email: string | null; theme: Theme };
+type Me = { email: string | null; roles: Role[]; theme: Theme };
 
 /** Who is signed in: undefined until the app has asked, and null for nobody. */
 export function useUser() {
@@ -23,5 +23,7 @@ export function useUser() {
   }
 
   const theme = computed<Theme>(() => user.value?.theme ?? { preset: "default" });
-  return { user, load, signOut, theme, themeOf: (workspace: WorkspaceTheme) => resolveTheme(workspace, theme.value) };
+  const roles = computed(() => user.value?.roles ?? []);
+  const can = { learn: computed(() => canLearn(roles.value)), teach: computed(() => canTeach(roles.value)), manage: computed(() => isAdminRole(roles.value)) };
+  return { user, can, load, signOut, theme };
 }
