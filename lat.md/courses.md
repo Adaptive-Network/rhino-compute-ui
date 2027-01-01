@@ -30,11 +30,11 @@ The instructor arranges them in one tree, [[app/components/CourseTree.vue]]. Dra
 
 A step is text in Markdown, and optionally an editor: a starting definition, whose components it offers. Without a starting definition the step is only for reading.
 
-The starting definition is one of the instructor's own, so they make and change it in the normal editor. Its workspace comes with it, including plugins and the sandbox snapshot. Changes to it reach students who haven't started, and those who start over.
+The starting definition is one of the instructor's own, so they make and change it in the normal editor. They choose an existing one or make a new one from the step, empty unless they say otherwise. That saves the step with it chosen and opens it, and the back button leads to the step again. Its workspace comes with it, including plugins and the sandbox snapshot. Changes to it reach students who haven't started, and those who start over.
 
 [[server/utils/courses.ts#stepTemplates]] limits the components to those in the starting definition and the finished version. It reads them from the scripts each time, so the list follows when the instructor changes one, also for students who started already. While both are empty there is nothing to limit to, so the step offers all of the workspace's.
 
-The finished version is optional: a second definition in the same workspace, with what the instructor left out of the first. Students never see it or hear of it, but they get its components, so that they can work out the rest.
+The finished version is optional: a second definition in the same workspace, with what the instructor left out of the first. A new one starts as a copy of the starting definition, or empty. Students never see it or hear of it, but they get its components, so that they can work out the rest.
 
 The limit is only for steps. Instructors make both scripts in the normal editor, with every component, before and after they publish. **Try it** shows the step as students get it, limit included.
 
