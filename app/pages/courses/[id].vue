@@ -19,11 +19,16 @@ const isStaff = computed(() => !!course.value && (course.value.isTaught || cours
 const state = computed(() => (!isStaff.value && course.value?.cohort ? cohortState(course.value.cohort) : null));
 const canOpen = computed(() => isStaff.value || (course.value?.isEnrolled && state.value !== "upcoming"));
 const { data: cohorts } = await useFetch(`/api/courses/${id}/cohorts`, { key: `cohorts-${id}`, getCachedData: () => undefined, immediate: isStaff.value, default: () => [] });
-/** Who only teaches cohorts sees one of those at a time, and never everyone. */
+/** Cohorts that are theirs as a whole. A tutor has only streams. */
+const taught = computed(() => cohorts.value.filter((cohort) => cohort.canTeach));
+/** Who only teaches cohorts or streams sees one of those at a time, and never everyone. */
 const ALL = "all";
-const shown = ref(course.value.isTaught ? ALL : (cohorts.value[0]?.id ?? ALL));
-const cohortId = computed(() => (shown.value === ALL ? undefined : shown.value));
-const choices = computed(() => [...(course.value?.isTaught ? [{ value: ALL, label: "All students" }] : []), ...cohorts.value.map(({ id, name }) => ({ value: id, label: name }))]);
+const choices = computed(() => [...(course.value?.isTaught ? [{ value: ALL, label: "All students" }] : []), ...cohorts.value.flatMap(({ id, name, canTeach, streams }) => [
+  ...(canTeach ? [{ value: id, label: name }] : []),
+  ...streams.map((stream) => ({ value: stream.id, label: `${name}, ${stream.name}`, isStream: true })),
+])]);
+const shown = ref(choices.value[0]?.value ?? ALL);
+const group = computed(() => (shown.value === ALL ? {} : choices.value.some((choice) => "isStream" in choice && choice.value === shown.value) ? { streamId: shown.value } : { cohortId: shown.value }));
 const isEditing = ref(false);
 const isBusy = ref(false);
 
@@ -49,7 +54,7 @@ async function remove() {
     await navigateTo("/");
   });
 }
-const tabs = [{ label: "Contents", slot: "contents" as const, icon: "i-lucide-list-tree" }, { label: "Cohorts", slot: "cohorts" as const, icon: "i-lucide-school" }, { label: "Students", slot: "students" as const, icon: "i-lucide-users" }, { label: "Insights", slot: "insights" as const, icon: "i-lucide-chart-column" }];
+const tabs = computed(() => [{ label: "Contents", slot: "contents" as const, icon: "i-lucide-list-tree" }, ...(course.value?.isTaught || taught.value.length ? [{ label: "Cohorts", slot: "cohorts" as const, icon: "i-lucide-school" }] : []), { label: "Students", slot: "students" as const, icon: "i-lucide-users" }, { label: "Insights", slot: "insights" as const, icon: "i-lucide-chart-column" }]);
 </script>
 
 <template>
@@ -72,7 +77,7 @@ const tabs = [{ label: "Contents", slot: "contents" as const, icon: "i-lucide-li
 
     <UAlert v-if="state === 'upcoming'" color="info" variant="subtle" :title="`${course.cohort!.name} hasn't started yet`" :description="`Steps open then. ${formatDates(course.cohort!)}.`" />
     <UAlert v-else-if="state === 'ended'" color="neutral" variant="subtle" :title="`${course.cohort!.name} has ended`" description="You can still look at the steps and your work, but not run it." />
-    <p v-else-if="state" class="text-muted">{{ course.cohort!.name }}, {{ formatDates(course.cohort!) }}</p>
+    <p v-else-if="state" class="text-muted">{{ [course.cohort!.name, course.stream].filter(Boolean).join(", ") }}, {{ formatDates(course.cohort!) }}</p>
 
     <div v-if="course.isEnrolled && steps.length" class="space-y-2">
       <p>{{ doneCount }} of {{ formatSteps(steps.length) }} done</p>
@@ -84,14 +89,14 @@ const tabs = [{ label: "Contents", slot: "contents" as const, icon: "i-lucide-li
         <CourseTree v-if="course.isTaught" :course-id="id" :tree="tree" @changed="refresh()" />
         <CourseContents v-else :tree="tree" can-open :has-progress="course.isEnrolled" />
       </template>
-      <template #cohorts><CourseCohorts :course-id="id" :cohorts="cohorts" :can-manage="course.isTaught" /></template>
+      <template #cohorts><CourseCohorts :course-id="id" :cohorts="taught" :can-manage="course.isTaught" /></template>
       <template #students>
-        <USelect v-if="cohorts.length" v-model="shown" :items="choices" class="mb-4 w-64" aria-label="Cohort" />
-        <CourseStudents :key="shown" :course-id="id" :cohort-id="cohortId" :tree="tree" :daily-runs="course.dailyRuns" />
+        <USelect v-if="cohorts.length" v-model="shown" :items="choices" class="mb-4 w-64" aria-label="Whose students to show" />
+        <CourseStudents :key="shown" :course-id="id" v-bind="group" :tree="tree" :daily-runs="course.dailyRuns" />
       </template>
       <template #insights>
-        <USelect v-if="cohorts.length" v-model="shown" :items="choices" class="mb-4 w-64" aria-label="Cohort" />
-        <CourseInsights :key="shown" :course-id="id" :cohort-id="cohortId" />
+        <USelect v-if="cohorts.length" v-model="shown" :items="choices" class="mb-4 w-64" aria-label="Whose students to show" />
+        <CourseInsights :key="shown" :course-id="id" v-bind="group" />
       </template>
     </UTabs>
     <CourseContents v-else :tree="tree" :can-open="!!canOpen" :has-progress="course.isEnrolled" />

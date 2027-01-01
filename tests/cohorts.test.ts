@@ -2,7 +2,7 @@ import { eq, sql } from "drizzle-orm";
 import type { H3Event } from "h3";
 import { beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { type Db, useDb } from "../server/db/index";
-import { classList, cohortInstructors, cohorts, courses, definitions, enrolments, lessons, members, organisations, progress, runs, steps, users, workspaces } from "../server/db/schema";
+import { classList, cohortInstructors, cohorts, courses, definitions, enrolments, lessons, members, organisations, progress, runs, steps, streams, users, workspaces } from "../server/db/schema";
 import * as access from "../server/utils/access";
 import * as input from "../server/utils/input";
 import { parseClassList } from "../shared/class-list";
@@ -12,7 +12,8 @@ import type { NodePenDocument } from "../shared/nodepen";
 // Nitro provides these everywhere on the server.
 vi.stubGlobal("createError", (options: { statusMessage: string }) => new Error(options.statusMessage));
 for (const [name, value] of Object.entries({ ...access, ...input })) vi.stubGlobal(name, value);
-const { addCohort, addCohortInstructor, addToClassList, changeCohort, cohortByCode, cohortDetails, cohortsOf, deleteCohort, joinAsListed, joinByLink, removeCohortInstructor, removeFromClassList, setJoinLink, taughtClass, waitingCohorts } = await import("../server/utils/cohorts");
+const { addCohort, addCohortInstructor, addToClassList, changeCohort, cohortByCode, cohortDetails, cohortsOf, deleteCohort, deleteStream, joinAsListed, joinByLink, removeCohortInstructor, removeFromClassList, saveStream, setJoinLink, setStream, taughtClass, waitingCohorts } = await import("../server/utils/cohorts");
+const { createOrganisation, setMember, setOrganisationType } = await import("../server/utils/organisations");
 const { checkCohortRuns, openStep, taughtCourse } = await import("../server/utils/courses");
 const { courseInsights, courseUse } = await import("../server/utils/course-insights");
 
@@ -63,9 +64,13 @@ it("finds people in what student systems, spreadsheets and mail programs give", 
   expect(read("ada@uni.edu\n\nADA@uni.edu\ngrace@uni.edu")).toEqual(["ada@uni.edu", "grace@uni.edu"]);
   expect(read("Ada Lovelace <ada@uni.edu>; Grace <grace@uni.edu>")).toEqual(["Ada Lovelace <ada@uni.edu>", "Grace <grace@uni.edu>"]);
   expect(parseClassList("Name,Email\nAda,ada@uni.edu\nNobody,\nBad,not-an-address")).toMatchObject({ people: [{ name: "Ada" }], skipped: ["Nobody", "Bad, not-an-address"] });
+  // The stream comes along, whatever the student system calls it, and only from a column with a header.
+  const streamsIn = (text: string) => parseClassList(text).people.map(({ stream }) => stream);
+  for (const header of ["Stream", "Tutorial", "Group", "Section"]) expect(streamsIn(`Name,Email,${header}\nAda,ada@uni.edu,Monday 10:00\nGrace,grace@uni.edu,`)).toEqual(["Monday 10:00", ""]);
+  expect(streamsIn("Ada,ada@uni.edu,Monday")).toEqual([""]);
   expect(parseClassList("")).toEqual({ people: [], skipped: [] });
   for (const bad of ["x", [{ email: "nope" }], [null], Array(1001).fill(person("ann"))]) expect(() => input.toClassmates(bad)).toThrow();
-  expect(input.toClassmates([{ email: "A@b.co" }, { email: "a@b.co", name: "A" }])).toEqual([{ email: "a@b.co", name: "A" }]);
+  expect(input.toClassmates([{ email: "A@b.co" }, { email: "a@b.co", name: "A" }])).toEqual([{ email: "a@b.co", name: "A", streamId: null }]);
 });
 
 // @lat: [[tests#Tests#Cohorts#Joining from the class list]]
@@ -181,11 +186,11 @@ it("shows an instructor of a cohort its students and nobody else's", async () =>
   expect((await as("tutor", (tx) => tx.select({ id: users.id }).from(users))).map((row) => row.id).sort()).toEqual(["ann", "tutor"]);
   expect(await as("tutor", (tx) => tx.update(definitions).set({ name: "x" }).returning())).toEqual([]);
 
-  await expect(taughtClass(by("tutor"), course, undefined)).rejects.toThrow("not found");
-  await expect(taughtClass(by("tutor"), course, spring)).rejects.toThrow("not found");
-  expect(await taughtClass(by("tutor"), course, autumn)).toEqual({ courseId: course, cohortId: autumn });
-  expect([...(await courseUse(course, autumn)).students.keys()]).toEqual(["ann"]);
-  expect([await courseInsights(course, autumn), await courseInsights(course)].map((row) => [row.students, row.runs, row.lessons[0]!.started])).toEqual([[1, 1, 1], [2, 2, 2]]);
+  await expect(taughtClass(by("tutor"), course, {})).rejects.toThrow("not found");
+  await expect(taughtClass(by("tutor"), course, { cohortId: spring })).rejects.toThrow("not found");
+  expect(await taughtClass(by("tutor"), course, { cohortId: autumn })).toEqual({ courseId: course, cohortId: autumn });
+  expect([...(await courseUse(course, { cohortId: autumn })).students.keys()]).toEqual(["ann"]);
+  expect([await courseInsights(course, { cohortId: autumn }), await courseInsights(course)].map((row) => [row.students, row.runs, row.lessons[0]!.started])).toEqual([[1, 1, 1], [2, 2, 2]]);
 
   // They keep the class list, but change neither the cohort nor the course.
   await addToClassList(by("tutor"), autumn, [person("cas")]);
@@ -225,4 +230,125 @@ it("opens an organisation's course to a cohort without making its students membe
   expect((await access.accessOf(by("tutor"))).cohorts_teach).toEqual([autumn]);
   await db.delete(courses);
   await db.delete(organisations);
+});
+
+/** A course of an educational organisation with one cohort, two streams and a student in each. */
+async function university() {
+  const db = await useDb();
+  const { id: uni } = await createOrganisation(by("root"), "University", "education");
+  await db.insert(members).values([["teacher", "instructor"], ["tutor", "student"], ["cas", "student"]].map(([userId, role]) => ({ organisationId: uni, userId: userId!, roles: [role as "student"] })));
+  await db.update(courses).set({ organisationId: uni }).where(eq(courses.id, course));
+  const monday = (await saveStream(by("teacher"), autumn, { name: "Monday", tutor: "tutor@example.com" })).id;
+  const friday = (await saveStream(by("teacher"), autumn, { name: "Friday", tutor: "cas@example.com" })).id;
+  return { db, uni, monday, friday, close: async () => { await db.delete(courses); await db.delete(organisations); } };
+}
+
+// @lat: [[tests#Tests#Cohorts#Tutor of a stream]]
+it("shows a tutor the students of their own stream and nobody else's", async () => {
+  const { db, uni, monday, friday, close } = await university();
+  await addToClassList(by("teacher"), autumn, [{ ...person("ann"), streamId: monday }, { ...person("ben"), streamId: friday }]);
+  for (const id of ["ann", "ben"]) {
+    await joinAsListed(by(id), autumn);
+    await db.insert(progress).values({ stepId: step, userId: id });
+    const [work] = await db.insert(definitions).values({ name: id, document: {} as NodePenDocument, workspaceId: "ws", stepId: step, learnerId: id }).returning();
+    await db.insert(runs).values({ kind: "solve", definitionId: work!.id, workspaceId: "ws", userId: id });
+  }
+  const seen = (id: string) => as(id, async (tx) => [
+    (await tx.select({ id: enrolments.userId }).from(enrolments)).map((row) => row.id),
+    (await tx.select({ id: progress.userId }).from(progress)).map((row) => row.id),
+    (await tx.select({ id: definitions.learnerId }).from(definitions).where(access.visibleTo(tx, by(id).context.user!))).map((row) => row.id),
+    (await tx.select({ id: runs.userId }).from(runs).where(access.runsOf(tx, by(id).context.user!))).map((row) => row.id),
+    (await tx.select({ id: classList.email }).from(classList)).map((row) => row.id.split("@")[0]!),
+    (await tx.select({ id: streams.name }).from(streams)).map((row) => row.id),
+    (await tx.select({ id: cohorts.name }).from(cohorts)).map((row) => row.id),
+  ].map((list) => list.sort().join()));
+  expect(await seen("tutor")).toEqual(["ann", "ann", "ann", "ann", "ann", "Monday", "Autumn"]);
+  expect(await seen("cas")).toEqual(["ben", "ben", "ben", "ben", "ben", "Friday", "Autumn"]);
+  expect(await seen("teacher")).toEqual(["ann,ben", "ann,ben", "ann,ben", "ann,ben", "ann,ben", "Friday,Monday", "Autumn,Spring"]);
+  // A student sees which stream they are in, and not who else is.
+  expect(await seen("ann")).toEqual(["ann", "ann", "ann", "ann", "", "Monday", "Autumn"]);
+  expect((await as("tutor", (tx) => tx.select({ id: users.id }).from(users))).map((row) => row.id).sort()).toEqual(["ann", "tutor"]);
+
+  // Numbers are for the stream only.
+  expect(await taughtClass(by("tutor"), course, { streamId: monday })).toEqual({ courseId: course, cohortId: autumn, streamId: monday });
+  for (const group of [{}, { cohortId: autumn }, { streamId: friday }]) await expect(taughtClass(by("tutor"), course, group)).rejects.toThrow("not found");
+  expect([...(await courseUse(course, { streamId: monday })).students.keys()]).toEqual(["ann"]);
+  expect(await courseInsights(course, { streamId: monday })).toMatchObject({ students: 1, runs: 1 });
+  expect(await cohortsOf(by("tutor"), course)).toMatchObject([{ id: autumn, canTeach: false, streams: [{ id: monday, name: "Monday" }] }]);
+
+  // They look at every step like other staff, and change nothing.
+  expect(await openStep(by("tutor"), step)).toMatchObject({ isEnrolled: false, isTaught: false, isStaff: true });
+  await expect(cohortDetails(by("tutor"), autumn)).rejects.toThrow("not found");
+  await expect(setStream(by("tutor"), autumn, "ben@example.com", monday)).rejects.toThrow("not found");
+  await expect(addToClassList(by("tutor"), autumn, [person("cas")])).rejects.toThrow("not found");
+  expect(await refusal(as("tutor", (tx) => tx.update(streams).set({ tutorId: "tutor" })))).toMatch(/permission denied/);
+
+  // A new OpenFGA learns about streams from the database.
+  await db.execute(sql`delete from fga_models`);
+  delete (globalThis as { __fgaStore?: unknown }).__fgaStore;
+  expect((await access.accessOf(by("tutor"))).streams_teach).toEqual([monday]);
+  // Another tutor takes over, and the first one sees nothing from then on.
+  await saveStream(by("teacher"), autumn, { name: "Monday", tutor: "cas@example.com" }, monday);
+  expect((await seen("tutor"))[0]).toBe("");
+  expect((await seen("cas"))[0]).toBe("ann,ben");
+  // So does who leaves the organisation.
+  await setMember(by("root"), uni, "cas", null);
+  expect((await seen("cas"))[0]).toBe("");
+  await close();
+});
+
+// @lat: [[tests#Tests#Cohorts#Streams of a cohort]]
+it("gives each stream one tutor, and each student one stream", async () => {
+  const { db, monday, friday, close } = await university();
+  const save = (name: string, tutor: string, who = "teacher") => saveStream(by(who), autumn, { name, tutor: `${tutor}@example.com` });
+  await expect(save("MONDAY", "tutor")).rejects.toThrow("with this name already");
+  await expect(save("Tuesday", "ben")).rejects.toThrow("has to be a member");
+  await expect(save("Tuesday", "nobody")).rejects.toThrow("has to be a member");
+  await expect(save("Tuesday", "tutor", "tutor")).rejects.toThrow("not found");
+  const streamsOf = async () => Object.fromEntries((await db.select().from(enrolments).where(eq(enrolments.cohortId, autumn))).map((row) => [row.userId, row.streamId]));
+
+  // It is kept from the class list until they join, and changes with it after that.
+  await addToClassList(by("teacher"), autumn, [{ ...person("ann"), streamId: monday }, person("ben")]);
+  await joinAsListed(by("ann"), autumn);
+  await joinAsListed(by("ben"), autumn);
+  expect(await streamsOf()).toEqual({ ann: monday, ben: null });
+  await setStream(by("teacher"), autumn, "ann@example.com", friday);
+  // Adding someone again without a stream keeps the one they have.
+  await addToClassList(by("teacher"), autumn, [person("ann"), { ...person("ben"), streamId: friday }]);
+  expect(await streamsOf()).toEqual({ ann: friday, ben: friday });
+  await setStream(by("teacher"), autumn, "ben@example.com", null);
+  expect(await streamsOf()).toEqual({ ann: friday, ben: null });
+  await expect(setStream(by("teacher"), spring, "ann@example.com", friday)).rejects.toThrow("not found");
+  await expect(addToClassList(by("teacher"), spring, [{ ...person("ann"), streamId: friday }])).rejects.toThrow("not found");
+
+  // Nobody is tutor and student of the same course.
+  const { joinCode } = await setJoinLink(by("teacher"), autumn, true);
+  await expect(joinByLink(by("tutor"), joinCode!)).rejects.toThrow("You are a tutor in this course");
+  await db.insert(members).values({ organisationId: (await db.select().from(organisations))[0]!.id, userId: "ben", roles: ["student"] });
+  await expect(save("Tuesday", "ben")).rejects.toThrow("takes this course");
+
+  await deleteStream(by("teacher"), autumn, friday);
+  expect(await streamsOf()).toEqual({ ann: null, ben: null });
+  expect((await cohortDetails(by("teacher"), autumn)).streams).toEqual([{ id: monday, name: "Monday", tutor: "tutor@Example.com" }]);
+  await close();
+});
+
+// @lat: [[tests#Tests#Cohorts#Only educational organisations]]
+it("offers streams in educational organisations only, and lets only an admin of the app say which those are", async () => {
+  const { db, uni, monday, friday, close } = await university();
+  const stream = { name: "Tuesday", tutor: "tutor@example.com" };
+  await db.insert(members).values({ organisationId: uni, userId: "ann", roles: ["owner"] });
+  await expect(setOrganisationType(by("ann"), uni, "general")).rejects.toThrow("Only admins of the app");
+  await expect(setOrganisationType(by("root"), uni, "general")).rejects.toThrow("Delete the streams");
+  for (const id of [monday, friday]) await deleteStream(by("teacher"), autumn, id);
+  await setOrganisationType(by("root"), uni, "general");
+  expect(await cohortDetails(by("teacher"), autumn)).toMatchObject({ hasStreams: false });
+  await expect(saveStream(by("teacher"), autumn, stream)).rejects.toThrow("Only educational organisations");
+  await setOrganisationType(by("root"), uni, "education");
+  await saveStream(by("teacher"), autumn, stream);
+  // A course that belongs to one person has none either.
+  await db.update(courses).set({ organisationId: null });
+  await expect(saveStream(by("teacher"), autumn, { ...stream, name: "Friday" })).rejects.toThrow("Only educational organisations");
+  expect(() => input.toOrganisationType("university")).toThrow("Unknown type");
+  await close();
 });

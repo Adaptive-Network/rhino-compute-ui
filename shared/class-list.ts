@@ -1,5 +1,7 @@
 /** Someone on a class list. `email` is in lower case, and `name` can be empty. */
 export type Classmate = { email: string; name: string };
+/** With the name of their stream as the file has it, or empty. */
+export type ListedClassmate = Classmate & { stream: string };
 
 export const MAX_CLASS = 1000;
 export const MAX_NAME = 200;
@@ -31,6 +33,7 @@ function cellsOf(text: string, separator: string) {
 
 /** In the order in which they make a name. Headers as Canvas, Moodle and student systems write them. */
 const NAMES = { whole: /^(full ?|student ?|display ?)?name$|^student$/, first: /^(first|given|preferred) ?names?$/, last: /^(last|family) ?names?$|^surname$/ };
+const STREAM = /^(stream|tutorial|tutorial group|group|section)( name)?$/;
 /** "Lovelace, Ada" as people say it. */
 const inOrder = (name: string) => name.replace(/^([^,]+),\s*([^,]+)$/, "$2 $1");
 
@@ -39,21 +42,22 @@ const inOrder = (name: string) => name.replace(/^([^,]+),\s*([^,]+)$/, "$2 $1");
  * addresses as a mail program writes them. `skipped` are the lines without an address, to show what was left out.
  */
 // @lat: [[cohorts#Cohorts#Class list]]
-export function parseClassList(text: string): { people: Classmate[]; skipped: string[] } {
+export function parseClassList(text: string): { people: ListedClassmate[]; skipped: string[] } {
   const clean = text.replace(/^\uFEFF/, "");
   const firstLine = clean.trimStart().split("\n", 1)[0]!;
   const separator = ["\t", ";", ","].find((char) => firstLine.includes(char)) ?? ",";
   const rows = cellsOf(clean, separator);
-  const people = new Map<string, Classmate>();
+  const people = new Map<string, ListedClassmate>();
   const skipped: string[] = [];
-  const add = (email: string, name: string) => {
+  const add = (email: string, name: string, stream = "") => {
     const key = email.toLowerCase();
-    if (!people.get(key)?.name) people.set(key, { email: key, name: name.replace(/\s+/g, " ").trim().slice(0, MAX_NAME) });
+    if (!people.get(key)?.name) people.set(key, { email: key, name: name.replace(/\s+/g, " ").trim().slice(0, MAX_NAME), stream: stream || (people.get(key)?.stream ?? "") });
   };
 
   const header = rows[0]?.some((cell) => cell.includes("@")) ? [] : (rows[0] ?? []).map((cell) => cell.toLowerCase().replace(/[_-]/g, " "));
   const column = (pattern: RegExp) => header.findIndex((cell) => pattern.test(cell));
   const [whole, first, last] = [column(NAMES.whole), column(NAMES.first), column(NAMES.last)];
+  const streamAt = column(STREAM);
   const hasHeader = header.some((cell) => /e ?mail|login/.test(cell)) || whole + first + last > -3;
 
   for (const row of hasHeader ? rows.slice(1) : rows) {
@@ -70,7 +74,7 @@ export function parseClassList(text: string): { people: Classmate[]; skipped: st
       const rest = hasHeader
         ? (whole >= 0 ? inOrder(row[whole] ?? "") : [row[first], row[last]].filter(Boolean).join(" "))
         : row.filter((other) => other !== cell && /\p{L}/u.test(other) && !isEmail(other)).slice(0, 2).join(" ");
-      add(email, name.trim() || rest);
+      add(email, name.trim() || rest, row[streamAt]);
     }
   }
   return { people: [...people.values()], skipped };

@@ -142,9 +142,20 @@ Each run counts towards the spend of who started it, which everyone finds under 
 
 > **Worth knowing:** `class_list` is keyed by address and `enrolments` by user, because someone can be on a list before they have an account. The two meet when that person, whose address Neon Auth has checked, presses **Join course**.
 
+### Split a class into streams
+
+Only for courses of an educational organisation, see step 8.
+
+1. On the cohort's page, press **New stream**, give it a name and the address of its tutor. They have to be a member of the organisation, with any role.
+2. Choose each student's stream in the class list. Or add a column called `Stream` to the CSV, with the names of streams that exist.
+
+**Check:** sign in as the tutor and open the course. Under **Students** they find only their own stream, and can join those students.
+
+> **Worth knowing:** a tutor's limits are row-level security, like an EF Core global query filter that the database itself applies. `inMyClass` in `server/db/schema.ts` is the one line that adds streams to all policies about students.
+
 ## 8. Share with an organisation
 
-1. As an admin, press **Organisations > New organisation**, and invite people by address with a role. No email is sent: they find the invitation in the app, and `ALLOWED_EMAILS` has to let them in.
+1. As an admin, press **Organisations > New organisation**, choose **Educational** for a university or school, and invite people by address with a role. No email is sent: they find the invitation in the app, and `ALLOWED_EMAILS` has to let them in.
 2. Make a workspace and choose the organisation under **Belongs to**. Its instructors can use it, and its admins manage the plugins.
 3. Make a course in the same way. Only members see it, and its definitions come from the organisation's workspaces.
 

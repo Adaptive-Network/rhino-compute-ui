@@ -2,7 +2,7 @@ import { eq, sql } from "drizzle-orm";
 import type { H3Event } from "h3";
 import { beforeAll, expect, it, vi } from "vitest";
 import { useDb } from "../server/db/index";
-import { cohortInstructors, cohorts, comments, courses, definitions, enrolments, lessons, presence, steps, users, workspaces } from "../server/db/schema";
+import { cohortInstructors, cohorts, comments, courses, definitions, enrolments, lessons, members, organisations, presence, steps, streams, users, workspaces } from "../server/db/schema";
 import * as access from "../server/utils/access";
 import * as input from "../server/utils/input";
 import { type LiveRequest, toThreads } from "../shared/live";
@@ -80,6 +80,29 @@ it("is for an instructor of the student's cohort, and not for those of another",
   await removeComment(colleague(), id);
   await leave(colleague(), work);
   await db.delete(cohortInstructors);
+});
+
+// @lat: [[tests#Tests#Live sessions#Tutors of a stream]]
+it("is for the tutor of the student's stream, and not for that of another in the same cohort", async () => {
+  const db = await useDb();
+  const [course] = await db.select({ id: courses.id }).from(courses);
+  const [school] = await db.insert(organisations).values({ name: "University", type: "education" }).returning();
+  await db.insert(members).values({ organisationId: school!.id, userId: "colleague", roles: ["student"] });
+  await db.update(courses).set({ organisationId: school!.id });
+  const [cohort] = await db.insert(cohorts).values({ courseId: course!.id, name: "C" }).returning();
+  const add = async (name: string, tutorId: string) => (await db.insert(streams).values({ cohortId: cohort!.id, name, tutorId }).returning())[0]!.id;
+  const [theirs, another] = [await add("A", "teacher"), await add("B", "colleague")];
+  await db.update(enrolments).set({ cohortId: cohort!.id, streamId: theirs }).where(eq(enrolments.userId, "student"));
+  expect(await refusal(meet(colleague(), work, nothing))).toBe("Work not found");
+  expect(await refusal(addComment(colleague(), work, { text: "x", nodeIds: [], parentId: null }))).toBe("Work not found");
+  await db.update(enrolments).set({ streamId: another }).where(eq(enrolments.userId, "student"));
+  expect((await meet(colleague(), work, { ...nothing, revision: 0 })).script).toMatchObject({ revision: 1 });
+  const { id } = await addComment(colleague(), work, { text: "Hi", nodeIds: [], parentId: null });
+  await removeComment(colleague(), id);
+  await leave(colleague(), work);
+  await db.update(courses).set({ organisationId: null });
+  await db.delete(cohorts);
+  await db.delete(organisations);
 });
 
 // @lat: [[tests#Tests#Live sessions#Seeing each other]]

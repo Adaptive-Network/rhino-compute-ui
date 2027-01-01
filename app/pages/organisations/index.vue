@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ORGANISATION_ROLES } from "#shared/roles";
+import { ORGANISATION_ROLES, ORGANISATION_TYPES, type OrganisationType } from "#shared/roles";
 
 usePage("Organisations");
 const toast = useToast();
@@ -8,6 +8,8 @@ onMounted(refresh);
 
 const isCreating = ref(false);
 const name = ref("");
+const type = ref<OrganisationType>("general");
+const types = Object.entries(ORGANISATION_TYPES).map(([value, rest]) => ({ value: value as OrganisationType, ...rest }));
 const busy = ref("");
 async function attempt(key: string, title: string, action: () => Promise<unknown>) {
   busy.value = key;
@@ -20,7 +22,7 @@ async function attempt(key: string, title: string, action: () => Promise<unknown
   }
 }
 const create = () => attempt("create", "Couldn't make the organisation", async () => {
-  const { id } = await $fetch<{ id: string }>("/api/organisations" as string, { method: "POST", body: { name: name.value } });
+  const { id } = await $fetch<{ id: string }>("/api/organisations" as string, { method: "POST", body: { name: name.value, type: type.value } });
   await refresh();
   await navigateTo(`/organisations/${id}`);
 });
@@ -60,7 +62,10 @@ const answer = (id: string, accept: boolean) => attempt(id, "Couldn't answer the
 
     <UModal v-model:open="isCreating" title="New organisation" description="Its members share workspaces and courses. You can invite them next.">
       <template #body>
-        <form id="organisation" @submit.prevent="create"><UFormField label="Name"><UInput v-model="name" autofocus class="w-full" maxlength="200" /></UFormField></form>
+        <form id="organisation" class="space-y-4" @submit.prevent="create">
+          <UFormField label="Name"><UInput v-model="name" autofocus class="w-full" maxlength="200" /></UFormField>
+          <URadioGroup v-model="type" legend="Type" :items="types" />
+        </form>
       </template>
       <template #footer>
         <UButton type="submit" form="organisation" label="Save" :disabled="!name.trim()" :loading="busy === 'create'" />

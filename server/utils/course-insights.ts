@@ -24,7 +24,9 @@ export const addActiveTime = (db: Db, stepId: string, userId: string, seconds: n
 /** When a student last did anything in a course. */
 export const lastOf = (...times: (Date | null | undefined)[]) => new Date(Math.max(...times.map((time) => time?.getTime() ?? 0)));
 
-const ofCohort = (cohortId?: string) => (cohortId ? eq(enrolments.cohortId, cohortId) : undefined);
+/** Some of a course's students: those in a cohort, or in one stream of it. All of them without either. */
+export type Class = { cohortId?: string; streamId?: string };
+export const ofClass = ({ cohortId, streamId }: Class) => and(cohortId ? eq(enrolments.cohortId, cohortId) : undefined, streamId ? eq(enrolments.streamId, streamId) : undefined);
 const sumOf = (numbers: number[]) => numbers.reduce((total, number) => total + number, 0);
 /** Null without anything to take the average of. */
 const averageOf = (numbers: number[]) => (numbers.length ? Math.round(sumOf(numbers) / numbers.length) : null);
@@ -33,14 +35,14 @@ export const noUse = { runs: 0, failedRuns: 0, runsToday: 0, computeMs: 0, verce
 
 /**
  * What students ran in a course, and what that cost them. Only their work here: what they do elsewhere is not for its
- * instructor. With `cohortId` only that cohort. Reads as the server itself, so call `taughtClass` first.
+ * instructor. With a `group` only those students. Reads as the server itself, so call `taughtClass` first.
  */
 // @lat: [[courses#Courses#Insights]]
-export async function courseUse(courseId: string, cohortId?: string) {
+export async function courseUse(courseId: string, group: Class = {}) {
   const db = await useDb();
   const isVercel = computeTarget() === "vercel";
   const inCourse = and(eq(lessons.id, steps.lessonId), eq(lessons.courseId, courseId));
-  const isStudent = and(eq(enrolments.courseId, courseId), ofCohort(cohortId), eq(enrolments.userId, definitions.learnerId));
+  const isStudent = and(eq(enrolments.courseId, courseId), ofClass(group), eq(enrolments.userId, definitions.learnerId));
   const number = (value: unknown) => sql`coalesce(${value}, 0)`.mapWith(Number);
   const [ran, spent] = await Promise.all([
     db.select({
@@ -66,16 +68,16 @@ export async function courseUse(courseId: string, cohortId?: string) {
   return { ran, students, source: isVercel ? ("vercel" as const) : ("local" as const) };
 }
 
-/** Numbers about a course and its parts, or about one cohort in it. Call `taughtClass` first. */
-export async function courseInsights(courseId: string, cohortId?: string) {
+/** Numbers about a course and its parts, or about a cohort or stream in it. Call `taughtClass` first. */
+export async function courseInsights(courseId: string, group: Class = {}) {
   const db = await useDb();
   const [tree, students, marks, work, use] = await Promise.all([
     courseTree(db, courseId),
-    db.select({ id: enrolments.userId, joinedAt: enrolments.createdAt }).from(enrolments).where(and(eq(enrolments.courseId, courseId), ofCohort(cohortId))),
+    db.select({ id: enrolments.userId, joinedAt: enrolments.createdAt }).from(enrolments).where(and(eq(enrolments.courseId, courseId), ofClass(group))),
     db.select({ mark: progress }).from(progress).innerJoin(steps, eq(steps.id, progress.stepId)).innerJoin(lessons, eq(lessons.id, steps.lessonId))
-      .innerJoin(enrolments, and(eq(enrolments.courseId, courseId), ofCohort(cohortId), eq(enrolments.userId, progress.userId))).where(eq(lessons.courseId, courseId)),
+      .innerJoin(enrolments, and(eq(enrolments.courseId, courseId), ofClass(group), eq(enrolments.userId, progress.userId))).where(eq(lessons.courseId, courseId)),
     db.select({ learnerId: definitions.learnerId, updatedAt: definitions.updatedAt }).from(definitions).innerJoin(steps, eq(steps.id, definitions.stepId)).innerJoin(lessons, eq(lessons.id, steps.lessonId)).where(eq(lessons.courseId, courseId)),
-    courseUse(courseId, cohortId),
+    courseUse(courseId, group),
   ]);
   const all = stepsIn(tree);
   const people = students.map(({ id, joinedAt }) => {

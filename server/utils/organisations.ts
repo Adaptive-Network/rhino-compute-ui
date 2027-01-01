@@ -2,11 +2,10 @@
 // these tables. So each function first asks OpenFGA whether this user may do it.
 import { and, asc, count, eq, sql } from "drizzle-orm";
 import type { H3Event } from "h3";
-import { type OrganisationRole, organisationRoleOf } from "#shared/roles";
+import { type OrganisationRole, type OrganisationType, organisationRoleOf } from "#shared/roles";
 import { type Db, useDb } from "../db/index";
-import { courses, invitations, members, organisations, users, workspaces } from "../db/schema";
+import { cohorts, courses, invitations, members, organisations, streams, users, workspaces } from "../db/schema";
 
-const conflict = (message: string) => createError({ statusCode: 409, statusMessage: message });
 
 /** Refuses without telling whether the organisation exists, unless the user can see it. */
 async function need(event: H3Event, id: string, relation: "can_manage" | "can_change_owners" | "can_add_content") {
@@ -15,10 +14,10 @@ async function need(event: H3Event, id: string, relation: "can_manage" | "can_ch
 }
 
 /** Whoever makes it is its first owner. */
-export async function createOrganisation(event: H3Event, name: string) {
+export async function createOrganisation(event: H3Event, name: string, type: OrganisationType = "general") {
   if (!(await isAllowedTo(event, "admin", "app:main"))) throw forbidden("Only admins of the app can make organisations");
   const added = await (await useDb()).transaction(async (tx) => {
-    const [organisation] = await tx.insert(organisations).values({ name }).returning({ id: organisations.id });
+    const [organisation] = await tx.insert(organisations).values({ name, type }).returning({ id: organisations.id });
     await tx.insert(members).values({ organisationId: organisation!.id, userId: requireUser(event).id, roles: ["owner"] });
     return organisation!;
   });
@@ -29,6 +28,19 @@ export async function createOrganisation(event: H3Event, name: string) {
 export async function renameOrganisation(event: H3Event, id: string, name: string) {
   await need(event, id, "can_manage");
   await (await useDb()).update(organisations).set({ name }).where(eq(organisations.id, id));
+}
+
+/** Only for admins of the app, because it decides what an organisation can use. */
+// @lat: [[organisations#Organisations#Type]]
+export async function setOrganisationType(event: H3Event, id: string, type: OrganisationType) {
+  await need(event, id, "can_manage");
+  if (!(await isAllowedTo(event, "admin", "app:main"))) throw forbidden("Only admins of the app can change the type of an organisation");
+  await (await useDb()).transaction(async (tx) => {
+    await tx.select().from(organisations).where(eq(organisations.id, id)).for("update");
+    const [used] = type === "education" ? [] : await tx.select({ id: streams.id }).from(streams).innerJoin(cohorts, eq(cohorts.id, streams.cohortId)).innerJoin(courses, eq(courses.id, cohorts.courseId)).where(eq(courses.organisationId, id)).limit(1);
+    if (used) throw conflict("Delete the streams in its courses first");
+    await tx.update(organisations).set({ type }).where(eq(organisations.id, id));
+  });
 }
 
 export async function deleteOrganisation(event: H3Event, id: string) {

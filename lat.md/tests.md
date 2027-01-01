@@ -260,6 +260,18 @@ They see enrolments, progress, work, runs and numbers of their own cohort only, 
 
 A cohort opens the course to its students without making them members, and an empty OpenFGA learns about cohorts from the database.
 
+### Tutor of a stream
+
+They see enrolments, progress, work, runs, names and numbers of their own stream only. All of it goes when another tutor takes over or when they leave the organisation.
+
+### Streams of a cohort
+
+A tutor is a member of the organisation who doesn't take the course. A student's stream is kept from the class list to joining and after, and deleting it keeps the student.
+
+### Only educational organisations
+
+Streams are refused in a general organisation and in one's own course. Only an admin of the app changes the type, and not while there are streams.
+
 ## Live sessions
 
 An instructor and a student with the same work, each request as its own user.
@@ -271,6 +283,10 @@ The student and the course's instructor can. A classmate, a colleague with anoth
 ### Instructors of a cohort
 
 They can join and comment on the work of students in their own cohort, and not in another one of the same course.
+
+### Tutors of a stream
+
+They can join and comment on the work of students in their own stream, and not in another one of the same cohort.
 
 ### Seeing each other
 
@@ -327,6 +343,10 @@ Someone's own workspace is theirs alone. An organisation's is for its instructor
 ### Courses
 
 Drafts are for who teaches and manages them. A published course is for students of the app, or only for members if it belongs to an organisation, where an instructor of the app has no say.
+
+### Streams
+
+A tutor has their own stream and a look at its course, and nobody who isn't a member of the organisation is one. The cohort's instructor doesn't change that.
 
 ### Losing a role
 

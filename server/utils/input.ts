@@ -5,13 +5,14 @@ import { MAX_DAILY_RUNS, MAX_INSTRUCTIONS } from "#shared/courses";
 import { MAX_COMMENT, MAX_COMMENT_NODES, type Point } from "#shared/live";
 import type { NodePenDocument, NodeTemplate } from "#shared/nodepen";
 import { COLORS, type Colors, MAX_CORNERS, type Theme, isThemeId } from "#shared/themes";
-import { ORGANISATION_ROLES, type OrganisationRole, ROLES, type Role } from "#shared/roles";
+import { ORGANISATION_ROLES, ORGANISATION_TYPES, type OrganisationRole, type OrganisationType, ROLES, type Role } from "#shared/roles";
 import type { ComponentFilter, Package } from "#shared/runs";
 import { SAFE } from "../compute/policy";
 
 export const invalid = (message: string) => createError({ statusCode: 400, statusMessage: message });
 export const forbidden = (message: string) => createError({ statusCode: 403, statusMessage: message });
 export const notFound = (what: string) => createError({ statusCode: 404, statusMessage: `${what} not found` });
+export const conflict = (message: string) => createError({ statusCode: 409, statusMessage: message });
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
@@ -53,6 +54,11 @@ export function toRoles(value: unknown): Role[] {
 export function toOrganisationRoles(value: unknown): OrganisationRole[] {
   if (typeof value !== "string" || !Object.hasOwn(ORGANISATION_ROLES, value)) throw invalid("Unknown role");
   return [...ORGANISATION_ROLES[value as keyof typeof ORGANISATION_ROLES].roles];
+}
+
+export function toOrganisationType(value: unknown) {
+  if (typeof value !== "string" || !Object.hasOwn(ORGANISATION_TYPES, value)) throw invalid("Unknown type of organisation");
+  return value as OrganisationType;
 }
 
 export function toEmail(value: unknown) {
@@ -141,11 +147,11 @@ export function toDate(value: unknown) {
 }
 
 /** Each address once, because Postgres refuses to add the same row twice in one go. */
-export function toClassmates(value: unknown): Classmate[] {
+export function toClassmates(value: unknown): (Classmate & { streamId: string | null })[] {
   if (!Array.isArray(value) || value.length > MAX_CLASS) throw invalid(`Add at most ${MAX_CLASS} people at once`);
   const people = value.map((item) => {
     if (!isObject(item)) throw invalid("Each person needs an email address");
-    return { email: toEmail(item.email), name: toText(item.name ?? "", MAX_NAME).trim() };
+    return { email: toEmail(item.email), name: toText(item.name ?? "", MAX_NAME).trim(), streamId: item.streamId ? toUuid(item.streamId, "The stream") : null };
   });
   return [...new Map(people.map((person) => [person.email, person])).values()];
 }

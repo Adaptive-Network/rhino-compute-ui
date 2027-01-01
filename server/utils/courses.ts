@@ -9,7 +9,7 @@ import type { SolveOutput } from "#shared/runs";
 import { readFile, runPath } from "../compute/files";
 import { templatesOf } from "../compute/store";
 import { type Db, useDb } from "../db/index";
-import { allowed, chapters, cohorts, courses, definitions, enrolments, lessons, steps, runs, workspaces } from "../db/schema";
+import { allowed, chapters, cohorts, streams, courses, definitions, enrolments, lessons, steps, runs, workspaces } from "../db/schema";
 import type { User } from "./access";
 
 /** Courses that the user may change, as OpenFGA says. Only inside `asUser`, which has its answer: anywhere else this is none. */
@@ -18,9 +18,13 @@ export const taughtBy = (_user?: User) => sql`${courses.id} in ${allowed("course
 /** Courses that they may take, whether they have joined or not. */
 export const openTo = () => sql`${courses.id} in ${allowed("courses_join")}`;
 
-/** Courses with a cohort that they teach. They can look at everything in it, and try its steps. */
+/** Courses with a cohort that they teach, or a stream that they tutor. They can look at everything in it, and try its steps. */
 // @lat: [[cohorts#Cohorts#Who teaches one]]
-export const assistedBy = () => sql`${courses.id} in (select ${cohorts.courseId} from ${cohorts} where ${cohorts.id} in ${allowed("cohorts_teach")})`;
+export const assistedBy = () => sql`(${courses.id} in (select ${cohorts.courseId} from ${cohorts} where ${cohorts.id} in ${allowed("cohorts_teach")}) or ${tutoredBy()})`;
+
+/** Courses with a stream that they tutor, which they can't take themselves. */
+// @lat: [[cohorts#Cohorts#Streams]]
+export const tutoredBy = () => sql`${courses.id} in (select ${cohorts.courseId} from ${cohorts} where ${cohorts.id} in (select ${streams.cohortId} from ${streams} where ${streams.id} in ${allowed("streams_teach")}))`;
 
 /** A course that the user may change. */
 export async function taughtCourse(event: H3Event, id: string) {

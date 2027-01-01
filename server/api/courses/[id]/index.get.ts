@@ -4,14 +4,15 @@ import { and, eq, sql } from "drizzle-orm";
 export default defineEventHandler(async (event) => {
   const user = requireUser(event);
   const id = uuidParam(event);
-  const { courses, organisations, lessons, steps, enrolments, cohorts, progress } = tables;
+  const { courses, organisations, lessons, steps, enrolments, cohorts, streams, progress } = tables;
   return asUser(event, async (db) => {
     const [course] = await db.select({
       id: courses.id, title: courses.title, description: courses.description, isPublished: courses.isPublished, isOpen: courses.isOpen, dailyRuns: courses.dailyRuns,
-      isTaught: sql<boolean>`${taughtBy(user)}`, isAssisted: sql<boolean>`${assistedBy()}`, isEnrolled: sql<boolean>`${enrolments.userId} is not null`, organisation: organisations.name, canJoin: sql<boolean>`${openTo()}`,
+      isTaught: sql<boolean>`${taughtBy(user)}`, isAssisted: sql<boolean>`${assistedBy()}`, isEnrolled: sql<boolean>`${enrolments.userId} is not null`, organisation: organisations.name, canJoin: sql<boolean>`${openTo()} and not ${tutoredBy()}`,
       cohort: { name: cohorts.name, startsAt: cohorts.startsAt, endsAt: cohorts.endsAt },
+      stream: streams.name,
     }).from(courses).leftJoin(enrolments, and(eq(enrolments.courseId, courses.id), eq(enrolments.userId, user.id)))
-      .leftJoin(cohorts, eq(cohorts.id, enrolments.cohortId)).leftJoin(organisations, eq(organisations.id, courses.organisationId)).where(eq(courses.id, id));
+      .leftJoin(cohorts, eq(cohorts.id, enrolments.cohortId)).leftJoin(streams, eq(streams.id, enrolments.streamId)).leftJoin(organisations, eq(organisations.id, courses.organisationId)).where(eq(courses.id, id));
     if (!course) throw notFound("Course");
     const mine = await db.select({ stepId: progress.stepId, completedAt: progress.completedAt }).from(progress)
       .innerJoin(steps, eq(steps.id, progress.stepId)).innerJoin(lessons, eq(lessons.id, steps.lessonId)).where(and(eq(progress.userId, user.id), eq(lessons.courseId, id)));
