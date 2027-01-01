@@ -7,6 +7,7 @@ const MOST_COURSES = 10;
 const route = useRoute();
 const page = useCurrentPage();
 const { user, can, signOut } = useUser();
+const { organisations, invitations } = useOrganisations();
 const toast = useToast();
 const mode = useColorMode();
 
@@ -24,6 +25,8 @@ const items = computed<NavigationMenuItem[]>(() => [
   { label: "Definitions", icon: "i-lucide-workflow", to: "/definitions", active: route.path.startsWith("/definitions") && !page.value.courseId },
   { label: "Workspaces", icon: "i-lucide-blocks", to: "/workspaces" },
   { label: "Runs", icon: "i-lucide-activity", to: "/runs" },
+  ...(can.manage.value || organisations.value.length || invitations.value.length
+    ? [{ label: "Organisations", icon: "i-lucide-building-2", to: "/organisations", badge: invitations.value.length || undefined }] : []),
   ...(can.manage.value ? [{ label: "People", icon: "i-lucide-users", to: "/people" }] : []),
 ]);
 

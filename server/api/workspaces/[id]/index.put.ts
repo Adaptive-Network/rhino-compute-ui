@@ -1,8 +1,9 @@
-import { and, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { countTemplates } from "../../../compute/store";
 
 /** Changes only what is in the body. `templates: null` goes back to the default components. */
 export default defineEventHandler(async (event) => {
+  const { id } = await managedWorkspace(event, getRouterParam(event, "id")!);
   const body = await readObject(event);
   const [workspace] = await asUser(event, (db) => db.update(tables.workspaces).set({
     ...(body.name !== undefined && { name: toName(body.name) }),
@@ -11,7 +12,7 @@ export default defineEventHandler(async (event) => {
     ...(body.componentFilter !== undefined && { componentFilter: toComponentFilter(body.componentFilter) }),
     ...(body.templates !== undefined && { ownTemplates: body.templates === null ? null : toTemplates(body.templates) }),
     updatedAt: new Date(),
-  }).where(and(eq(tables.workspaces.id, getRouterParam(event, "id")!), eq(tables.workspaces.ownerId, requireUser(event).id))).returning({ id: tables.workspaces.id }));
+  }).where(eq(tables.workspaces.id, id)).returning({ id: tables.workspaces.id }));
   if (!workspace) throw notFound("Workspace");
   await countTemplates(workspace.id);
   return workspace;

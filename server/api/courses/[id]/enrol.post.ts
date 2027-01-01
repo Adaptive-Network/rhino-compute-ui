@@ -1,14 +1,14 @@
-import { and, eq } from "drizzle-orm";
-import { canLearn } from "#shared/roles";
+import { eq } from "drizzle-orm";
 
 /** Joins a course. */
 export default defineEventHandler(async (event) => {
   const user = requireUser(event);
-  if (!canLearn(user.roles)) throw forbidden("Only students can join courses");
   const courseId = uuidParam(event);
+  const mayJoin = (await accessOf(event)).courses_join.includes(courseId);
   await asUser(event, async (db) => {
-    const [course] = await db.select({ id: tables.courses.id }).from(tables.courses).where(and(eq(tables.courses.id, courseId), eq(tables.courses.isPublished, true)));
+    const [course] = await db.select({ isPublished: tables.courses.isPublished }).from(tables.courses).where(eq(tables.courses.id, courseId));
     if (!course) throw notFound("Course");
+    if (!mayJoin) throw forbidden(course.isPublished ? "Only students can join courses" : "This course isn't published");
     await db.insert(tables.enrolments).values({ courseId, userId: user.id }).onConflictDoNothing();
   });
   return { enrolled: true };

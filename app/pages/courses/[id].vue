@@ -4,7 +4,6 @@ import { type CourseItem, nextStep, stepsIn } from "#shared/courses";
 
 const id = useRoute().params.id as string;
 const toast = useToast();
-const { can } = useUser();
 const confirm = useOverlay().create(ConfirmDelete);
 const { data: course, error, refresh } = await useFetch(`/api/courses/${id}`, { key: `course-${id}`, getCachedData: () => undefined });
 if (!course.value) throw createError({ statusCode: error.value?.status ?? 500, statusMessage: errorText(error.value), fatal: true });
@@ -48,6 +47,7 @@ const tabs = [{ label: "Contents", slot: "contents" as const, icon: "i-lucide-li
     <div class="flex flex-wrap items-start justify-between gap-4">
       <div class="max-w-2xl space-y-2">
         <h1 class="flex items-center gap-3 text-2xl font-semibold text-highlighted">{{ course.title }} <UBadge v-if="!course.isPublished" label="Draft" color="neutral" variant="subtle" /></h1>
+        <p v-if="course.organisation" class="flex items-center gap-1.5 text-sm text-muted"><UIcon name="i-lucide-building-2" class="size-4" />{{ course.organisation }}</p>
         <p v-if="course.description" class="whitespace-pre-line text-muted">{{ course.description }}</p>
       </div>
       <div v-if="course.isTaught" class="flex items-center gap-2">
@@ -55,7 +55,7 @@ const tabs = [{ label: "Contents", slot: "contents" as const, icon: "i-lucide-li
         <UButton icon="i-lucide-pencil" color="neutral" variant="ghost" aria-label="Edit title and description" @click="isEditing = true" />
         <UButton icon="i-lucide-trash-2" color="error" variant="ghost" aria-label="Delete course" @click="remove" />
       </div>
-      <UButton v-if="!course.isEnrolled && can.learn.value && course.isPublished" label="Join course" size="lg" :loading="isBusy" @click="join" />
+      <UButton v-if="!course.isEnrolled && course.canJoin" label="Join course" size="lg" :loading="isBusy" @click="join" />
       <UButton v-else-if="course.isEnrolled && next" :to="`/steps/${next.id}`" :label="doneCount === steps.length ? 'Look again' : doneCount || next.state === 'started' ? 'Continue' : 'Start'" trailing-icon="i-lucide-arrow-right" size="lg" />
     </div>
     <CourseForm v-if="course.isTaught" v-model:open="isEditing" :course="course" @saved="refresh()" />

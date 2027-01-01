@@ -16,7 +16,9 @@ const isChanged = computed(() => JSON.stringify(form) !== saved.value);
 
 // ---- The editor's setup ------------------------------------------------------------------------------------
 const NONE = "none";
-const { data: definitions, refresh: refreshDefinitions } = await useFetch("/api/definitions", { key: "definitions", getCachedData: () => undefined });
+const { data: all, refresh: refreshDefinitions } = await useFetch("/api/definitions", { key: "definitions", getCachedData: () => undefined });
+/** Of the course's organisation, or else the instructor's own. */
+const definitions = computed(() => all.value?.filter((item) => item.organisationId === (step.value?.setup?.organisationId ?? null)));
 const start = computed(() => definitions.value?.find((item) => item.id === form.definitionId));
 /** An admin sees that there is one, but it belongs to the instructor. */
 const isSomeoneElses = !!setup.definitionId && !start.value;
@@ -126,7 +128,7 @@ onBeforeRouteLeave(() => isRemoved || !isChanged.value || window.confirm("Your c
             <UButton label="New" icon="i-lucide-plus" color="neutral" variant="outline" aria-label="New finished version" :disabled="!form.title.trim()" @click="isNewOpen.solution = true" />
           </div>
         </UFormField>
-        <NewDefinition v-model:open="isNewOpen.start" from="empty" :name="form.title.trim()" :workspace-id="start?.workspaceId" @created="(definitionId: string) => chooseNew('start', definitionId)" />
+        <NewDefinition v-model:open="isNewOpen.start" from="empty" :name="form.title.trim()" :workspace-id="start?.workspaceId" :organisation-id="setup.organisationId ?? null" @created="(definitionId: string) => chooseNew('start', definitionId)" />
         <NewDefinition
           v-if="start" v-model:open="isNewOpen.solution" from="copy" :copy-of="{ id: start.id, label: 'Copy of the starting definition' }"
           :name="`${form.title.trim().slice(0, 180)} (finished)`" :workspace-id="start.workspaceId" is-workspace-fixed @created="(definitionId: string) => chooseNew('solution', definitionId)"

@@ -17,7 +17,8 @@ for (const [name, value] of Object.entries({ ...access, ...input })) vi.stubGlob
 const { checkDailyRuns, componentsToGo, courseTree, moveWork, openStep, runsToday, saveOrder, startWork, stepTemplates, taughtCourse, taughtStep, usageToday } = await import("../server/utils/courses");
 const { addActiveTime, courseInsights, courseUse } = await import("../server/utils/course-insights");
 
-const eventOf = (id: string, ...roles: Role[]) => ({ context: { user: { id, email: null, roles } } }) as unknown as H3Event;
+/** Each look at it is a new request, because one request asks OpenFGA only once. */
+const eventOf = (id: string, ...roles: Role[]) => ({ get context() { return { user: { id, email: null, roles } }; } }) as unknown as H3Event;
 const [teacher, other, student, stranger, admin] = [eventOf("teacher", "instructor"), eventOf("other", "instructor", "student"), eventOf("student", "student"), eventOf("stranger", "student"), eventOf("admin", "admin")];
 const as = <T>(event: H3Event, work: (db: Db) => Promise<T>) => access.asUser(event, work);
 /** Drizzle's own message is the query. Postgres' is in its cause. */
@@ -34,8 +35,9 @@ beforeAll(async () => {
   if (process.env.TEST_DATABASE_URL) process.env.DATABASE_URL = process.env.TEST_DATABASE_URL;
   else delete process.env.DATABASE_URL;
   const db = await useDb();
-  for (const id of ["teacher", "other", "student", "stranger", "admin"]) {
-    await db.insert(users).values({ id, email: `${id}@example.com` });
+  for (const { context: { user } } of [teacher, other, student, stranger, admin]) {
+    const { id, roles } = user!;
+    await db.insert(users).values({ id, email: `${id}@example.com`, roles });
     await db.insert(workspaces).values({ id: `ws-${id}`, name: id, ownerId: id });
   }
   start = (await db.insert(definitions).values({ name: "Start", document, workspaceId: "ws-teacher" }).returning())[0]!.id;
@@ -72,17 +74,22 @@ it("keeps roles to the four combinations, out of reach of users", async () => {
 // @lat: [[tests#Tests#Courses#Who can change a course]]
 it("lets only the instructor and admins change a course", async () => {
   for (const event of [teacher, admin]) expect((await taughtCourse(event, draft)).id).toBe(draft);
+  const db = await useDb();
   for (const event of [other, student, eventOf("teacher", "student")]) {
+    const { id, roles } = event.context.user!;
+    await db.update(users).set({ roles }).where(eq(users.id, id));
     await expect(taughtCourse(event, course)).rejects.toThrow("not found");
     await expect(taughtStep(event, step)).rejects.toThrow("not found");
     // The same without the filters of the app.
     expect(await as(event, (db) => db.update(courses).set({ title: "Mine" }).returning())).toEqual([]);
     expect(await as(event, (db) => db.delete(steps).returning())).toEqual([]);
   }
+  await db.update(users).set({ roles: ["instructor"] }).where(eq(users.id, "teacher"));
   expect(await refusal(as(student, (db) => db.insert(courses).values({ title: "x", instructorId: "student" })))).toMatch(blocked);
   expect(await refusal(as(other, (db) => db.insert(courses).values({ title: "x", instructorId: "teacher" })))).toMatch(blocked);
   // Someone else's definition would bring their workspace, and their bill.
-  const [mine] = await as(other, (db) => db.insert(courses).values({ title: "Other", instructorId: "other" }).returning());
+  const id = crypto.randomUUID();
+  const [mine] = await access.asUser(other, (db) => db.insert(courses).values({ id, title: "Other", instructorId: "other" }).returning(), { courses_edit: id });
   const [ofMine] = await as(other, (db) => db.insert(lessons).values({ courseId: mine!.id, title: "x", position: 0 }).returning());
   expect(await refusal(as(other, (db) => db.insert(steps).values({ lessonId: ofMine!.id, title: "x", position: 0, definitionId: start })))).toMatch(blocked);
   expect(await refusal(as(other, (db) => db.update(steps).set({ lessonId: ofMine!.id }).returning().then((rows) => { if (rows.length) throw new Error("took a step"); })))).toBe("allowed");

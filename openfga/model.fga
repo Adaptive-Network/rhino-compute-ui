@@ -1,0 +1,57 @@
+model
+  schema 1.1
+
+type user
+
+# The app itself. There is one, `app:main`, and these are the roles that an admin gives under People.
+type app
+  relations
+    define admin: [user]
+    define instructor: [user]
+    define student: [user]
+
+    define can_teach: admin or instructor
+
+# Someone can have several roles here, and other roles in another organisation.
+type organisation
+  relations
+    define app: [app]
+    define owner: [user]
+    define admin: [user] or owner
+    define instructor: [user]
+    define student: [user]
+    define member: admin or instructor or student
+
+    define can_view: member or admin from app
+    define can_manage: admin or admin from app
+    define can_change_owners: owner or admin from app
+    define can_add_content: admin or instructor
+
+# In an organisation, or someone's own. Never both.
+type workspace
+  relations
+    define organisation: [organisation]
+    define owner: [user]
+
+    # Settings, plugins and deleting it.
+    define can_manage: owner or admin from organisation
+    # Its definitions and their runs.
+    define can_use: can_manage or instructor from organisation
+
+# In an organisation, or else in the app itself. Never both, so only the roles of that one place count.
+type course
+  relations
+    define app: [app]
+    define organisation: [organisation]
+    define teacher: [user]
+    # Who it is published for. A draft has none.
+    define audience: [user:*, organisation#member]
+
+    # Whoever loses the role of instructor there loses their courses too.
+    define active_teacher: (teacher and instructor from app) or (teacher and can_add_content from organisation)
+    define student_there: student from app or student from organisation
+
+    define can_edit: active_teacher or admin from app or can_manage from organisation
+    define can_view: audience or can_edit
+    # Taking it: joining, and everything after that.
+    define can_join: audience and student_there

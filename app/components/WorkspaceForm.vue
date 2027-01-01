@@ -9,13 +9,13 @@ const isOpen = defineModel<boolean>("open", { default: false });
 const toast = useToast();
 
 const toLines = (list: Package[] = []) => list.map((item) => `${item.name} ${item.version}`).join("\n");
-const form = reactive({ name: "", description: "", language: "gh" as "gh" | "ghz", packages: "", componentFilter: "all" as ComponentFilter, hasOwnTemplates: false });
+const form = reactive({ name: "", description: "", language: "gh" as "gh" | "ghz", packages: "", componentFilter: "all" as ComponentFilter, hasOwnTemplates: false, organisationId: null as string | null });
 const file = shallowRef<File | null>(null);
 const isBusy = ref(false);
 watch(isOpen, (value) => {
   if (!value) return;
   const { name = "", description = "", language = "gh", packages, componentFilter = "all", hasOwnTemplates = false } = props.workspace ?? {};
-  Object.assign(form, { name, description, language, packages: toLines(packages), componentFilter, hasOwnTemplates });
+  Object.assign(form, { name, description, language, packages: toLines(packages), componentFilter, hasOwnTemplates, organisationId: null });
   file.value = null;
 });
 
@@ -36,7 +36,7 @@ async function save() {
     const body = { name, description, language, componentFilter, templates, packages: list };
     const { id } = props.workspace
       ? await $fetch<{ id: string }>(`/api/workspaces/${props.workspace.id}` as string, { method: "PUT", body })
-      : await $fetch<{ id: string }>("/api/workspaces" as string, { method: "POST", body });
+      : await $fetch<{ id: string }>("/api/workspaces" as string, { method: "POST", body: { ...body, organisationId: form.organisationId } });
     isOpen.value = false;
     emit("saved", id, toLines(list) !== toLines(props.workspace?.packages));
   } catch (e) {
@@ -53,6 +53,7 @@ async function save() {
       <form id="workspace" class="space-y-4" @submit.prevent="save">
         <UFormField label="Name"><UInput v-model="form.name" autofocus class="w-full" maxlength="200" /></UFormField>
         <UFormField label="Description" hint="Optional"><UInput v-model="form.description" class="w-full" /></UFormField>
+        <PlaceSelect v-if="!workspace" v-model="form.organisationId" :own="{ label: 'Just you', description: 'Nobody else can use it' }" help="Its instructors can use the workspace. You pay for its builds and storage, and everyone for their own runs." />
         <UFormField v-if="!workspace" label="Grasshopper version">
           <URadioGroup v-model="form.language" orientation="horizontal" :items="[{ label: 'Grasshopper 1', value: 'gh' }, { label: 'Grasshopper 2 (edit only)', value: 'ghz' }]" />
         </UFormField>

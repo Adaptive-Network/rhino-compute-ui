@@ -6,6 +6,8 @@ lat:
 
 Vitest covers the logic that can fail silently: result mapping, snapshot claims, uploads, usage, run states, and who can see what. They use PGlite in memory and need no accounts.
 
+Permissions are tested against a real OpenFGA, which [[tests/fga.setup.ts]] starts from the `openfga` program or Docker.
+
 The editor and the .NET solver were checked by hand in a browser against the stand-in Compute. No automated test starts a sandbox or a real Rhino, or signs in to the real Neon Auth.
 
 ## Results
@@ -209,3 +211,67 @@ A new table without row-level security fails here, and so does a route that uses
 ### Deleting a workspace
 
 What is in a workspace goes with it although users can't delete runs themselves, and its spend stays visible to them.
+
+## Permissions
+
+The model in `openfga/model.fga`, asked directly with relations that each test writes itself.
+
+### The model in use is the one that people read
+
+`model.json`, which the server sends, is the same as `model.fga`.
+
+### Organisations
+
+Each role can do what the one below it can, only owners make owners, and roles in one organisation say nothing about another.
+
+### Workspaces
+
+Someone's own workspace is theirs alone. An organisation's is for its instructors to use and its admins to manage, and students can't see it.
+
+### Courses
+
+Drafts are for who teaches and manages them. A published course is for students of the app, or only for members if it belongs to an organisation, where an instructor of the app has no say.
+
+### Losing a role
+
+An instructor who loses the role loses their courses too, without anything else being changed.
+
+## Organisations
+
+People in different roles share one organisation, with the routes' own functions, a database and a running OpenFGA.
+
+### Invitations
+
+Only the person with the invited address can accept, once, and gets the role of the invitation. Only who manages an organisation can invite.
+
+### Owners
+
+Admins can't make, change or remove owners, and the last owner can't leave or step down.
+
+### Shared workspaces
+
+Instructors change each other's definitions, admins change the settings, and nobody can move a workspace or make one on someone else's spend.
+
+### Courses for members
+
+A draft is for its instructor and admins, and publishing shows it to members and to nobody else. Only students can join.
+
+### Students' work
+
+The course's instructor and admins see work and its runs. A colleague with the same workspace doesn't, and can't delete the definition that it starts from.
+
+### Spend
+
+Builds of a shared workspace count for who made it, and runs for who started them, on the workspace's page and in the totals.
+
+### Leaving
+
+Shared workspaces are gone with the next request.
+
+### When OpenFGA is away
+
+Every request is refused, and the change that was made meanwhile arrives once it is back.
+
+### Starting over with OpenFGA
+
+An empty OpenFGA gets everything from the database and gives the same answers.

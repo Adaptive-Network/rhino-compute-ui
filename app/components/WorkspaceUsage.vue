@@ -15,7 +15,7 @@ const tiles = computed(() => [
   <div class="space-y-10">
     <section class="space-y-4">
       <h2 class="text-lg font-semibold text-highlighted">Spend</h2>
-      <SpendTiles :spend="usage?.spend" :source="usage?.source">What you spent here. Includes this workspace's builds and the storage of its snapshots, but not the base snapshot that all workspaces share.</SpendTiles>
+      <SpendTiles :spend="usage?.spend" :source="usage?.source">What you spent here. Builds and the storage of snapshots count for who made the workspace. The base snapshot that all workspaces share counts for nobody.</SpendTiles>
     </section>
     <section class="space-y-4">
       <h2 class="text-lg font-semibold text-highlighted">Usage</h2>

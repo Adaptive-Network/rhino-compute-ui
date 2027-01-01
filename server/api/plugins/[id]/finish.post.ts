@@ -7,7 +7,9 @@ import { joinParts } from "../../../compute/store";
 /** Checks the file. One that can't be used is deleted right away. */
 export default defineEventHandler(async (event) => {
   const id = uuidParam(event);
-  const [plugin] = await asUser(event, (db) => db.select().from(tables.plugins).where(and(eq(tables.plugins.id, id), inArray(tables.plugins.workspaceId, ownedBy(db, requireUser(event))))));
+  requireUser(event);
+  const managed = (await accessOf(event)).workspaces_manage;
+  const [plugin] = await asUser(event, (db) => db.select().from(tables.plugins).where(and(eq(tables.plugins.id, id), inArray(tables.plugins.workspaceId, managed))));
   if (!plugin) throw notFound("Upload");
   const content = await joinParts(id);
   try {

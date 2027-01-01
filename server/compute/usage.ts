@@ -1,9 +1,10 @@
 // What a workspace has used and spent. Sandboxes carry their workspace and run as tags, so Vercel's list can be split.
 import { and, count, eq, inArray, isNotNull, isNull, max, min, notInArray, or, sql } from "drizzle-orm";
+import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import { rhinoUsd, sandboxUsd, snapshotUsd } from "../../shared/prices.ts";
 import type { Spend, WorkspaceUsage } from "../../shared/runs.ts";
 import { type Db, useDb } from "../db/index.ts";
-import { definitions, rhinoStarts, runs, sandboxes, snapshots } from "../db/schema.ts";
+import { definitions, rhinoStarts, runs, sandboxes, snapshots, workspaces } from "../db/schema.ts";
 import { folderSize, workspaceFolder } from "./files.ts";
 import { type SandboxRecord, endSandbox, findSnapshot, listSandboxes, removeSandbox } from "./sandbox.ts";
 import { computeTarget } from "./target.ts";
@@ -78,18 +79,18 @@ export async function retireSandbox(name: string, { end, remove, list }: Remover
   await db.delete(rhinoStarts).where(eq(rhinoStarts.sandbox, name));
 }
 
-/** Of what was used in a workspace, the part that its owner pays: not the runs of students on lessons. */
-const paidByOwner = (ownerId: string | null) => (ownerId ? or(isNull(sandboxes.userId), eq(sandboxes.userId, ownerId)) : isNull(sandboxes.userId));
+/** Of what was used in a workspace, the part that this user pays: their own runs, and the builds of what they own. */
+const paidBy = (userId: string | null, isOwner: boolean, payer: AnyPgColumn = sandboxes.userId) => or(userId ? eq(payer, userId) : undefined, isOwner ? isNull(payer) : undefined);
 const sum = (column: unknown) => sql`coalesce(sum(${column}), 0)`.mapWith(Number);
 
-/** What the owner of these workspaces has spent in each. They may be deleted ones, or `SHARED`. */
+/** What a user has spent in each of these workspaces, which may be deleted ones, or `SHARED`. With the `database` of `asUser`, its policies leave builds and storage only to who owns the workspace. */
 // @lat: [[workspaces#Workspaces#Who pays]]
-export async function spendByWorkspace(workspaceIds: string[], ownerId: string | null, database?: Db): Promise<Record<string, Spend>> {
+export async function spendByWorkspace(workspaceIds: string[], userId: string | null, database?: Db, isOwner = true): Promise<Record<string, Spend>> {
   const db = database ?? (await useDb());
   const [used, stored] = await Promise.all([
     db.select({ workspaceId: sandboxes.workspaceId, vercelUsd: sum(sandboxes.vercelUsd), rhinoUsd: sum(sandboxes.rhinoUsd) }).from(sandboxes)
-      .where(and(inArray(sandboxes.workspaceId, workspaceIds), paidByOwner(ownerId))).groupBy(sandboxes.workspaceId),
-    db.select().from(snapshots).where(inArray(snapshots.workspaceId, workspaceIds)),
+      .where(and(inArray(sandboxes.workspaceId, workspaceIds), paidBy(userId, isOwner))).groupBy(sandboxes.workspaceId),
+    isOwner ? db.select().from(snapshots).where(inArray(snapshots.workspaceId, workspaceIds)) : [],
   ]);
   const spend: Record<string, Spend> = {};
   const of = (id: string) => (spend[id] ??= { vercelUsd: 0, rhinoUsd: 0 });
@@ -105,22 +106,24 @@ export async function spendElsewhere(userId: string, workspaceIds: string[], db:
   return spent!;
 }
 
-/** What the owner of a workspace has used in it. Files are all of the workspace's, also those of students' runs. */
-export async function usageOf(workspaceId: string, ownerId: string | null, listed?: List): Promise<WorkspaceUsage> {
+/** What a user has used in a workspace. Files are all of the workspace's, also those of other people's runs. */
+export async function usageOf(workspaceId: string, userId: string | null, listed?: List): Promise<WorkspaceUsage> {
   const db = await useDb();
   const isVercel = computeTarget() === "vercel";
   const isCurrent = !isVercel || (await syncSandboxes(workspaceId, listed).then(() => true, (error) => {
     console.warn(`Vercel didn't list the sandboxes: ${(error as Error).message}`);
     return false;
   }));
+  const [workspace] = await db.select({ ownerId: workspaces.ownerId }).from(workspaces).where(eq(workspaces.id, workspaceId));
+  const isOwner = !workspace || workspace.ownerId === userId;
   const average = (column: unknown) => sql`avg(${column})`.mapWith(Number);
   const [[used], [saved], storageBytes, spend] = await Promise.all([
     isVercel
-      ? db.select({ count: count(), averageMs: average(sandboxes.durationMs) }).from(sandboxes).where(and(eq(sandboxes.workspaceId, workspaceId), paidByOwner(ownerId)))
-      : db.select({ count: count(), averageMs: average(sql`(${runs.timings}->>'totalMs')::numeric`) }).from(runs).where(and(eq(runs.workspaceId, workspaceId), isNotNull(runs.finishedAt), ownerId ? or(isNull(runs.userId), eq(runs.userId, ownerId)) : isNull(runs.userId))),
+      ? db.select({ count: count(), averageMs: average(sandboxes.durationMs) }).from(sandboxes).where(and(eq(sandboxes.workspaceId, workspaceId), paidBy(userId, isOwner)))
+      : db.select({ count: count(), averageMs: average(sql`(${runs.timings}->>'totalMs')::numeric`) }).from(runs).where(and(eq(runs.workspaceId, workspaceId), isNotNull(runs.finishedAt), paidBy(userId, isOwner, runs.userId))),
     db.select({ count: count() }).from(definitions).where(and(eq(definitions.workspaceId, workspaceId), isNull(definitions.learnerId))),
     folderSize(workspaceFolder(workspaceId)),
-    spendByWorkspace([workspaceId], ownerId),
+    spendByWorkspace([workspaceId], userId, undefined, isOwner),
   ]);
   return { source: isVercel ? "vercel" : "local", isCurrent, sandboxRuns: used!.count, averageMs: used!.averageMs, definitions: saved!.count, storageBytes, spend: spend[workspaceId] ?? { vercelUsd: 0, rhinoUsd: 0 } };
 }

@@ -97,10 +97,11 @@ const formatSize = (bytes: number) => (bytes < 1024 * 1024 ? `${Math.ceil(bytes 
     <header class="space-y-2">
       <div class="flex flex-wrap items-center gap-2">
         <h1 class="mr-auto text-2xl font-semibold text-highlighted">{{ workspace.name }}</h1>
-        <UButton label="Edit" icon="i-lucide-pencil" color="neutral" variant="ghost" @click="isEditing = true" />
-        <UButton icon="i-lucide-trash-2" color="error" variant="ghost" aria-label="Delete this workspace" @click="removeWorkspace" />
-        <UButton v-if="isGrasshopper1" :label="building ? 'Building' : 'Build'" icon="i-lucide-hammer" color="neutral" variant="outline" :disabled="!canBuild" :loading="!!building" @click="building ? (isBuildOpen = true) : build()" />
+        <UButton v-if="workspace.canManage" label="Edit" icon="i-lucide-pencil" color="neutral" variant="ghost" @click="isEditing = true" />
+        <UButton v-if="workspace.canManage" icon="i-lucide-trash-2" color="error" variant="ghost" aria-label="Delete this workspace" @click="removeWorkspace" />
+        <UButton v-if="isGrasshopper1 && workspace.canManage" :label="building ? 'Building' : 'Build'" icon="i-lucide-hammer" color="neutral" variant="outline" :disabled="!canBuild" :loading="!!building" @click="building ? (isBuildOpen = true) : build()" />
       </div>
+      <p v-if="workspace.organisation" class="flex items-center gap-1.5 text-sm text-muted"><UIcon name="i-lucide-building-2" class="size-4" />{{ workspace.organisation }}<template v-if="!workspace.canManage">. Its admins choose the plugins and build it.</template></p>
       <p v-if="workspace.description" class="text-muted">{{ workspace.description }}</p>
     </header>
     <WorkspaceForm v-model:open="isEditing" :workspace="workspace" @saved="(_, arePackagesChanged) => changed(arePackagesChanged)" />
@@ -124,10 +125,12 @@ const formatSize = (bytes: number) => (bytes < 1024 * 1024 ? `${Math.ceil(bytes 
         <div v-for="plugin in workspace.plugins" :key="plugin.id" class="flex items-center gap-3 px-4 py-2">
           <UIcon name="i-lucide-file-archive" class="size-4 shrink-0 text-muted" />
           <span class="truncate font-medium">{{ plugin.fileName }}</span><span class="shrink-0 text-muted">{{ formatSize(plugin.size) }}</span>
-          <UButton icon="i-lucide-trash-2" size="sm" color="neutral" variant="ghost" class="ml-auto" :aria-label="`Delete ${plugin.fileName}`" @click="removePlugin(plugin)" />
+          <UButton v-if="workspace.canManage" icon="i-lucide-trash-2" size="sm" color="neutral" variant="ghost" class="ml-auto" :aria-label="`Delete ${plugin.fileName}`" @click="removePlugin(plugin)" />
         </div>
       </div>
+      <p v-else-if="!workspace.canManage" class="text-muted">None yet.</p>
       <UFileUpload
+        v-if="workspace.canManage"
         v-model="files"
         multiple
         :preview="false"
@@ -144,7 +147,7 @@ const formatSize = (bytes: number) => (bytes < 1024 * 1024 ? `${Math.ceil(bytes 
       <h2 class="text-lg font-semibold text-highlighted">Components</h2>
       <p class="text-muted">
         The editor shows {{ workspace.templateCount }} components.
-        <template v-if="isGrasshopper1 && !workspace.isLibraryCurrent && !building">
+        <template v-if="isGrasshopper1 && !workspace.isLibraryCurrent && !building && workspace.canManage">
           {{ hasPlugins ? "Build the workspace to add those of its plugins." : workspace.hasOwnTemplates ? "" : "Build the workspace to add the rest of Grasshopper's." }}
         </template>
         <template v-if="workspace.componentFilter === 'marked'">Of its plugins, only components marked for NodePen are shown.</template>

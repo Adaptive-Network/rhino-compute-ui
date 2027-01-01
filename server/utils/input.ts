@@ -2,11 +2,12 @@ import type { H3Event } from "h3";
 import { MAX_DAILY_RUNS } from "#shared/courses";
 import type { NodePenDocument, NodeTemplate } from "#shared/nodepen";
 import { COLORS, type Colors, MAX_CORNERS, type Theme, isThemeId } from "#shared/themes";
-import { ROLES, type Role } from "#shared/roles";
+import { ORGANISATION_ROLES, type OrganisationRole, ROLES, type Role } from "#shared/roles";
 import type { ComponentFilter, Package } from "#shared/runs";
 import { SAFE } from "../compute/policy";
 
 export const invalid = (message: string) => createError({ statusCode: 400, statusMessage: message });
+export const forbidden = (message: string) => createError({ statusCode: 403, statusMessage: message });
 export const notFound = (what: string) => createError({ statusCode: 404, statusMessage: `${what} not found` });
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
@@ -44,6 +45,17 @@ export function toBoolean(value: unknown) {
 export function toRoles(value: unknown): Role[] {
   if (typeof value !== "string" || !Object.hasOwn(ROLES, value)) throw invalid("Unknown role");
   return [...ROLES[value as keyof typeof ROLES].roles];
+}
+
+export function toOrganisationRoles(value: unknown): OrganisationRole[] {
+  if (typeof value !== "string" || !Object.hasOwn(ORGANISATION_ROLES, value)) throw invalid("Unknown role");
+  return [...ORGANISATION_ROLES[value as keyof typeof ORGANISATION_ROLES].roles];
+}
+
+export function toEmail(value: unknown) {
+  const email = typeof value === "string" ? value.trim().toLowerCase() : "";
+  if (email.length > 254 || !/^[^\s@,]+@[^\s@,]+\.[^\s@,]+$/.test(email)) throw invalid("That isn't an email address");
+  return email;
 }
 
 export function toName(value: unknown) {

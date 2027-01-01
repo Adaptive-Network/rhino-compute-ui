@@ -1,20 +1,19 @@
 // Who may see and change which course, and the work of students on its steps.
-import { and, asc, count, eq, inArray, type SQL, sql } from "drizzle-orm";
+import { and, asc, count, eq, inArray, or, type SQL, sql } from "drizzle-orm";
 import type { H3Event } from "h3";
 import { componentsPlaced, type CourseItem, HOLDS, type Kind, pathTo, stepState, usedComponents } from "#shared/courses";
 import type { NodePenDocument } from "#shared/nodepen";
-import { canLearn, canTeach, isAdminRole } from "#shared/roles";
 import { runPath } from "../compute/files";
 import { templatesOf } from "../compute/store";
 import { type Db, useDb } from "../db/index";
-import { chapters, courses, definitions, enrolments, lessons, steps, runs, workspaces } from "../db/schema";
+import { allowed, chapters, courses, definitions, enrolments, lessons, steps, runs, workspaces } from "../db/schema";
 import type { User } from "./access";
 
-/** Courses that the user may change: an instructor their own, and an admin all. */
+/** Courses that the user may change, as OpenFGA says. Only inside `asUser`, which has its answer: anywhere else this is none. */
 // @lat: [[courses#Courses#Who may do what]]
-export const taughtBy = (user: User) => (isAdminRole(user.roles) ? sql`true` : canTeach(user.roles) ? eq(courses.instructorId, user.id) : sql`false`);
-
-export const forbidden = (message: string) => createError({ statusCode: 403, statusMessage: message });
+export const taughtBy = (_user?: User) => sql`${courses.id} in ${allowed("courses_edit")}`;
+/** Courses that they may take, whether they have joined or not. */
+export const openTo = () => sql`${courses.id} in ${allowed("courses_join")}`;
 
 /** A course that the user may change. */
 export async function taughtCourse(event: H3Event, id: string) {
@@ -25,11 +24,11 @@ export async function taughtCourse(event: H3Event, id: string) {
 
 /** A step that the user may change, with whose course it is in. */
 export async function taughtStep(event: H3Event, id: string) {
-  const [row] = await asUser(event, (db) => db.select({ step: steps, instructorId: courses.instructorId }).from(steps)
+  const [row] = await asUser(event, (db) => db.select({ step: steps, instructorId: courses.instructorId, organisationId: courses.organisationId }).from(steps)
     .innerJoin(lessons, eq(lessons.id, steps.lessonId)).innerJoin(courses, eq(courses.id, lessons.courseId))
     .where(and(eq(steps.id, id), taughtBy(requireUser(event)))));
   if (!row) throw notFound("Step");
-  return { ...row.step, instructorId: row.instructorId };
+  return { ...row.step, instructorId: row.instructorId, organisationId: row.organisationId };
 }
 
 /** A step that the user may open: in a published course that they joined, or in one that they teach. */
@@ -37,15 +36,15 @@ export async function taughtStep(event: H3Event, id: string) {
 export async function openStep(event: H3Event, id: string) {
   const user = requireUser(event);
   const [row] = await asUser(event, (db) => db.select({
-    step: steps, courseId: courses.id, course: courses.title, dailyRuns: courses.dailyRuns, isPublished: courses.isPublished,
-    isTaught: sql<boolean>`${taughtBy(user)}`, isEnrolled: sql<boolean>`${enrolments.userId} is not null`,
+    step: steps, courseId: courses.id, course: courses.title, dailyRuns: courses.dailyRuns, organisationId: courses.organisationId, isPublished: courses.isPublished,
+    isTaught: sql<boolean>`${taughtBy(user)}`, isEnrolled: sql<boolean>`${enrolments.userId} is not null and ${openTo()}`,
   }).from(steps).innerJoin(lessons, eq(lessons.id, steps.lessonId)).innerJoin(courses, eq(courses.id, lessons.courseId))
     .leftJoin(enrolments, and(eq(enrolments.courseId, courses.id), eq(enrolments.userId, user.id))).where(eq(steps.id, id)));
   if (!row || !(row.isPublished || row.isTaught)) throw notFound("Step");
-  const isEnrolled = row.isEnrolled && row.isPublished && canLearn(user.roles);
+  const { isEnrolled } = row;
   if (!row.isTaught && !isEnrolled) throw forbidden("Join the course to open its steps");
   return {
-    ...row.step, courseId: row.courseId, course: row.course, isTaught: row.isTaught, isEnrolled,
+    ...row.step, courseId: row.courseId, course: row.course, organisationId: row.organisationId, isTaught: row.isTaught, isEnrolled,
     /** Only for students: whoever teaches the course can also change the limit. */
     dailyRuns: isEnrolled && !row.isTaught ? row.dailyRuns : null,
   };
@@ -114,13 +113,13 @@ export async function runsToday(db: Db, courseId: string, userId: string) {
 /** All runs that a user started today, and those in each course where they have a limit. */
 export async function usageToday(db: Db, user: User) {
   const taken = await db.select({ id: courses.id, title: courses.title, limit: courses.dailyRuns }).from(enrolments).innerJoin(courses, eq(courses.id, enrolments.courseId))
-    .where(and(eq(enrolments.userId, user.id), courses.isPublished, sql`not ${taughtBy(user)}`)).orderBy(asc(courses.title));
+    .where(and(eq(enrolments.userId, user.id), openTo(), sql`not ${taughtBy(user)}`)).orderBy(asc(courses.title));
   const ran = await db.select({ courseId: lessons.courseId, used: count() }).from(runs).leftJoin(definitions, eq(definitions.id, runs.definitionId))
     .leftJoin(steps, and(eq(steps.id, definitions.stepId), eq(definitions.learnerId, user.id))).leftJoin(lessons, eq(lessons.id, steps.lessonId))
     .where(and(eq(runs.userId, user.id), startedToday)).groupBy(lessons.courseId);
   return {
     total: ran.reduce((sum, row) => sum + row.used, 0),
-    courses: canLearn(user.roles) ? taken.map((course) => ({ ...course, used: ran.find((row) => row.courseId === course.id)?.used ?? 0 })) : [],
+    courses: taken.map((course) => ({ ...course, used: ran.find((row) => row.courseId === course.id)?.used ?? 0 })),
   };
 }
 export const startedToday = sql`(${runs.createdAt} >= date_trunc('day', now() at time zone 'UTC') at time zone 'UTC' and not (${runs.status} = 'failed' and ${runs.workflowRunId} is null))`;
@@ -135,6 +134,15 @@ export async function checkDailyRuns(db: Db, courseId: string, userId: string, l
 /** Students' work follows its step to another workspace, because its components and plugins are there. */
 export const moveWork = (db: Db, of: SQL, workspaceId: string) =>
   db.update(definitions).set({ workspaceId }).where(inArray(definitions.stepId, db.select({ id: steps.id }).from(steps).where(of)));
+
+/** The steps that use a definition, also those of courses that the user can't see, for a definition that they may change. */
+export async function usesOf(event: H3Event, definitionId: string) {
+  const mine = (await accessOf(event)).courses_edit;
+  const rows = await (await useDb()).select({ title: steps.title, isStart: sql<boolean>`${steps.definitionId} is not distinct from ${definitionId}::uuid`, courseId: lessons.courseId }).from(steps)
+    .innerJoin(lessons, eq(lessons.id, steps.lessonId)).where(or(eq(steps.definitionId, definitionId), eq(steps.solutionId, definitionId)));
+  if (rows.some((row) => !mine.includes(row.courseId))) throw createError({ statusCode: 409, statusMessage: "Someone else's course uses this definition" });
+  return rows;
+}
 
 // ---- As the server itself --------------------------------------------------------------------------------
 // A student may use the instructor's starting definition and workspace through a step, but not read either as such.
