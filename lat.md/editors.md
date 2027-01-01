@@ -1,6 +1,6 @@
 # Editors
 
-The app has one NodePen editor, the component of NodePen's Nuxt layer. Every definition opens in it, with the components and the theme of its workspace, or of its lesson ([[courses]]).
+The app has one NodePen editor, the component of NodePen's Nuxt layer. Every definition opens in it, with the components of its workspace, or of its lesson ([[courses]]), and in the theme of who looks at it.
 
 ## The component
 
@@ -32,7 +32,7 @@ The layer and its core are packed in `vendor/`, from the release's Git tag. They
 
 NodePen's styles are in the layer `nodes`, which has to come after Tailwind's `base`. Otherwise Tailwind's reset removes the borders and round corners of NodePen's buttons, so [[nuxt.config.ts]] sets the order in the page's head.
 
-Colours and corners are CSS variables that the page's theme puts on `<html>` ([[workspaces#Workspaces#Themes]]). Dark mode also needs NodePen's own class there, which the definition page adds.
+Colours and corners are CSS variables that the user's theme puts on `<html>` ([[accounts#Accounts#Presets]]). Dark mode also needs NodePen's own class there, which the definition page adds.
 
 ## History
 

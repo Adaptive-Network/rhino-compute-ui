@@ -19,7 +19,7 @@ const { document, name, workspaceId, revision, state, error } = definition;
 const { isEditable, learner } = loaded.value;
 
 // ---- Lesson -----------------------------------------------------------------------------------------------
-// Work on a lesson has the text beside it, and the lesson decides on the components and the theme.
+// Work on a lesson has the text beside it, and the lesson decides on the components.
 const { lessonId } = loaded.value;
 const { data: lesson, error: lessonError, refresh: refreshLesson } = await useFetch(`/api/lessons/${lessonId}`, { key: `lesson-${lessonId}`, immediate: !!lessonId, getCachedData: () => undefined });
 if (lessonId && !lesson.value) throw createError({ statusCode: lessonError.value?.status ?? 500, statusMessage: errorText(lessonError.value), fatal: true });
@@ -34,14 +34,12 @@ async function startOver() {
     toast.add({ title: "Couldn't start over", description: errorText(e), color: "error" });
   }
 }
-// NodePen has its own class for dark mode. Its colours come from the variables that the page's theme puts on <html>.
+// NodePen has its own class for dark mode. Its colours come from the variables that the user's theme puts on <html>.
 useHead({ title: name, htmlAttrs: { class: () => (mode.value === "dark" ? "np-theme-dark" : undefined) } });
 
 // ---- Workspace --------------------------------------------------------------------------------------------
 const { data: workspaces } = await useFetch("/api/workspaces", { key: "workspaces" });
-const { themeOf } = useUser();
-const theme = computed(() => themeOf(lesson.value ? lesson.value.theme : workspaces.value?.find((workspace) => workspace.id === workspaceId.value)?.theme ?? "user"));
-usePageTheme(() => theme.value);
+const { theme } = useUser();
 const templates = shallowRef<NodeTemplate[] | null>(null);
 watch(workspaceId, async (selected) => {
   try {

@@ -62,7 +62,15 @@ A user picks a preset under Settings, and can change six colours for light and d
 
 Shades that go with a changed colour, such as the grid or muted text, are mixed from it in CSS. The text on buttons turns black or white, whichever is easier to read, and the page warns when text would be hard to read on another colour.
 
-The theme applies to the whole app and to the editor. A workspace can have a preset instead, see [[workspaces#Workspaces#Themes]].
+The theme applies to the whole app and to the editor, wherever its user goes. Workspaces, courses and lessons have none: a theme is only about looks, so nobody chooses one for someone else.
+
+## Presets
+
+A theme is a set of NodePen's own CSS variables, listed in [[shared/themes.ts#themes]]. Indigo and Clay are presets of NodePen's theme editor, and Monotone is this app's.
+
+The dark versions are all ours, because the presets are light only. The variables are on the page itself, so the editor and the app around it read the same ones. The app derives its own colours from them.
+
+Settings shows a draft of the user's theme on the page, and swatches of the presets. [[shared/themes.ts#nestedVariables]] makes a swatch also reset what the page's theme sets and the preset doesn't.
 
 ## Without accounts
 

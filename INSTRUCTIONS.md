@@ -112,13 +112,13 @@ The page also shows usage. Sandbox runs and runtimes are Vercel's own numbers, a
 
 ### Give it a look
 
-Every user has a theme under **Settings**, and a workspace can have a preset of its own in its form. To add a preset, copy an entry in `shared/themes.ts`: the `editor` part takes [NodePen's CSS variables](https://github.com/Adaptive-Network/nodepen-nodes/blob/main/lat.md/theme.md), such as `--np-canvas` and `--np-node-radius`, and the `app` part has the few colours that NodePen has no name for. It then appears in both places by itself.
+Every user picks a theme under **Settings**, and sees it everywhere. To add a preset, copy an entry in `shared/themes.ts`: the `editor` part takes [NodePen's CSS variables](https://github.com/Adaptive-Network/nodepen-nodes/blob/main/lat.md/theme.md), such as `--np-canvas` and `--np-node-radius`, and the `app` part has the few colours that NodePen has no name for. It then appears there by itself.
 
 ## 7. Make a course
 
 1. Sign in with the first address of `ALLOWED_EMAILS`, which is the admin. Under **People**, give others a role. They need to have signed in once.
 2. Under **Definitions**, make the definition that students start from, in the workspace with the plugins they need.
-3. **Courses > New course**, add a lesson, write its text, and choose the **Starting definition** and a theme. Students can use only the components that are in that definition. To leave something for them to work out, press **Make one** under **Finished version** and complete the script there: students get its components, but never see it.
+3. **Courses > New course**, add a lesson, write its text, and choose the **Starting definition**. Students can use only the components that are in that definition. To leave something for them to work out, press **Make one** under **Finished version** and complete the script there: students get its components, but never see it.
 4. Press **Try it** to see the lesson like a student does, then **Publish** the course.
 
 **Check:** sign in as a student in a private window, join the course, open the lesson and press **Run**. On the course page, the instructor sees the student's progress and can open their work.

@@ -10,7 +10,6 @@ export default defineEventHandler(async (event) => {
     language: body.language === "ghz" ? "ghz" : "gh",
     packages: toPackages(body.packages ?? []),
     componentFilter: toComponentFilter(body.componentFilter ?? "all"),
-    theme: toWorkspaceTheme(body.theme ?? "user"),
     ownTemplates: body.templates ? toTemplates(body.templates) : null,
   }).returning({ id: tables.workspaces.id }));
   await countTemplates(workspace!.id);

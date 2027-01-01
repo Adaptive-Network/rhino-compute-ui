@@ -118,7 +118,7 @@ A user's colours win over the preset's, in light and dark apart, and input that 
 
 ### Themes inside themes
 
-A card or swatch with another theme than the page resets every variable that it doesn't set itself.
+A swatch with another theme than the page resets every variable that it doesn't set itself.
 
 ## Courses
 

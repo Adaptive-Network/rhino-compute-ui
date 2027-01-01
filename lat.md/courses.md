@@ -18,7 +18,7 @@ A course starts as a draft, which only its instructor and admins see. Unpublishi
 
 ## The editor of a lesson
 
-A lesson is text in Markdown, and optionally an editor: a starting definition, whose components it offers, and a theme. Without a starting definition the lesson is only for reading.
+A lesson is text in Markdown, and optionally an editor: a starting definition, whose components it offers. Without a starting definition the lesson is only for reading.
 
 The starting definition is one of the instructor's own, so they make and change it in the normal editor. Its workspace comes with it, including plugins and the sandbox snapshot. Changes to it reach students who haven't started, and those who start over.
 

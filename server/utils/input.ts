@@ -1,6 +1,6 @@
 import type { H3Event } from "h3";
 import type { NodePenDocument, NodeTemplate } from "#shared/nodepen";
-import { COLORS, type Colors, MAX_CORNERS, type Theme, type WorkspaceTheme, isThemeId } from "#shared/themes";
+import { COLORS, type Colors, MAX_CORNERS, type Theme, isThemeId } from "#shared/themes";
 import { ROLES, type Role } from "#shared/roles";
 import type { ComponentFilter, Package } from "#shared/runs";
 import { SAFE } from "../compute/policy";
@@ -75,11 +75,6 @@ export function toPackages(value: unknown): Package[] {
 
 export function toComponentFilter(value: unknown): ComponentFilter {
   if (value !== "all" && value !== "marked") throw invalid("Show all plugin components, or only the marked ones");
-  return value;
-}
-
-export function toWorkspaceTheme(value: unknown): WorkspaceTheme {
-  if (value !== "user" && !isThemeId(value)) throw invalid("Unknown theme");
   return value;
 }
 

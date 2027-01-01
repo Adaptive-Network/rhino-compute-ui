@@ -60,16 +60,6 @@ The sandbox of a run has that person as a tag, and the copy in the database keep
 
 A policy makes sure that a run starts on the user's own name, and `app_user` has no grant to change it afterwards.
 
-## Themes
-
-A workspace has its owner's theme ([[accounts#Accounts#A theme for each user]]) or a preset ([[shared/themes.ts#themes]]). It applies to the editor, the page around it, and the workspace's page and card.
-
-A theme is a set of NodePen's own CSS variables. Indigo and Clay are presets of NodePen's theme editor, and Monotone is this app's. The dark versions are all ours, because the presets are light only.
-
-A page can show other themes than its own, such as on cards. [[shared/themes.ts#nestedVariables]] therefore also resets what the page's theme sets and the inner one doesn't.
-
-The variables are on the page itself, so the editor and the app around it read the same ones. The app derives its own colours from them.
-
 ## Unknown nodes
 
 A definition can hold nodes that its workspace lacks, for example after a switch. The editor page counts them, and a run leaves them out with a warning for each.

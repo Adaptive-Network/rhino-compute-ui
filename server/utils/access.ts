@@ -107,7 +107,7 @@ export const runsOf = (db: Db, user: User) =>
 
 /** One of the user's workspaces. Someone else's is as good as missing. */
 export async function ownWorkspace(event: H3Event, id: string) {
-  const [workspace] = await asUser(event, (db) => db.select({ id: workspaces.id, language: workspaces.language, theme: workspaces.theme }).from(workspaces)
+  const [workspace] = await asUser(event, (db) => db.select({ id: workspaces.id, language: workspaces.language }).from(workspaces)
     .where(and(eq(workspaces.id, id), eq(workspaces.ownerId, requireUser(event).id))));
   if (!workspace) throw notFound("Workspace");
   return workspace;

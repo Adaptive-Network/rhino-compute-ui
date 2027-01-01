@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import type { ComponentFilter, Package } from "#shared/runs";
-import { type WorkspaceTheme, themes } from "#shared/themes";
 
-type Editable = { id: string; name: string; description: string; language: "gh" | "ghz"; packages: Package[]; componentFilter: ComponentFilter; theme: WorkspaceTheme; hasOwnTemplates: boolean };
+type Editable = { id: string; name: string; description: string; language: "gh" | "ghz"; packages: Package[]; componentFilter: ComponentFilter; hasOwnTemplates: boolean };
 /** Adds a workspace, or changes `workspace`. */
 const props = defineProps<{ workspace?: Editable }>();
 const emit = defineEmits<{ saved: [id: string, arePackagesChanged: boolean] }>();
@@ -10,15 +9,13 @@ const isOpen = defineModel<boolean>("open", { default: false });
 const toast = useToast();
 
 const toLines = (list: Package[] = []) => list.map((item) => `${item.name} ${item.version}`).join("\n");
-const form = reactive({ name: "", description: "", language: "gh" as "gh" | "ghz", packages: "", componentFilter: "all" as ComponentFilter, theme: "user" as WorkspaceTheme, hasOwnTemplates: false });
+const form = reactive({ name: "", description: "", language: "gh" as "gh" | "ghz", packages: "", componentFilter: "all" as ComponentFilter, hasOwnTemplates: false });
 const file = shallowRef<File | null>(null);
 const isBusy = ref(false);
-const { themeOf } = useUser();
-const themeItems = [{ value: "user", label: "Your own" }, ...Object.entries(themes).map(([value, { label }]) => ({ value, label }))];
 watch(isOpen, (value) => {
   if (!value) return;
-  const { name = "", description = "", language = "gh", packages, componentFilter = "all", theme = "user", hasOwnTemplates = false } = props.workspace ?? {};
-  Object.assign(form, { name, description, language, packages: toLines(packages), componentFilter, theme, hasOwnTemplates });
+  const { name = "", description = "", language = "gh", packages, componentFilter = "all", hasOwnTemplates = false } = props.workspace ?? {};
+  Object.assign(form, { name, description, language, packages: toLines(packages), componentFilter, hasOwnTemplates });
   file.value = null;
 });
 
@@ -33,10 +30,10 @@ const needsFile = computed(() => form.hasOwnTemplates && !props.workspace?.hasOw
 async function save() {
   isBusy.value = true;
   try {
-    const { name, description, language, componentFilter, theme } = form;
+    const { name, description, language, componentFilter } = form;
     const templates = !form.hasOwnTemplates ? null : file.value ? JSON.parse(await file.value.text()) : undefined;
     const list = packages.value.map(({ name, version }) => ({ name, version }));
-    const body = { name, description, language, componentFilter, theme, templates, packages: list };
+    const body = { name, description, language, componentFilter, templates, packages: list };
     const { id } = props.workspace
       ? await $fetch<{ id: string }>(`/api/workspaces/${props.workspace.id}` as string, { method: "PUT", body })
       : await $fetch<{ id: string }>("/api/workspaces" as string, { method: "POST", body });
@@ -56,14 +53,6 @@ async function save() {
       <form id="workspace" class="space-y-4" @submit.prevent="save">
         <UFormField label="Name"><UInput v-model="form.name" autofocus class="w-full" maxlength="200" /></UFormField>
         <UFormField label="Description" hint="Optional"><UInput v-model="form.description" class="w-full" /></UFormField>
-        <UFormField label="Theme" help="Your own is the one from your settings.">
-          <URadioGroup v-model="form.theme" :items="themeItems" variant="table" indicator="hidden" :ui="{ fieldset: 'grid grid-cols-2 gap-2 sm:grid-cols-5', item: 'rounded-md border-2 p-2', label: 'block' }">
-            <template #label="{ item }">
-              <ThemeSwatch :theme="themeOf(item.value as WorkspaceTheme)" class="mb-1.5" />
-              {{ item.label }}
-            </template>
-          </URadioGroup>
-        </UFormField>
         <UFormField v-if="!workspace" label="Grasshopper version">
           <URadioGroup v-model="form.language" orientation="horizontal" :items="[{ label: 'Grasshopper 1', value: 'gh' }, { label: 'Grasshopper 2 (edit only)', value: 'ghz' }]" />
         </UFormField>

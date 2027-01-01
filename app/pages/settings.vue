@@ -62,7 +62,7 @@ const leave = () => signOut().catch((e) => toast.add({ title: "Couldn't sign you
     <section class="space-y-6">
       <div class="space-y-1">
         <h2 class="text-lg font-semibold text-highlighted">Your theme</h2>
-        <p class="text-muted">For the app, the editor, and every workspace that doesn't have a theme of its own.</p>
+        <p class="text-muted">For the whole app and the editor, also in lessons. Only you see it.</p>
       </div>
 
       <div class="grid gap-6 lg:grid-cols-[1fr_20rem]">

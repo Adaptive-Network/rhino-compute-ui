@@ -7,8 +7,6 @@ const { definitionId } = await $fetch(`/api/lessons/${id}/start`, { method: "POS
 if (definitionId) await navigateTo(`/definitions/${definitionId}`, { replace: true });
 const { data: lesson, error, refresh } = await useFetch(`/api/lessons/${id}`, { key: `lesson-${id}`, getCachedData: () => undefined });
 if (!lesson.value) throw createError({ statusCode: error.value?.status ?? 500, statusMessage: errorText(error.value), fatal: true });
-const { themeOf } = useUser();
-usePageTheme(() => lesson.value && themeOf(lesson.value.theme));
 useHead({ title: () => lesson.value?.title });
 </script>
 

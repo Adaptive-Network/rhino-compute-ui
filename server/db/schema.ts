@@ -1,7 +1,7 @@
 import { type SQL, sql } from "drizzle-orm";
 import { type AnyPgColumn, bigint, boolean, customType, doublePrecision, index, integer, jsonb, pgPolicy, pgRole, pgTable, primaryKey, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
 import type { LibraryTemplate, NodePenDocument, NodeTemplate } from "../../shared/nodepen.ts";
-import type { Theme, WorkspaceTheme } from "../../shared/themes.ts";
+import type { Theme } from "../../shared/themes.ts";
 import type { Role } from "../../shared/roles.ts";
 import type { ComponentFilter, Package, RunKind, RunStatus, RunTimings } from "../../shared/runs.ts";
 
@@ -54,8 +54,8 @@ export const workspaces = pgTable("workspaces", {
   language: text().$type<"gh" | "ghz">().notNull().default("gh"),
   packages: jsonb().$type<Package[]>().notNull().default([]),
   componentFilter: text().$type<ComponentFilter>().notNull().default("all"),
-  /** How the editor and the pages of this workspace look: a preset, or `user` for its owner's own theme. */
-  theme: text().$type<WorkspaceTheme>().notNull().default("user"),
+  /** Not used any more: everyone sees their own theme. Drop it once no deployed version reads it. */
+  theme: text().notNull().default("user"),
   /** A list to use instead of Grasshopper's default components. */
   ownTemplates: jsonb().$type<NodeTemplate[]>(),
   /** Every component that Grasshopper had loaded in the last build, before any filter. */
@@ -146,8 +146,6 @@ export const lessons = pgTable("lessons", {
   definitionId: uuid().references((): AnyPgColumn => definitions.id),
   /** The instructor's finished version, which students never see. They get the components of both. */
   solutionId: uuid().references((): AnyPgColumn => definitions.id),
-  /** How the editor looks: a preset, or `user` for the student's own theme. */
-  theme: text().$type<WorkspaceTheme>().notNull().default("user"),
   /** Whether the lesson can only be done after a run that succeeded. */
   needsRun: boolean().notNull().default(false),
   createdAt,

@@ -2,17 +2,16 @@
 import type { EditorToolbarItem } from "@nuxt/ui";
 import { ConfirmDelete } from "#components";
 import type { NodePenDocument } from "#shared/nodepen";
-import { type WorkspaceTheme, themes } from "#shared/themes";
 
 const id = useRoute().params.id as string;
 const toast = useToast();
 const confirm = useOverlay().create(ConfirmDelete);
 const { data: lesson, error } = await useFetch(`/api/lessons/${id}`, { key: `lesson-${id}`, getCachedData: () => undefined });
 if (!lesson.value?.setup) throw createError({ statusCode: error.value?.status ?? 404, statusMessage: error.value ? errorText(error.value) : "Lesson not found", fatal: true });
-const { title, content, theme, needsRun, setup, courseId } = lesson.value;
+const { title, content, needsRun, setup, courseId } = lesson.value;
 useHead({ title: `Edit ${title}` });
 
-const form = reactive({ title, content, theme, needsRun, definitionId: setup.definitionId, solutionId: setup.solutionId });
+const form = reactive({ title, content, needsRun, definitionId: setup.definitionId, solutionId: setup.solutionId });
 const saved = ref(JSON.stringify(form));
 const isChanged = computed(() => JSON.stringify(form) !== saved.value);
 
@@ -46,8 +45,6 @@ async function makeSolution() {
     isCopying.value = false;
   }
 }
-const { themeOf } = useUser();
-const themeItems = [{ value: "user", label: "The student's" }, ...Object.entries(themes).map(([value, { label }]) => ({ value, label }))];
 
 const toolbar: EditorToolbarItem[][] = [
   [{ kind: "heading", level: 2, icon: "i-lucide-heading-2", "aria-label": "Heading" }, { kind: "heading", level: 3, icon: "i-lucide-heading-3", "aria-label": "Small heading" }],
@@ -136,11 +133,6 @@ onBeforeRouteLeave(() => isRemoved || !isChanged.value || window.confirm("Your c
         </UFormField>
         <LessonComponents v-if="start" :definition-id="start.id" :solution-id="form.solutionId" :workspace-id="start.workspaceId" />
       </template>
-      <UFormField label="Theme">
-        <URadioGroup v-model="form.theme" :items="themeItems" variant="table" indicator="hidden" :ui="{ fieldset: 'grid grid-cols-2 gap-2 sm:grid-cols-5', item: 'rounded-md border-2 p-2', label: 'block' }">
-          <template #label="{ item }"><ThemeSwatch :theme="themeOf(item.value as WorkspaceTheme)" class="mb-1.5" />{{ item.label }}</template>
-        </URadioGroup>
-      </UFormField>
       <USwitch v-if="form.definitionId" v-model="form.needsRun" label="Needs a successful run" description="Students can only mark the lesson as done after their definition has run" />
     </section>
   </form>
