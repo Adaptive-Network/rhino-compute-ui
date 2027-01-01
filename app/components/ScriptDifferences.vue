@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import type { Difference, Part } from "#shared/compare";
 
-/** What a student's script has that the finished version doesn't, and the other way round. Only for who teaches it. */
-const props = defineProps<{ definitionId: string; solutionId: string; revision: number }>();
+/** `solutionId` is only there for who can open it. What a student's script has that the finished version doesn't, and the other way round. Only for who teaches it. */
+const props = defineProps<{ definitionId: string; solutionId: string | null; revision: number }>();
 const emit = defineEmits<{ find: [nodeId: string]; close: [] }>();
 const { data, error, refresh } = useFetch(() => `/api/definitions/${props.definitionId}/differences`, { key: `differences-${props.definitionId}`, getCachedData: () => undefined });
 watch(() => props.revision, () => refresh());
@@ -29,7 +29,7 @@ const noneOf = (item: Difference) => (item.part === "connections" ? "nothing" : 
     <template v-else-if="data">
       <p class="text-sm text-muted">
         {{ data.differences.length ? "A difference isn't always a mistake: another script can give the same result." : "There is no difference, apart from where things are." }}
-        <NuxtLink :to="`/definitions/${solutionId}`" class="underline">Open the finished version</NuxtLink>
+        <NuxtLink v-if="solutionId" :to="`/definitions/${solutionId}`" class="underline">Open the finished version</NuxtLink>
       </p>
       <section v-for="group in groups" :key="group.part" class="space-y-2">
         <h3 class="flex justify-between text-sm font-medium text-highlighted">{{ group.label }} <span class="tabular-nums font-normal text-muted">{{ group.placed }} of {{ group.total }}</span></h3>

@@ -6,6 +6,7 @@ export default defineEventHandler(async (event) => {
   if (!definition) throw notFound("Definition");
   // The workspace is the instructor's, so not after they closed the course.
   const step = definition.stepId ? await openStep(event, definition.stepId) : null;
+  if (step) checkCohortRuns(step.cohort);
   if (definition.document.meta.language === "ghz") throw invalid("Grasshopper 2 definitions can't be run yet: the converter only writes Grasshopper 1 files");
   return startRun(event, { kind: "solve", definitionId: definition.id, workspaceId: definition.workspaceId, document: definition.document, revision: definition.revision },
     async (db) => { if (step && step.dailyRuns !== null) await checkDailyRuns(db, step.courseId, requireUser(event).id, step.dailyRuns); });

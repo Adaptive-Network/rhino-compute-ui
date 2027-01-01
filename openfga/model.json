@@ -338,52 +338,52 @@
     "teacher": {
      "this": {}
     },
+    "cohort": {
+     "this": {}
+    },
+    "published": {
+     "this": {}
+    },
     "audience": {
      "this": {}
     },
-    "active_teacher": {
+    "instructor_there": {
      "union": {
       "child": [
        {
-        "intersection": {
-         "child": [
-          {
-           "computedUserset": {
-            "relation": "teacher"
-           }
-          },
-          {
-           "tupleToUserset": {
-            "computedUserset": {
-             "relation": "instructor"
-            },
-            "tupleset": {
-             "relation": "app"
-            }
-           }
-          }
-         ]
+        "tupleToUserset": {
+         "computedUserset": {
+          "relation": "instructor"
+         },
+         "tupleset": {
+          "relation": "app"
+         }
         }
        },
        {
-        "intersection": {
-         "child": [
-          {
-           "computedUserset": {
-            "relation": "teacher"
-           }
-          },
-          {
-           "tupleToUserset": {
-            "computedUserset": {
-             "relation": "can_add_content"
-            },
-            "tupleset": {
-             "relation": "organisation"
-            }
-           }
-          }
-         ]
+        "tupleToUserset": {
+         "computedUserset": {
+          "relation": "can_add_content"
+         },
+         "tupleset": {
+          "relation": "organisation"
+         }
+        }
+       }
+      ]
+     }
+    },
+    "active_teacher": {
+     "intersection": {
+      "child": [
+       {
+        "computedUserset": {
+         "relation": "teacher"
+        }
+       },
+       {
+        "computedUserset": {
+         "relation": "instructor_there"
         }
        }
       ]
@@ -458,21 +458,63 @@
         "computedUserset": {
          "relation": "can_edit"
         }
+       },
+       {
+        "tupleToUserset": {
+         "computedUserset": {
+          "relation": "can_teach"
+         },
+         "tupleset": {
+          "relation": "cohort"
+         }
+        }
+       },
+       {
+        "computedUserset": {
+         "relation": "can_join"
+        }
        }
       ]
      }
     },
     "can_join": {
-     "intersection": {
+     "union": {
       "child": [
        {
-        "computedUserset": {
-         "relation": "audience"
+        "intersection": {
+         "child": [
+          {
+           "computedUserset": {
+            "relation": "audience"
+           }
+          },
+          {
+           "computedUserset": {
+            "relation": "student_there"
+           }
+          }
+         ]
         }
        },
        {
-        "computedUserset": {
-         "relation": "student_there"
+        "intersection": {
+         "child": [
+          {
+           "tupleToUserset": {
+            "computedUserset": {
+             "relation": "student"
+            },
+            "tupleset": {
+             "relation": "cohort"
+            }
+           }
+          },
+          {
+           "computedUserset": {
+            "relation": "published"
+           }
+          }
+         ]
         }
        }
       ]
@@ -502,6 +544,21 @@
        }
       ]
      },
+     "cohort": {
+      "directly_related_user_types": [
+       {
+        "type": "cohort"
+       }
+      ]
+     },
+     "published": {
+      "directly_related_user_types": [
+       {
+        "type": "user",
+        "wildcard": {}
+       }
+      ]
+     },
      "audience": {
       "directly_related_user_types": [
        {
@@ -513,6 +570,9 @@
         "relation": "member"
        }
       ]
+     },
+     "instructor_there": {
+      "directly_related_user_types": []
      },
      "active_teacher": {
       "directly_related_user_types": []
@@ -527,6 +587,69 @@
       "directly_related_user_types": []
      },
      "can_join": {
+      "directly_related_user_types": []
+     }
+    }
+   }
+  },
+  {
+   "type": "cohort",
+   "relations": {
+    "course": {
+     "this": {}
+    },
+    "instructor": {
+     "this": {}
+    },
+    "student": {
+     "this": {}
+    },
+    "can_teach": {
+     "intersection": {
+      "child": [
+       {
+        "computedUserset": {
+         "relation": "instructor"
+        }
+       },
+       {
+        "tupleToUserset": {
+         "computedUserset": {
+          "relation": "instructor_there"
+         },
+         "tupleset": {
+          "relation": "course"
+         }
+        }
+       }
+      ]
+     }
+    }
+   },
+   "metadata": {
+    "relations": {
+     "course": {
+      "directly_related_user_types": [
+       {
+        "type": "course"
+       }
+      ]
+     },
+     "instructor": {
+      "directly_related_user_types": [
+       {
+        "type": "user"
+       }
+      ]
+     },
+     "student": {
+      "directly_related_user_types": [
+       {
+        "type": "user"
+       }
+      ]
+     },
+     "can_teach": {
       "directly_related_user_types": []
      }
     }

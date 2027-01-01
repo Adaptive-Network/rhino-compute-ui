@@ -14,7 +14,7 @@ const mode = useColorMode();
 const { data: courses, refresh } = useCourses();
 // The order follows what the user does, and a page is where they do it.
 watch(() => route.path, () => refresh());
-const mine = computed(() => (courses.value ?? []).filter((course) => course.isOwn || course.isEnrolled)
+const mine = computed(() => (courses.value ?? []).filter((course) => course.isOwn || course.isAssisted || course.isEnrolled)
   .sort((a, b) => +new Date(b.lastActiveAt) - +new Date(a.lastActiveAt)).slice(0, MOST_COURSES));
 
 const items = computed<NavigationMenuItem[]>(() => [

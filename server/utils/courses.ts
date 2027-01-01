@@ -1,13 +1,14 @@
 // Who may see and change which course, and the work of students on its steps.
 import { and, asc, count, eq, inArray, or, type SQL, sql } from "drizzle-orm";
 import type { H3Event } from "h3";
+import { type CohortDates, cohortState } from "#shared/cohorts";
 import { compareScripts } from "#shared/compare";
 import { type CourseItem, HOLDS, type Kind, pathTo, stepState, usedComponents } from "#shared/courses";
 import type { NodePenDocument } from "#shared/nodepen";
 import { runPath } from "../compute/files";
 import { templatesOf } from "../compute/store";
 import { type Db, useDb } from "../db/index";
-import { allowed, chapters, courses, definitions, enrolments, lessons, steps, runs, workspaces } from "../db/schema";
+import { allowed, chapters, cohorts, courses, definitions, enrolments, lessons, steps, runs, workspaces } from "../db/schema";
 import type { User } from "./access";
 
 /** Courses that the user may change, as OpenFGA says. Only inside `asUser`, which has its answer: anywhere else this is none. */
@@ -15,6 +16,10 @@ import type { User } from "./access";
 export const taughtBy = (_user?: User) => sql`${courses.id} in ${allowed("courses_edit")}`;
 /** Courses that they may take, whether they have joined or not. */
 export const openTo = () => sql`${courses.id} in ${allowed("courses_join")}`;
+
+/** Courses with a cohort that they teach. They can look at everything in it, and try its steps. */
+// @lat: [[cohorts#Cohorts#Who teaches one]]
+export const assistedBy = () => sql`${courses.id} in (select ${cohorts.courseId} from ${cohorts} where ${cohorts.id} in ${allowed("cohorts_teach")})`;
 
 /** A course that the user may change. */
 export async function taughtCourse(event: H3Event, id: string) {
@@ -32,23 +37,36 @@ export async function taughtStep(event: H3Event, id: string) {
   return { ...row.step, instructorId: row.instructorId, organisationId: row.organisationId };
 }
 
-/** A step that the user may open: in a published course that they joined, or in one that they teach. */
+/** A step that the user may open: in a published course that they joined, once their cohort has started, or in one that they teach. */
 // @lat: [[courses#Courses#Joining]]
 export async function openStep(event: H3Event, id: string) {
   const user = requireUser(event);
   const [row] = await asUser(event, (db) => db.select({
     step: steps, courseId: courses.id, course: courses.title, dailyRuns: courses.dailyRuns, organisationId: courses.organisationId, isPublished: courses.isPublished,
-    isTaught: sql<boolean>`${taughtBy(user)}`, isEnrolled: sql<boolean>`${enrolments.userId} is not null and ${openTo()}`,
+    isTaught: sql<boolean>`${taughtBy(user)}`, isEnrolled: sql<boolean>`${enrolments.userId} is not null and ${openTo()}`, isAssisted: sql<boolean>`${assistedBy()}`,
+    cohort: { name: cohorts.name, startsAt: cohorts.startsAt, endsAt: cohorts.endsAt },
   }).from(steps).innerJoin(lessons, eq(lessons.id, steps.lessonId)).innerJoin(courses, eq(courses.id, lessons.courseId))
-    .leftJoin(enrolments, and(eq(enrolments.courseId, courses.id), eq(enrolments.userId, user.id))).where(eq(steps.id, id)));
-  if (!row || !(row.isPublished || row.isTaught)) throw notFound("Step");
-  const { isEnrolled } = row;
-  if (!row.isTaught && !isEnrolled) throw forbidden("Join the course to open its steps");
+    .leftJoin(enrolments, and(eq(enrolments.courseId, courses.id), eq(enrolments.userId, user.id))).leftJoin(cohorts, eq(cohorts.id, enrolments.cohortId)).where(eq(steps.id, id)));
+  const isStaff = !!row && (row.isTaught || row.isAssisted);
+  if (!row || !(row.isPublished || isStaff)) throw notFound("Step");
+  const { isEnrolled, cohort } = row;
+  if (!isStaff && !isEnrolled) throw forbidden("Join the course to open its steps");
+  if (!isStaff && cohort && cohortState(cohort) === "upcoming") throw forbidden(`${cohort.name} hasn't started yet`);
   return {
     ...row.step, courseId: row.courseId, course: row.course, organisationId: row.organisationId, isTaught: row.isTaught, isEnrolled,
+    /** They can change the course or teach a cohort of it. */
+    isStaff,
     /** Only for students: whoever teaches the course can also change the limit. */
     dailyRuns: isEnrolled && !row.isTaught ? row.dailyRuns : null,
+    /** The student's, unless they teach here as well. */
+    cohort: isEnrolled && !isStaff ? cohort : null,
   };
+}
+
+/** Refuses a run for a cohort that is over, because someone pays for each. */
+// @lat: [[cohorts#Cohorts#Dates]]
+export function checkCohortRuns(cohort: ({ name: string } & CohortDates) | null) {
+  if (cohort && cohortState(cohort) === "ended") throw forbidden(`${cohort.name} has ended. You can still look at your work, but not run it`);
 }
 
 /** What is in a course, in its order. `states` are of the user who looks. */
