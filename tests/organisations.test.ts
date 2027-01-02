@@ -4,6 +4,7 @@ import { beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { type Db, useDb } from "../server/db/index";
 import { courses, definitions, fgaChanges, lessons, members, organisations, runs, sandboxes, steps, users, workspaces } from "../server/db/schema";
 import { spendByWorkspace, usageOf } from "../server/compute/usage";
+import { resendAll } from "../server/fga/sync";
 import * as access from "../server/utils/access";
 import * as input from "../server/utils/input";
 import type { NodePenDocument } from "../shared/nodepen";
@@ -156,6 +157,89 @@ it("refuses everything while OpenFGA can't be reached, and loses no change", asy
   expect(await spaces("teacher")).toEqual(["private"]);
   expect(await db.select().from(fgaChanges)).toEqual([]);
   log.mockRestore();
+});
+
+// @lat: [[tests#Tests#Organisations#An answer that got lost]]
+it("sends a change again when it can't know that it arrived", async () => {
+  await spaces("teacher");
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  const db = await useDb();
+  const real = globalThis.fetch;
+  vi.stubGlobal("fetch", async (...request: Parameters<typeof fetch>) => {
+    const answer = await real(...request);
+    if (String(request[0]).endsWith("/write")) throw new Error("The connection was lost");
+    return answer;
+  });
+  await db.update(members).set({ roles: ["student"] }).where(eq(members.userId, "teacher"));
+  await expect(spaces("teacher")).rejects.toThrow("Couldn't check your permissions");
+  vi.stubGlobal("fetch", real);
+  // Given back meanwhile, so the same relation is removed twice and added once.
+  await db.update(members).set({ roles: ["instructor"] }).where(eq(members.userId, "teacher"));
+  expect(await spaces("teacher")).toEqual(["private", "shared"]);
+  await db.delete(members).where(eq(members.userId, "teacher"));
+  expect(await spaces("teacher")).toEqual(["private"]);
+  log.mockRestore();
+});
+
+// @lat: [[tests#Tests#Organisations#During a long request]]
+it("asks again when a request lasts", async () => {
+  const db = await useDb();
+  const [teacher, root] = [by("teacher"), by("root")];
+  const look = (tx: Db) => tx.select({ id: workspaces.id }).from(workspaces).where(eq(workspaces.id, "shared"));
+  const shared = (event: H3Event) => access.asUser(event, look);
+  const everyone = (event: H3Event) => access.asUser(event, (tx) => tx.select({ id: users.id }).from(users));
+  const mayRead = access.stillFinds(teacher, look);
+  await access.accessOf(root);
+  root.context.user!.roles = ["admin"];
+  expect([(await shared(teacher)).length, (await everyone(root)).length > 1, await mayRead()]).toEqual([1, true, true]);
+  await db.delete(members).where(eq(members.userId, "teacher"));
+  await db.update(users).set({ roles: ["student"] }).where(eq(users.id, "root"));
+  const clock = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 2500);
+  try {
+    expect([await shared(teacher), await mayRead()]).toEqual([[], false]);
+    expect(await everyone(root)).toEqual([{ id: "root" }]);
+    expect(root.context.user!.roles).toEqual(["student"]);
+  } finally {
+    clock.mockRestore();
+    await db.update(users).set({ roles: ["admin"] }).where(eq(users.id, "root"));
+  }
+});
+
+// @lat: [[tests#Tests#Organisations#Events of a run]]
+it("stops sending a run's events to someone who lost access", async () => {
+  const db = await useDb();
+  const [run] = await db.insert(runs).values({ kind: "build", workspaceId: "shared", userId: "teacher", status: "running", workflowRunId: "workflow" }).returning();
+  let write!: (value: string) => void;
+  const events = new ReadableStream<string>({ start: (controller) => void (write = (value) => controller.enqueue(value)) });
+  vi.doMock("workflow/api", () => ({ getRun: () => ({ getReadable: () => events }) }));
+  const sent: string[] = [];
+  const closed = Promise.withResolvers<void>();
+  const stream = { onClosed: () => {}, send: () => {}, push: async ({ event, data }: { event?: string; data: string }) => void sent.push(event ?? data), close: async () => closed.resolve() };
+  for (const [name, value] of Object.entries({ tables: { runs }, defineEventHandler: (handler: unknown) => handler, uuidParam: () => run!.id, getHeader: () => undefined, createEventStream: () => stream })) vi.stubGlobal(name, value);
+  const { default: route } = await import("../server/api/runs/[id]/events.get");
+  await route(by("teacher") as never);
+  write("first");
+  await vi.waitFor(() => expect(sent).toEqual(['"first"']));
+  await db.delete(members).where(eq(members.userId, "teacher"));
+  const clock = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 2500);
+  write("second");
+  await closed.promise;
+  clock.mockRestore();
+  // Without an end either, so the browser asks again and is refused.
+  expect(sent).toEqual(['"first"']);
+  await expect(route(by("teacher") as never)).rejects.toThrow("Run not found");
+});
+
+// @lat: [[tests#Tests#Organisations#Removed while OpenFGA is filled]]
+it("doesn't bring back what was removed while everything was sent again", async () => {
+  await spaces("teacher");
+  const db = await useDb();
+  // The removal took its number first, but wasn't committed yet when everything was read.
+  const number = (await db.execute(sql`select nextval(pg_get_serial_sequence('fga_changes', 'id')) as id`)) as unknown as { rows?: { id: string }[] } & { id: string }[];
+  await db.transaction((tx) => resendAll(tx));
+  await db.delete(members).where(eq(members.userId, "teacher"));
+  await db.update(fgaChanges).set({ id: Number((number.rows ?? number)[0]!.id) }).where(eq(fgaChanges.isDelete, true));
+  expect(await spaces("teacher")).toEqual(["private"]);
 });
 
 // @lat: [[tests#Tests#Organisations#Starting over with OpenFGA]]

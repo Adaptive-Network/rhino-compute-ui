@@ -23,7 +23,8 @@ export async function startRun(event: H3Event, values: Omit<typeof runs.$inferIn
     if (isHeld === undefined) throw createError({ statusCode: 503, statusMessage: "Couldn't check the credit for this run. Try again in a moment" });
     throw createError({ statusCode: 402, statusMessage: run!.payerId ? "This run comes with the course, but its instructor is out of credit. Let them know" : "You don't have enough credit for a run. Top up under Credit" });
   }
-  const update = (set: Partial<typeof runs.$inferInsert>) => asUser(event, (db) => db.update(tables.runs).set(set).where(eq(tables.runs.id, run!.id)));
+  // As the server itself: the run is there now, and has to stay known also when the user loses access at this moment.
+  const update = async (set: Partial<typeof runs.$inferInsert>) => (await useDb()).update(tables.runs).set(set).where(eq(tables.runs.id, run!.id));
   try {
     const { runId } = await start(values.kind === "solve" ? solveDefinition : buildWorkspace, [run!.id]);
     await update({ workflowRunId: runId });

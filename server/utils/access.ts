@@ -12,7 +12,12 @@ import { ORGANISATION_TYPES, type OrganisationType, type Role } from "../../shar
 type Account = { id: string; email: string | null };
 export type User = Account & { roles: Role[] };
 declare module "h3" {
-  interface H3EventContext { user?: User; access?: Promise<Access> }
+  interface H3EventContext {
+    user?: User;
+    access?: Promise<Access>;
+    /** When the roles in `user`, and with them `access`, were asked for. */
+    checkedAt?: number;
+  }
 }
 
 export type AuthSettings = { url: string; secret: string };
@@ -58,10 +63,14 @@ export async function ensureUser(account: Account): Promise<User> {
     });
     known.add(id);
   }
-  if (isFirst) return { ...account, roles: ["admin"] };
-  // Asked on every request, so that a role that an admin takes away is gone at once.
-  const [user] = await db.select({ roles: users.roles }).from(users).where(eq(users.id, id));
-  return { ...account, roles: user?.roles ?? [] };
+  return withRoles(account);
+}
+
+/** Asked on every request, so that a role that an admin takes away is gone at once. */
+async function withRoles({ id, email }: Account): Promise<User> {
+  if (isFirstAdmin({ id, email })) return { id, email, roles: ["admin"] };
+  const [user] = await (await useDb()).select({ roles: users.roles }).from(users).where(eq(users.id, id));
+  return { id, email, roles: user?.roles ?? [] };
 }
 
 /** Changes someone's roles, as the server itself: `app_user` has no grant for it. Callers check that an admin asks. */
@@ -137,11 +146,17 @@ function unreachable(error: unknown) {
   return createError({ statusCode: 503, statusMessage: "Couldn't check your permissions. Try again in a moment" });
 }
 
-/** Asked once per request. The answers aren't kept for the next one, so what someone loses is gone at once. */
+/** A request can last, such as one with a slow upload. What it was told longer ago than this is asked again. */
+const MAX_AGE_MS = 2000;
+
+/** Asked once per request, unless that lasts. The answers aren't kept for the next one, so what someone loses is gone at once. */
 // @lat: [[organisations#Organisations#One set of rules]]
 export function accessOf(event: H3Event): Promise<Access> {
-  const user = requireUser(event);
+  const isOld = Date.now() - (event.context.checkedAt ??= Date.now()) > MAX_AGE_MS;
+  if (isOld) Object.assign(event.context, { checkedAt: Date.now(), access: undefined });
   return (event.context.access ??= (async () => {
+    if (isOld) event.context.user = await withRoles(requireUser(event));
+    const user = requireUser(event);
     const entries = Object.entries(QUESTIONS) as [AccessList, (typeof QUESTIONS)[AccessList]][];
     // Taken out here, so that the policies don't let any query near it either.
     const off = await switchedOff();
@@ -176,8 +191,9 @@ export const forgetAccess = (event: H3Event) => void (event.context.access = und
  */
 // @lat: [[accounts#Accounts#Row-level security]]
 export async function asUser<T>(event: H3Event, work: (db: Db) => Promise<T>, adding: Partial<Record<AccessList, string>> = {}): Promise<T> {
-  const { id, roles } = requireUser(event);
   const access = await accessOf(event);
+  // Only now, because that may have asked for the roles again.
+  const { id, roles } = requireUser(event);
   const lists = (Object.keys(access) as AccessList[]).map((list) => sql`set_config(${`app.${list}`}, ${[...access[list], ...(adding[list] ? [adding[list]] : [])].join(",")}, true)`);
   const result = await (await useDb()).transaction(async (tx) => {
     await tx.execute(sql`select set_config('app.user_id', ${id}, true), set_config('app.roles', ${roles.join(",")}, true), ${sql.join(lists, sql`, `)}, set_config('role', ${appUser.name}, true)`);
@@ -185,6 +201,18 @@ export async function asUser<T>(event: H3Event, work: (db: Db) => Promise<T>, ad
   });
   if (Object.keys(adding).length) forgetAccess(event);
   return result;
+}
+
+/** For an answer that goes on, such as the events of a run: whether `look` still finds something for the user. */
+// @lat: [[organisations#Organisations#At once]]
+export function stillFinds(event: H3Event, look: (db: Db) => Promise<unknown[]>) {
+  let askedAt = Date.now();
+  return async () => {
+    if (Date.now() - askedAt <= MAX_AGE_MS) return true;
+    const found = await asUser(event, look);
+    askedAt = Date.now();
+    return found.length > 0;
+  };
 }
 
 /** The workspaces that the user may work in: their own, and those of organisations that they teach or manage. */

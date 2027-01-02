@@ -13,6 +13,7 @@ export default defineEventHandler(async (event) => {
 
   if (!event.path.startsWith("/api/") || PUBLIC.some((path) => event.path.startsWith(path))) return;
 
+  event.context.checkedAt = Date.now();
   const settings = authSettings();
   if (!settings) event.context.user = await ensureUser(LOCAL_USER);
   else {

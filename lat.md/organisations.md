@@ -52,9 +52,17 @@ An invitation waits in the app until the person with that address signs in and a
 
 Chapters, lessons, steps, definitions and runs aren't in OpenFGA. They follow their course or workspace, which the database knows already. That a student joined is a row too: OpenFGA says who may join.
 
-An answer is never kept for the next request, so losing a role works at once. OpenFGA lists at most 1000 things of a kind for one person.
+OpenFGA lists at most 1000 things of a kind for one person.
 
 Without accounts there is one user, who may do everything, and no OpenFGA is needed.
+
+## At once
+
+Once a change is saved, the next request of anyone, on any server, goes by it. No answer is kept for a later request, and the questions ask OpenFGA to skip its own caches too.
+
+A request that lasts, such as a slow upload, asks again when what it was told is older than two seconds. The events of a run do the same before sending more ([[server/utils/access.ts#stillFinds]]). Live sessions need nothing extra, because each round is a request of its own.
+
+A run that has started goes on after its user loses access. They can't see its result any more, and it counts as any other run.
 
 ## Keeping OpenFGA in step
 
@@ -62,7 +70,7 @@ Postgres is where roles, members and owners are stored. OpenFGA has a copy of th
 
 Triggers therefore note each change in `fga_changes`, in the same transaction. [[server/fga/sync.ts#syncedStore]] sends what is there before the next question, in order and one sender at a time. Sending something twice does no harm. If OpenFGA can't be reached, requests get a 503 instead of an old answer, and the changes wait.
 
-The model is found by a hash of its content in `fga_models`. A new version gets a store of its own, filled by the function `fga_resend` from the tables, while an older deployment goes on with the old one. Deleting the rows of `fga_models` does the same for an OpenFGA that lost its data.
+The model is found by a hash of its content in `fga_models`. A new version adds its model to the same store, and everything is sent again by the function `fga_resend`, in front of changes that are waiting, so that it can't bring back what was just removed. An older deployment goes on with its own model. Deleting the rows of `fga_models` does the same for an OpenFGA that lost its data.
 
 After a change to `openfga/model.fga`, `pnpm fga:model` writes the JSON that the server sends. A new kind of relation also needs a line in the function `fga_tuples`, in a migration.
 
