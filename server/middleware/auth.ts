@@ -1,5 +1,6 @@
-// Without a user, only these answer: signing in itself, the icons of that page, and Stripe, whose requests are signed.
-const PUBLIC = ["/api/auth/", "/api/_nuxt_icon/", "/api/stripe/webhook"];
+// Without a user, only these answer: signing in itself, the icons of that page, Stripe, whose
+// requests are signed, and the daily clean-up, which checks the secret that Vercel sends along.
+const PUBLIC = ["/api/auth/", "/api/_nuxt_icon/", "/api/stripe/webhook", "/api/clean-up"];
 
 /** Finds out who is asking. Pages and scripts are public, because they hold no data. */
 // @lat: [[architecture#Architecture#Access]]

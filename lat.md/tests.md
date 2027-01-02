@@ -62,9 +62,41 @@ States of a run that depend on more than one writer or on settings.
 
 A workflow that finishes after its run was cancelled doesn't change the status.
 
+### Cancelling can be repeated
+
+When stopping fails, the run is still running, so it can be cancelled again. One that has ended can't.
+
+### Cancelled while starting
+
+A cancel stops the workflow, whether that begins just before the run is marked, in between, or only afterwards.
+
 ### Missing settings
 
 The app names the settings that are missing before it starts anything.
+
+## Cleaning up
+
+What a delete or a server that stopped halfway leaves in other services.
+
+### Noted with the delete
+
+Deleting a definition or workspace notes the files of its runs and plugins in the same transaction, so a delete that is rolled back notes nothing.
+
+### Tried again
+
+What fails stays for later with its error and doesn't hold up the rest. What one server has taken, another doesn't see for an hour.
+
+### A run that still writes
+
+A run can write its results after its definition was deleted, so those files are only removed once it must be over.
+
+### Snapshots of a deleted workspace
+
+A build removes only older snapshots that are ready. With its workspace, a half-built one goes too.
+
+### Every day
+
+The daily job ends runs that died, releases credit held by runs that are over, and deletes uploads that never finished. One failure doesn't keep it from the rest.
 
 ## Workspaces
 

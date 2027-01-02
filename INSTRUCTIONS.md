@@ -32,6 +32,7 @@ The converter and the solver are real here; only Rhino is replaced. If you have 
 | `ORGANISATION_KINDS` | Optional. Switches on universities and businesses, see step 8 |
 | `CORE_HOUR_BILLING_TOKEN` | From Rhino Accounts, the same as in Compute-Container-Test |
 | `BASE_IMAGE` | See step 3 |
+| `CRON_SECRET` | The output of `openssl rand -hex 32`. Vercel sends it to the daily clean-up, see step 12 |
 
 You don't set `OPENFGA_URL`: Vercel gives the app the private address of the other service.
 
@@ -212,6 +213,23 @@ Test cards are free for anyone, but the runs they pay for still cost you money. 
 
 > **Worth knowing:** the webhook and the page that people come back to both add the credit, and either can be first, late or repeated. What keeps that right is not a check in code but a unique index on `(payment_id, kind)` with `on conflict do nothing`. It is the same idea as an idempotent consumer in MassTransit, with the database as the inbox.
 
+## 12. Clean up every day
+
+`vercel.json` has a schedule that calls `/api/clean-up` at 15:00 UTC. It ends runs that died, charges for what they used, and removes files that a delete couldn't. Set `CRON_SECRET` in Vercel and deploy again.
+
+Schedules are off on previews. To run it once on a branch, or to switch it on for an hour:
+
+```bash
+vercel schedules invoke clean-up --git-branch <branch>
+vercel schedules enable clean-up --git-branch <branch> --for 1h
+```
+
+On your own machine: `curl -H "authorization: Bearer <secret>" localhost:3000/api/clean-up`.
+
+**Check:** it answers with how many runs, uploads and charges it dealt with. `select * from cleanups` shows what still waits, and why.
+
+> **Worth knowing:** this is the outbox pattern, as in MassTransit's EF Core outbox. The delete and the note about its files are one transaction, and sending comes later. Taking a row hides it for an hour instead of locking it, like a message in Azure Service Bus that comes back when its lock runs out.
+
 ## Troubleshooting
 
 | You see | Do this |
@@ -224,6 +242,7 @@ Test cards are free for anyone, but the runs they pay for still cost you money. 
 | "Couldn't start the run" with an authorization error locally | `VERCEL_OIDC_TOKEN` expired: `vercel env pull .env` |
 | "Couldn't check your permissions" | OpenFGA can't be reached. Look at the logs of the `openfga` service, or start `pnpm fga` |
 | "Permissions aren't set up yet" | `OPENFGA_URL` is missing. See step 4, and on Vercel step 2 |
+| The daily clean-up gets 503 or 401 | `CRON_SECRET` is missing, or was changed without a new deployment |
 | "You don't have enough credit for a run" | Top up under **Credit**, or remove `STRIPE_SECRET_KEY` to make runs free |
 | Stripe's webhook gets 400 | `STRIPE_WEBHOOK_SECRET` is from another webhook, or from the other mode |
 | Stripe's webhook gets 401 on a preview | Vercel's Deployment Protection stops it before the app. Use the production address, or a bypass |

@@ -1,5 +1,5 @@
 import { and, eq, isNull } from "drizzle-orm";
-import { removeFiles, runPath } from "../../../compute/files";
+import { tryCleanUp } from "../../../compute/cleanup";
 
 /** Its runs go with it, and so do their files. */
 export default defineEventHandler(async (event) => {
@@ -8,11 +8,7 @@ export default defineEventHandler(async (event) => {
   if (!definition) throw notFound("Definition");
   const [step] = await usesOf(event, id);
   if (step) throw createError({ statusCode: 409, statusMessage: step.isStart ? `The step "${step.title}" starts from this definition` : `This is the finished version of the step "${step.title}"` });
-  const runs = await asUser(event, async (db) => {
-    const runs = await db.select({ id: tables.runs.id, workspaceId: tables.runs.workspaceId }).from(tables.runs).where(eq(tables.runs.definitionId, id));
-    await db.delete(tables.definitions).where(eq(tables.definitions.id, id));
-    return runs;
-  });
-  await removeFiles(runs.flatMap((run) => [runPath(run, "output.json"), runPath(run, "definition.ghx")]));
+  await asUser(event, (db) => db.delete(tables.definitions).where(eq(tables.definitions.id, id)));
+  await tryCleanUp();
   return { deleted: true };
 });

@@ -1,6 +1,5 @@
 import { eq } from "drizzle-orm";
-import { stepsIn } from "#shared/courses";
-import { removeFiles } from "../../../../compute/files";
+import { tryCleanUp } from "../../../../compute/cleanup";
 
 /** Deletes a lesson or step with the work of students on it, or takes a chapter away and leaves its lessons in its place. */
 export default defineEventHandler(async (event) => {
@@ -15,9 +14,8 @@ export default defineEventHandler(async (event) => {
     });
     return { deleted: true };
   }
-  const files = await workFiles(item.kind === "step" ? [item.id] : stepsIn([item]).map((step) => step.id));
   const table = item.kind === "step" ? steps : lessons;
   await asUser(event, (db) => db.delete(table).where(eq(table.id, item.id)));
-  await removeFiles(files);
+  await tryCleanUp();
   return { deleted: true };
 });

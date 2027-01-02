@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import type { H3Event } from "h3";
-import { start } from "workflow/api";
+import { getRun, start } from "workflow/api";
 import { holdCredit, settleRuns } from "../compute/credit";
 import { missingSettings } from "../compute/target";
 import type { Db } from "../db/index";
@@ -25,10 +25,13 @@ export async function startRun(event: H3Event, values: Omit<typeof runs.$inferIn
   }
   // As the server itself: the run is there now, and has to stay known also when the user loses access at this moment.
   const update = async (set: Partial<typeof runs.$inferInsert>) => (await useDb()).update(tables.runs).set(set).where(eq(tables.runs.id, run!.id));
+  let workflowRunId: string | undefined;
   try {
-    const { runId } = await start(values.kind === "solve" ? solveDefinition : buildWorkspace, [run!.id]);
-    await update({ workflowRunId: runId });
+    // The workflow notes its own id too, so a server that stops right after this leaves a run that can be cancelled.
+    ({ runId: workflowRunId } = await start(values.kind === "solve" ? solveDefinition : buildWorkspace, [run!.id]));
+    await update({ workflowRunId });
   } catch (error) {
+    if (workflowRunId) await getRun(workflowRunId).cancel().catch((other) => void console.error(other));
     await update({ status: "failed", error: (error as Error).message, finishedAt: new Date() });
     await settleRuns([run!.id], true);
     throw error;

@@ -481,6 +481,20 @@ export const images = pgTable("images", {
   readyAt: timestamp({ withTimezone: true }),
 }, (table) => [readable(sql`${table.workspaceId} is null or ${table.workspaceId} in ${myWorkspaces}`)]);
 
+/** What deleted rows left in Blob and Vercel. Triggers add to it, see the migration. Only for the server itself. */
+// @lat: [[storage#Storage#Cleaning up]]
+export const cleanups = pgTable("cleanups", {
+  id: bigserial({ mode: "number" }).primaryKey(),
+  /** The path of a file, or the id of a workspace, for its folder and snapshots. */
+  kind: text().$type<"file" | "workspace">().notNull(),
+  target: text().notNull(),
+  /** Not before this: later for files that a run may still write, and for what is being done or has just failed. */
+  dueAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  /** Why it failed the last time. */
+  error: text(),
+  createdAt,
+}, (table) => [index().on(table.dueAt)]).enableRLS();
+
 /** Stands in for a blob store while there is none. Only the server itself may read it: no policy means no rows. */
 export const files = pgTable("files", {
   path: text().primaryKey(),

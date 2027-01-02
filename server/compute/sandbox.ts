@@ -234,10 +234,8 @@ export async function readRunFile(name: string, file: string) {
 }
 
 /** Stops the sandbox, and with it Compute and its billing. */
-export async function stopRun(name: string) {
-  const box = await getBox(name).catch(() => null);
-  await box?.stop().then(() => settled(name)).catch(() => {});
-}
+// Throws when Vercel can't be reached: until it is stopped or reaches its time limit, Rhino goes on billing. So try again.
+export const stopRun = async (name: string) => void (await endSandbox(name));
 
 // ---- Following a command ---------------------------------------------------------------------------
 

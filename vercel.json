@@ -10,6 +10,9 @@
     "openfga": { "root": "openfga/", "runtime": "container", "entrypoint": "Dockerfile" }
   },
   "rewrites": [{ "source": "/(.*)", "destination": { "service": "app" } }],
+  "schedules": {
+    "clean-up": { "schedule": "0 15 * * *", "path": "/api/clean-up", "requestMethod": "GET" }
+  },
   "git": {
     "deploymentEnabled": {
       "claude/organisation-kinds": false,
@@ -17,6 +20,7 @@
       "claude/project-thread-25k1oj": false,
       "claude/project-thread-9keph7": false,
       "claude/project-thread-egu0mx": false,
+      "claude/project-thread-hqoymb": false,
       "claude/project-thread-j75nli": false,
       "claude/project-thread-rs76py": false,
       "claude/project-thread-t2rq1y": false,

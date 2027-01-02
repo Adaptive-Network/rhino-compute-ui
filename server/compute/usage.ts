@@ -66,14 +66,19 @@ export async function recordSnapshot(sandbox: string, workspaceId: string, find:
 
 type Remover = { end: typeof endSandbox; remove: typeof removeSandbox; list: List };
 
-/** Deletes a sandbox and its snapshot. Vercel then forgets it at once, so this first keeps what it used. */
-export async function retireSandbox(name: string, { end, remove, list }: Remover = { end: endSandbox, remove: removeSandbox, list: listSandboxes }) {
+/** Stops a sandbox if it still runs, and keeps what it used. */
+export async function recordSandbox(name: string, { end, list }: Omit<Remover, "remove"> = { end: endSandbox, list: listSandboxes }) {
   const record = await end(name);
   if (record) {
     // The list first: a newer record would make the next sync skip older ones that it hasn't seen.
     await syncSandboxes(record.workspaceId, list).catch((error) => console.warn(`Vercel didn't list the sandboxes: ${(error as Error).message}`));
     await saveRecords([record]);
   }
+}
+
+/** Deletes a sandbox and its snapshot. Vercel then forgets it at once, so this first keeps what it used. */
+export async function retireSandbox(name: string, { end, remove, list }: Remover = { end: endSandbox, remove: removeSandbox, list: listSandboxes }) {
+  await recordSandbox(name, { end, list });
   await remove(name);
   const db = await useDb();
   await db.update(snapshots).set({ removedAt: new Date() }).where(and(eq(snapshots.sandbox, name), isNull(snapshots.removedAt)));

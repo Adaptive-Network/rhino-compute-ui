@@ -1,7 +1,7 @@
 // The durable workflows behind "Run" and "Build snapshot". Workflow bodies only decide what comes next: every read,
 // write and sandbox call is a step. They pass ids and names, never documents, because everything a step takes or
 // returns is stored in the run's history.
-import { FatalError, getWritable, sleep } from "workflow";
+import { FatalError, getWorkflowMetadata, getWritable, sleep } from "workflow";
 import type { LibraryTemplate } from "../../shared/nodepen.ts";
 import type { Package, RunEvent, RunTimings, SolveOutput } from "../../shared/runs.ts";
 import { readLibraryLocally, solveLocally } from "../compute/local.ts";
@@ -9,7 +9,7 @@ import { baseName, imageName, runName } from "../compute/policy.ts";
 import { toYak } from "../compute/plugin.ts";
 import { settleRuns } from "../compute/credit.ts";
 import * as sandbox from "../compute/sandbox.ts";
-import { claimImage, finishRun, loadPlugins, loadRun, markReady, readPlugin, releaseImages, removeOldImages, saveLibrary, templatesOf } from "../compute/store.ts";
+import { beginRun, claimImage, finishRun, loadPlugins, loadRun, markReady, readPlugin, releaseImages, removeOldImages, saveLibrary, templatesOf } from "../compute/store.ts";
 import { computeTarget } from "../compute/target.ts";
 import { putFile, runPath } from "../compute/files.ts";
 import { recordRhinoStart, recordSnapshot, retireSandbox, syncSandboxes } from "../compute/usage.ts";
@@ -27,6 +27,7 @@ export async function solveDefinition(runId: string) {
   let plan: Plan | null = null;
   try {
     plan = await planStep(runId);
+    if (!plan) return;
     if (plan.target === "local") {
       await localSolveStep(runId, startedAt);
       return;
@@ -45,8 +46,7 @@ export async function solveDefinition(runId: string) {
   } catch (error) {
     await failStep(runId, messageOf(error), startedAt);
   } finally {
-    if (plan?.target === "vercel") await stopRunStep(plan.box, plan.workspaceId);
-    await closeStep(runId);
+    await endSteps(runId, plan);
   }
 }
 
@@ -58,6 +58,7 @@ export async function buildWorkspace(runId: string) {
   let plan: Plan | null = null;
   try {
     plan = await planStep(runId);
+    if (!plan) return;
     if (plan.target === "local") {
       await localLibraryStep(runId, plan.workspaceId, startedAt);
       return;
@@ -77,7 +78,15 @@ export async function buildWorkspace(runId: string) {
   } catch (error) {
     await failStep(runId, messageOf(error), startedAt);
   } finally {
+    await endSteps(runId, plan);
+  }
+}
+
+/** Stops the sandbox, and settles the run even when that didn't work. The daily clean-up then tries again. */
+async function endSteps(runId: string, plan: Plan | null) {
+  try {
     if (plan?.target === "vercel") await stopRunStep(plan.box, plan.workspaceId);
+  } finally {
     await closeStep(runId);
   }
 }
@@ -152,8 +161,10 @@ async function closeStep(runId: string) {
   await getWritable().close();
 }
 
-async function planStep(runId: string): Promise<Plan> {
+/** Null when the run was cancelled or given up before it got here. */
+async function planStep(runId: string): Promise<Plan | null> {
   "use step";
+  if (!(await beginRun(runId, getWorkflowMetadata().workflowRunId))) return null;
   const { run, workspace } = await loadRun(runId);
   const plugins = await loadPlugins(workspace.id);
   return {
@@ -356,3 +367,5 @@ async function stopRunStep(box: string, workspaceId: string) {
   // For usage and spend. If Vercel doesn't answer, they are read again later.
   await Promise.allSettled([workspaceId, sandbox.SHARED].map((id) => syncSandboxes(id)));
 }
+// More than the usual three: what isn't stopped goes on costing money.
+stopRunStep.maxRetries = 8;
