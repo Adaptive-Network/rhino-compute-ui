@@ -52,7 +52,7 @@ const account = computed<DropdownMenuItem[][]>(() => [
     :ui="{ root: 'sticky top-0 h-dvh min-h-0 self-start border-e-2 border-(--outline) bg-default', header: 'px-3', body: 'px-2', footer: 'border-t border-default px-2' }"
   >
     <template #header="{ collapsed }">
-      <NuxtLink v-if="!collapsed" to="/" aria-label="Rhino Compute, home"><AppLogo /></NuxtLink>
+      <NuxtLink v-if="!collapsed" to="/" aria-label="Learn Computational Design, home"><AppLogo /></NuxtLink>
       <UDashboardSidebarCollapse color="neutral" variant="ghost" :class="collapsed ? 'mx-auto' : 'ml-auto'" />
     </template>
     <template #default="{ collapsed }">

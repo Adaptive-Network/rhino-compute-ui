@@ -11,7 +11,7 @@ export default defineNuxtConfig({
   fonts: { providers: { google: false, googleicons: false, bunny: false, fontshare: false, fontsource: false, adobe: false } },
   app: {
     head: {
-      title: "Rhino Compute",
+      title: "Learn Computational Design",
       htmlAttrs: { lang: "en" },
       // The first mention of a layer sets its place. NodePen's goes after Tailwind's reset, which would undo its buttons.
       style: [{ innerHTML: "@layer theme, base, nodes, components, utilities;", tagPriority: "critical" }],
