@@ -21,7 +21,8 @@ export default defineEventHandler(async (event) => {
   }
   await putFile(pluginPath(plugin.workspaceId, id), content);
   await asUser(event, async (db) => {
-    await db.update(tables.plugins).set({ sha256: createHash("sha256").update(content).digest("hex") }).where(eq(tables.plugins.id, id));
+    const [finished] = await db.update(tables.plugins).set({ sha256: createHash("sha256").update(content).digest("hex") }).where(eq(tables.plugins.id, id)).returning({ id: tables.plugins.id });
+    if (!finished) throw notFound("Upload");
     await db.delete(tables.pluginParts).where(eq(tables.pluginParts.pluginId, id));
   });
   return { id };

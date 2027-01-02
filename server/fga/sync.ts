@@ -27,11 +27,19 @@ async function useStore(): Promise<FgaStore> {
     const storeId = older?.storeId ?? (await createStore("rhino-compute-ui"));
     const added = { storeId, modelId: await writeModel(storeId, model) };
     await tx.insert(fgaModels).values({ hash, ...added });
-    // A new version may say more about what is there already than the last one did.
-    await tx.execute(sql`select fga_resend()`);
+    await resendAll(tx);
     return added;
   });
   return (holder.__fgaStore = store);
+}
+
+/** Puts everything there is in front of the other changes, as a new version may say more about it than the last one did. */
+export async function resendAll(tx: Db) {
+  await tx.execute(sql`select fga_resend()`);
+  // A removal that isn't committed yet has a lower number already, but isn't in what was read for this. It has to come
+  // last, or OpenFGA would keep what was removed. Rows of this transaction are those that the function added.
+  await tx.execute(sql`with added as (delete from fga_changes where xmin = pg_current_xact_id()::xid returning *)
+    insert into fga_changes (id, is_delete, "user", relation, object) select id - ${sql.raw(String(2 ** 52))}, is_delete, "user", relation, object from added`);
 }
 
 const BATCH = 100;

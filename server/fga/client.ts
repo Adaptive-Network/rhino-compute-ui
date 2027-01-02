@@ -31,10 +31,12 @@ export const writeTuples = ({ storeId, modelId }: FgaStore, writes: Tuple[], del
   ...(deletes.length && { deletes: { tuple_keys: deletes, on_missing: "ignore" } }),
 });
 
-// Answers aren't cached, here or in OpenFGA, so what someone loses is gone with their next request.
+// Answers aren't cached here, and this also asks OpenFGA to skip its own caches, in case someone turns those on. So what
+// someone loses is gone with their next request.
+const consistency = "HIGHER_CONSISTENCY";
 export const check = async ({ storeId, modelId }: FgaStore, tuple: Tuple) =>
-  (await call<{ allowed?: boolean }>(`stores/${storeId}/check`, { authorization_model_id: modelId, tuple_key: tuple })).allowed === true;
+  (await call<{ allowed?: boolean }>(`stores/${storeId}/check`, { authorization_model_id: modelId, tuple_key: tuple, consistency })).allowed === true;
 
 /** The ids of everything of a type that the user has this relation to. OpenFGA stops at 1000. */
 export const listObjects = async ({ storeId, modelId }: FgaStore, user: string, relation: string, type: string) =>
-  (await call<{ objects?: string[] }>(`stores/${storeId}/list-objects`, { authorization_model_id: modelId, user, relation, type })).objects?.map((object) => object.slice(type.length + 1)) ?? [];
+  (await call<{ objects?: string[] }>(`stores/${storeId}/list-objects`, { authorization_model_id: modelId, user, relation, type, consistency })).objects?.map((object) => object.slice(type.length + 1)) ?? [];

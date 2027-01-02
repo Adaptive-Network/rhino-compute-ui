@@ -400,6 +400,22 @@ Every request is refused, and the change that was made meanwhile arrives once it
 
 Everything of an organisation whose kind is off is hidden, also from its owner and admins of the app, and nobody can make one or accept an invitation. Switching it on brings all of it back.
 
+### An answer that got lost
+
+A change that arrived while its answer didn't is sent again without harm, also when it was undone meanwhile.
+
+### During a long request
+
+After two seconds a request asks for roles and access again, so what was taken away meanwhile is gone in its next query.
+
+### Events of a run
+
+Someone who loses access while they follow a run gets no more events and no end, and is refused when the browser connects again.
+
+### Removed while OpenFGA is filled
+
+A removal that commits while everything is sent again comes last, so the person doesn't get their access back.
+
 ### Starting over with OpenFGA
 
 An empty OpenFGA gets everything from the database and gives the same answers.

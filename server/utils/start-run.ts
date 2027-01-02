@@ -15,7 +15,8 @@ export async function startRun(event: H3Event, values: Omit<typeof runs.$inferIn
     const payerId = (await check?.(db)) ?? null;
     return db.insert(tables.runs).values({ ...values, userId: requireUser(event).id, payerId }).returning({ id: tables.runs.id });
   });
-  const update = (set: Partial<typeof runs.$inferInsert>) => asUser(event, (db) => db.update(tables.runs).set(set).where(eq(tables.runs.id, run!.id)));
+  // As the server itself: the run is there now, and has to stay known also when the user loses access at this moment.
+  const update = async (set: Partial<typeof runs.$inferInsert>) => (await useDb()).update(tables.runs).set(set).where(eq(tables.runs.id, run!.id));
   try {
     const { runId } = await start(values.kind === "solve" ? solveDefinition : buildWorkspace, [run!.id]);
     await update({ workflowRunId: runId });
