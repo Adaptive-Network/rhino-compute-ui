@@ -1,5 +1,5 @@
 // Who is asking, and what is theirs. Definitions, runs and plugins belong to whoever owns their workspace.
-import { type SQLWrapper, and, eq, inArray, isNotNull, isNull, not, or, sql } from "drizzle-orm";
+import { type SQLWrapper, and, eq, inArray, isNotNull, isNull, ne, not, or, sql } from "drizzle-orm";
 import type { H3Event } from "h3";
 import type { AnyPgColumn, PgTable } from "drizzle-orm/pg-core";
 import { type Db, useDb } from "../db/index";
@@ -55,6 +55,12 @@ export async function ensureUser(account: Account): Promise<User> {
   const isFirst = isFirstAdmin(account);
   if (!known.has(id)) {
     await db.transaction(async (tx) => {
+      if (email) {
+        // An address is one person's. Whoever signs in with it has just proved that it's theirs, so another account that
+        // still has it, such as one that was deleted in Neon Auth, loses it and keeps the rest. One at a time per address.
+        await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`email:${email.toLowerCase()}`}))`);
+        await tx.update(users).set({ email: null }).where(and(eq(sql`lower(${users.email})`, email.toLowerCase()), ne(users.id, id)));
+      }
       // A second request at the same moment waits here for the first, and then finds the user there.
       const [added] = await tx.insert(users).values({ id }).onConflictDoNothing().returning({ id: users.id });
       await tx.update(users).set({ email, ...(isFirst && { roles: ["admin"] }) }).where(eq(users.id, id));

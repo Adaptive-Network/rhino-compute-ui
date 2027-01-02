@@ -150,6 +150,10 @@ Without Neon's settings the app runs only on your own machine. Half of the setti
 
 Requests that arrive together still create one user with one workspace. Workspaces without an owner go to the admin and nobody else.
 
+### One account per address
+
+An address moves to the account that signed in with it last, in any case. The migration also works on a database where accounts share one, and then the newest keeps it.
+
 ### Every route asks whose it is
 
 A check of the source: every API route uses the user or their workspace, except for signing in and out, the status, and Stripe's webhook, which checks a signature. A new route that forgets it fails here.

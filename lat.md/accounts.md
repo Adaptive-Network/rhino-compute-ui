@@ -12,6 +12,12 @@ The browser only talks to this app. [[server/utils/neon-auth.ts#askNeonAuth]] pa
 
 The app has a route for each of the three things it needs, instead of passing on everything that Neon Auth can do.
 
+## One account per address
+
+An address belongs to one account, whatever its case. A unique index in [[server/db/schema.ts#users]] makes sure of it, because class lists, invitations and the beta know people by address.
+
+Someone can still get a second account in Neon Auth, for example after the first was deleted there. Whoever signs in has just proved that the address is theirs, so [[server/utils/access.ts#ensureUser]] takes it from the other account, which keeps the rest. People then shows that one as unknown until it signs in again.
+
 ## Who may sign in
 
 Neon Auth lets anyone make an account, but runs cost money. So the app itself decides who gets in: `ALLOWED_EMAILS` lists people, and others can register for the [[accounts#Accounts#Beta]]. [[server/utils/beta.ts#hasAccess]] checks both.

@@ -127,6 +127,13 @@
       "when": 1798872580092,
       "tag": "0017_course_links",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1798873991962,
+      "tag": "0018_one_account_per_address",
+      "breakpoints": true
     }
   ]
 }

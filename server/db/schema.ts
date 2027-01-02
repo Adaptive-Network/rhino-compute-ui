@@ -1,5 +1,5 @@
 import { type SQL, sql } from "drizzle-orm";
-import { type AnyPgColumn, bigint, bigserial, boolean, check, customType, doublePrecision, index, integer, jsonb, pgPolicy, pgRole, pgTable, primaryKey, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
+import { type AnyPgColumn, bigint, bigserial, boolean, check, customType, doublePrecision, index, integer, jsonb, pgPolicy, pgRole, pgTable, primaryKey, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import type { Instruction } from "@adaptive-network/nodepen-core";
 import { DEFAULT_DAILY_RUNS } from "../../shared/courses.ts";
 import type { CreditKind, PaymentStatus } from "../../shared/credit.ts";
@@ -63,7 +63,7 @@ export const users = pgTable("users", {
   roles: text().array().$type<Role[]>().notNull().default(FIRST_ROLES),
   theme: jsonb().$type<Theme>().notNull().default({ preset: "default" }),
   createdAt,
-}, (table) => [own(sql`${table.id} = ${me}`), pgPolicy("taught", { for: "select", to: appUser, using: sql`${hasRole("admin")} or ${table.id} in ${taughtStudents} or ${table.id} in ${myMembers} or ${table.id} in (select "user_id" from "cohort_instructors") or ${table.id} in (select "tutor_id" from "streams" where "cohort_id" in ${taughtCohorts} or "course_of_cohort"("cohort_id") in ${taughtCourses})` })]);
+}, (table) => [uniqueIndex("users_email_unique").on(sql`lower(${table.email})`), own(sql`${table.id} = ${me}`), pgPolicy("taught", { for: "select", to: appUser, using: sql`${hasRole("admin")} or ${table.id} in ${taughtStudents} or ${table.id} in ${myMembers} or ${table.id} in (select "user_id" from "cohort_instructors") or ${table.id} in (select "tutor_id" from "streams" where "cohort_id" in ${taughtCohorts} or "course_of_cohort"("cohort_id") in ${taughtCourses})` })]);
 
 /** A school or office, whose members share workspaces and courses. Only the server itself changes these three tables. */
 // @lat: [[organisations#Organisations]]
