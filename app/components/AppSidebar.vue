@@ -18,23 +18,34 @@ watch(() => route.path, () => { refresh(); refreshCredit(); });
 const mine = computed(() => (courses.value ?? []).filter((course) => course.isOwn || course.isAssisted || course.isEnrolled)
   .sort((a, b) => +new Date(b.lastActiveAt) - +new Date(a.lastActiveAt)).slice(0, MOST_COURSES));
 
-const items = computed<NavigationMenuItem[]>(() => [
-  {
-    label: "Courses", icon: "i-lucide-graduation-cap", to: "/", exact: true, defaultOpen: true, value: "courses",
-    children: mine.value.length ? mine.value.map((course) => ({ label: course.title, to: `/courses/${course.id}`, active: page.value.courseId === course.id })) : undefined,
-  },
-  { label: "Library", icon: "i-lucide-library", to: "/library" },
-  { label: "Definitions", icon: "i-lucide-workflow", to: "/definitions", active: route.path.startsWith("/definitions") && !page.value.courseId },
-  { label: "Workspaces", icon: "i-lucide-blocks", to: "/workspaces" },
-  { label: "Runs", icon: "i-lucide-activity", to: "/runs" },
-  ...(credit.value?.isOn && credit.value.needsCredit ? [{ label: "Credit", icon: "i-lucide-wallet", to: "/credit", badge: formatCredit(credit.value.micros) }] : []),
-  ...(canCreate.value || organisations.value.length || invitations.value.length
-    ? [{ label: "Organisations", icon: "i-lucide-building-2", to: "/organisations", badge: invitations.value.length || undefined }] : []),
-  ...(can.manage.value ? [{ label: "People", icon: "i-lucide-users", to: "/people" }] : []),
-]);
+/** Only what people come for: learning, and their own scripts. What they need now and then is in the menu of their account. */
+const items = computed<NavigationMenuItem[][]>(() => {
+  const isMember = organisations.value.length > 0 || invitations.value.length > 0;
+  const organisation = { label: "Organisations", icon: "i-lucide-building-2", to: "/organisations", badge: invitations.value.length || undefined };
+  return [
+    [
+      {
+        label: "Courses", icon: "i-lucide-graduation-cap", to: "/", exact: true, defaultOpen: true, value: "courses",
+        children: mine.value.length ? mine.value.map((course) => ({ label: course.title, to: `/courses/${course.id}`, active: page.value.courseId === course.id })) : undefined,
+      },
+      { label: "Library", icon: "i-lucide-library", to: "/library" },
+      { label: "Definitions", icon: "i-lucide-workflow", to: "/definitions", active: route.path.startsWith("/definitions") && !page.value.courseId },
+      ...(isMember ? [organisation] : []),
+    ],
+    [
+      ...(can.manage.value ? [{ label: "People", icon: "i-lucide-users", to: "/people" }] : []),
+      ...(canCreate.value && !isMember ? [organisation] : []),
+    ],
+  ].filter((group) => group.length);
+});
 
 const isDark = computed(() => mode.value === "dark");
 const account = computed<DropdownMenuItem[][]>(() => [
+  [
+    { label: "Workspaces", icon: "i-lucide-blocks", to: "/workspaces" },
+    { label: "Runs and spend", icon: "i-lucide-activity", to: "/runs" },
+    ...(credit.value?.isOn && credit.value.needsCredit ? [{ label: `Credit: ${formatCredit(credit.value.micros)}`, icon: "i-lucide-wallet", to: "/credit" }] : []),
+  ],
   [
     { label: "Settings", icon: "i-lucide-settings", to: "/settings" },
     { label: isDark.value ? "Use the light theme" : "Use the dark theme", icon: isDark.value ? "i-lucide-sun" : "i-lucide-moon", onSelect: () => { mode.preference = isDark.value ? "light" : "dark"; } },

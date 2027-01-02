@@ -45,7 +45,7 @@ Sandboxes start from a small Ubuntu image in Vercel's registry, and images belon
 - **Build it for this project:** `vercel link`, then `cd image && vercel vcr build docker image rhino-base:noble --push -- --provenance=false`. Set `BASE_IMAGE=rhino-base:noble`.
 - **Reuse the one from Compute-Container-Test:** share that repository with this project, and set `BASE_IMAGE=<team>/<project>/rhino-base:noble`.
 
-**Check:** **Workspaces > My workspace > Build** goes through "Building the base snapshot". This installs Rhino and takes several minutes, once. Later runs start from the snapshot.
+**Check:** press your account at the bottom of the sidebar. **Workspaces > My workspace > Build** goes through "Building the base snapshot". This installs Rhino and takes several minutes, once. Later runs start from the snapshot.
 
 > **Worth knowing:** a snapshot's name contains a hash of `vm/` and of the workspace's packages and plugins. Change `install.sh`, or add a plugin, and the next run builds a new snapshot by itself. There is no version number to raise.
 
@@ -92,7 +92,7 @@ This packs that release of `nodepen-nodes` from its Git tag into `vendor/`. Comm
 
 ## 6. Make a workspace with plugins
 
-1. **Workspaces > New workspace**. List packages from Yak with their versions, if you need any.
+1. In the menu of your account, **Workspaces > New workspace**. List packages from Yak with their versions, if you need any.
 2. On its page, drop a `.gha`, or a `.zip` with the `.gha` and its libraries.
 3. The build starts by itself. It installs everything in the workspace's own snapshot, starts Grasshopper once, and lists the components it finds.
 
@@ -135,7 +135,7 @@ To help a student while they work, press **Join** beside their step under **Stud
 
 > **Worth knowing:** this is polling, not SignalR: `useLive.ts` posts what you do every second and gets back only what changed since the revision it sends along. With two people per script that is cheap, it survives a dropped connection by itself, and no server has to remember who is connected.
 
-Each run counts towards the spend of who started it, which everyone finds under **Runs**. To pay for some yourself, press the pencil beside the course's title, choose **Some come with the course** under **Who pays for runs** and give a number. Students who join from then on get that many, and pay for the ones after that. Builds of the workspace count for the instructor, so press **Build** before students start.
+Each run counts towards the spend of who started it, which everyone finds under **Runs and spend** in the menu of their account. To pay for some yourself, press the pencil beside the course's title, choose **Some come with the course** under **Who pays for runs** and give a number. Students who join from then on get that many, and pay for the ones after that. Builds of the workspace count for the instructor, so press **Build** before students start.
 
 ### Run it for a class
 
@@ -202,7 +202,7 @@ A new table needs two things for that: a policy in `schema.ts` (copy `own(...)` 
 
 ## 11. Let users pay for their runs
 
-Runs are free for users until you do this. Try it on your own machine first, without a Stripe account: run `pnpm fake-stripe`, and start the app with `STRIPE_SECRET_KEY=sk_test_local` and `STRIPE_WEBHOOK_SECRET=whsec_local`. **Credit** appears in the sidebar of everyone who isn't an admin.
+Runs are free for users until you do this. Try it on your own machine first, without a Stripe account: run `pnpm fake-stripe`, and start the app with `STRIPE_SECRET_KEY=sk_test_local` and `STRIPE_WEBHOOK_SECRET=whsec_local`. **Credit** appears in the account menu of everyone who isn't an admin.
 
 For Stripe's test mode:
 
