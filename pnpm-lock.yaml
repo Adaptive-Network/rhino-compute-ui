@@ -5,18 +5,18 @@ settings:
   excludeLinksFromLockfile: false
 
 overrides:
-  '@adaptive-network/nodepen-core': file:vendor/adaptive-network-nodepen-core-0.0.1-overlay.10.tgz
+  '@adaptive-network/nodepen-core': file:vendor/adaptive-network-nodepen-core-0.0.1-overlay.11.tgz
 
 importers:
 
   .:
     dependencies:
       '@adaptive-network/nodepen-core':
-        specifier: file:vendor/adaptive-network-nodepen-core-0.0.1-overlay.10.tgz
-        version: file:vendor/adaptive-network-nodepen-core-0.0.1-overlay.10.tgz(react@19.3.1)
+        specifier: file:vendor/adaptive-network-nodepen-core-0.0.1-overlay.11.tgz
+        version: file:vendor/adaptive-network-nodepen-core-0.0.1-overlay.11.tgz(react@19.3.1)
       '@adaptive-network/nodepen-nuxt':
-        specifier: file:vendor/adaptive-network-nodepen-nuxt-0.0.1-overlay.10.tgz
-        version: file:vendor/adaptive-network-nodepen-nuxt-0.0.1-overlay.10.tgz(d313d11d561e25c52bb3e84e4d455a03)
+        specifier: file:vendor/adaptive-network-nodepen-nuxt-0.0.1-overlay.11.tgz
+        version: file:vendor/adaptive-network-nodepen-nuxt-0.0.1-overlay.11.tgz(d313d11d561e25c52bb3e84e4d455a03)
       '@electric-sql/pglite':
         specifier: ^0.6.4
         version: 0.6.4
@@ -90,13 +90,13 @@ importers:
 
 packages:
 
-  '@adaptive-network/nodepen-core@file:vendor/adaptive-network-nodepen-core-0.0.1-overlay.10.tgz':
-    resolution: {integrity: sha512-0tqFU1VNk+rQT8tr4ikeHKlSxilwpaafhgOv33kJCYDOMqXJ7dxfHG8teSnzgRQQSZk9HFjNjMp9OxyoZdOgmw==, tarball: file:vendor/adaptive-network-nodepen-core-0.0.1-overlay.10.tgz}
-    version: 0.0.1-overlay.10
+  '@adaptive-network/nodepen-core@file:vendor/adaptive-network-nodepen-core-0.0.1-overlay.11.tgz':
+    resolution: {integrity: sha512-ABoGpvmEWdqBarFDPKGADzXz5SCFRlp2mQpw7mJD0X3Foe89wg4UrP6SjTDspc0E2sJM6sJFgHputjqzdzfFvw==, tarball: file:vendor/adaptive-network-nodepen-core-0.0.1-overlay.11.tgz}
+    version: 0.0.1-overlay.11
 
-  '@adaptive-network/nodepen-nuxt@file:vendor/adaptive-network-nodepen-nuxt-0.0.1-overlay.10.tgz':
-    resolution: {integrity: sha512-Z2C34Y+/YuHTbpV6hYfgzCMsPDdDd1sZAnfynSzKBWjL/+/VF72cuySwiQpTACwZIIp8HTQ8NAW8QIl03PdVhg==, tarball: file:vendor/adaptive-network-nodepen-nuxt-0.0.1-overlay.10.tgz}
-    version: 0.0.1-overlay.10
+  '@adaptive-network/nodepen-nuxt@file:vendor/adaptive-network-nodepen-nuxt-0.0.1-overlay.11.tgz':
+    resolution: {integrity: sha512-TZs9oaXh+YmXPV7ARDv7kohAIvGeN54bPnBpjHF7LHVrn4qiRGko8mSiNGE5Dvfomart2UoPZCLf6eitLh9wag==, tarball: file:vendor/adaptive-network-nodepen-nuxt-0.0.1-overlay.11.tgz}
+    version: 0.0.1-overlay.11
     peerDependencies:
       nuxt: ^4.7.1
       vue: ^3.5.48
@@ -5525,7 +5525,7 @@ packages:
 
 snapshots:
 
-  '@adaptive-network/nodepen-core@file:vendor/adaptive-network-nodepen-core-0.0.1-overlay.10.tgz(react@19.3.1)':
+  '@adaptive-network/nodepen-core@file:vendor/adaptive-network-nodepen-core-0.0.1-overlay.11.tgz(react@19.3.1)':
     dependencies:
       '@dagrejs/dagre': 3.1.5
       '@selvajs/visualization': 1.8.3(three@0.187.0)
@@ -5536,9 +5536,9 @@ snapshots:
       - '@types/react'
       - react
 
-  '@adaptive-network/nodepen-nuxt@file:vendor/adaptive-network-nodepen-nuxt-0.0.1-overlay.10.tgz(d313d11d561e25c52bb3e84e4d455a03)':
+  '@adaptive-network/nodepen-nuxt@file:vendor/adaptive-network-nodepen-nuxt-0.0.1-overlay.11.tgz(d313d11d561e25c52bb3e84e4d455a03)':
     dependencies:
-      '@adaptive-network/nodepen-core': file:vendor/adaptive-network-nodepen-core-0.0.1-overlay.10.tgz(react@19.3.1)
+      '@adaptive-network/nodepen-core': file:vendor/adaptive-network-nodepen-core-0.0.1-overlay.11.tgz(react@19.3.1)
       '@ui-sdk/core': 0.1.0-beta.26
       '@ui-sdk/vue': 0.1.0-beta.26(6eae876c3d3637e995e7fcf5097500fa)
       nuxt: 4.7.1(@babel/plugin-syntax-jsx@7.29.17(@babel/core@7.29.21))(@babel/plugin-syntax-typescript@7.29.17(@babel/core@7.29.21))(@electric-sql/pglite@0.6.4)(@oxc-project/types@0.164.0)(@types/node@24.19.5)(@vercel/blob@3.0.1)(@vercel/functions@3.13.0(ws@8.23.4))(@vue/compiler-sfc@3.5.48)(acorn@8.19.2)(bare-buffer@3.7.4)(confbox@0.3.2)(db0@0.3.4(@electric-sql/pglite@0.6.4)(drizzle-orm@0.45.4(@electric-sql/pglite@0.6.4)(@opentelemetry/api@1.10.0)(kysely@0.29.10)(postgres@4.4.0)))(dotenv@17.4.2)(drizzle-orm@0.45.4(@electric-sql/pglite@0.6.4)(@opentelemetry/api@1.10.0)(kysely@0.29.10)(postgres@4.4.0))(esbuild@0.28.2)(giget@3.3.2)(lightningcss@1.33.0)(mlly@1.8.2)(rolldown@1.6.0)(rollup-plugin-visualizer@7.3.0(rolldown@1.6.0)(rollup@4.71.1))(rollup@4.71.1)(srvx@1.0.11)(terser@5.51.4)(tsx@4.23.18)(typescript@6.0.3)(vite@8.4.6(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.18)(yaml@2.9.1))(vue-tsc@3.4.5(typescript@6.0.3))(yaml@2.9.1)

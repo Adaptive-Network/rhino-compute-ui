@@ -46,7 +46,7 @@ The step text is shown with Nuxt UI's editor in its read-only state. It builds t
 
 A step can have instructions for the editor, such as "drag a wire from the slider to Addition". A pointer demonstrates each one on the student's own canvas, in place of a video, and the next one comes once the student has done it.
 
-NodePen's `<NodePenInstructions>` shows them, in the `overlay` slot of the editor ([[editors#Editors#Over the canvas]]). A demonstration changes nothing in the student's script. Students can skip one, close them all, and open them again with the button in the header. Following them doesn't mark the step as done.
+NodePen's `<NodePenInstructions>` shows them, in the `overlay` slot of the editor ([[editors#Editors#Over the canvas]]). A demonstration changes nothing in the student's script. **Next** does an instruction for the student and keeps its result, so that the following ones can build on it, and it counts as their own work. Students can also close them all, and open them again with the button in the header. Following them doesn't mark the step as done.
 
 They are in the step as a list. [[server/utils/input.ts#toInstructions]] checks it and keeps only what an instruction has. Where a student is isn't stored, because it follows from their script. Nodes of the starting definition keep their ids in a student's copy, so the page also gets those ids, to tell what the student added.
 
