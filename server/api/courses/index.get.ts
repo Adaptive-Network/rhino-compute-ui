@@ -12,6 +12,8 @@ export default defineEventHandler((event) => {
     description: courses.description,
     isPublished: courses.isPublished,
     organisation: organisations.name,
+    /** In the public library, where everyone finds it. */
+    isPublic: sql<boolean>`${courses.isPublished} and ${courses.isOpen} and ${courses.organisationId} is null`,
     isTaught: sql<boolean>`${taughtBy(user)}`,
     isAssisted: sql<boolean>`${assistedBy()}`,
     isOwn: sql<boolean>`${courses.instructorId} = ${user.id}`,

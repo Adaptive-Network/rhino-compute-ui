@@ -14,4 +14,4 @@ The differences: this app uses Neon Auth instead of Keycloak and has no script s
 
 Every request for data needs a signed-in user on the list of allowed people ([[accounts]]), because every run bills a Rhino team and a Vercel team. What that user may reach is up to OpenFGA ([[organisations#Organisations#One set of rules]]).
 
-A deployment without the settings for that refuses every request instead of being open. Requests from other sites that change something are refused, since browsers can attach cookies to those too. The workflow engine's own routes are exempt. Pages and scripts are public and hold no data.
+A deployment without the settings for that refuses every request instead of being open. Requests from other sites that change something are refused, since browsers can attach cookies to those too. The workflow engine's own routes are exempt, and the daily clean-up has a secret instead of a user ([[storage#Storage#Cleaning up#Every day]]). Pages and scripts are public and hold no data.

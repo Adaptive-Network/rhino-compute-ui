@@ -23,6 +23,8 @@ it("turns edits into instructions, and takes them out again", () => {
   const wired = script(node("a"), node("b"), node("c", ["a"]));
   list = recordInstructions(list, withC, wired);
   expect(words(list)).toEqual(["click a", "add c", "a to c"]);
+  // The script doesn't tell how a component was added, so the builder does.
+  expect(recordInstructions([click], start, withC, new Set(["c"]))[1]).toMatchObject({ type: "add", via: "search" });
   // Moving isn't something to do, but it is where the component goes.
   const moved = script(node("a"), node("b"), node("c", ["a"], 300));
   const after = recordInstructions(list, wired, moved);
@@ -44,9 +46,9 @@ it("turns edits into instructions, and takes them out again", () => {
 // @lat: [[tests#Tests#Courses#Valid instructions]]
 it("accepts only instructions, and nothing else in them", () => {
   const end = (id: string) => ({ id, templateId: "t", index: 1 });
-  const list = [click, { id: "2", type: "add", text: "Your turn", node: { id: "c", templateId: "t" }, position: { x: 1, y: 2 } }, { id: "3", type: "connect", from: end("a"), to: end("c") }];
+  const list = [click, { id: "2", type: "add", text: "Your turn", via: "search", node: { id: "c", templateId: "t" }, position: { x: 1, y: 2 } }, { id: "3", type: "connect", from: end("a"), to: end("c") }];
   expect(input.toInstructions(list)).toEqual(list);
   expect(input.toInstructions([{ ...click, html: "<script>" }])).toEqual([click]);
-  for (const bad of [null, {}, [null], [{ id: "1", type: "jump" }], [{ ...click, node: { id: "a" } }], [{ ...click, port: { direction: "up", index: 0 } }], [{ id: "1", type: "connect", from: end("a") }], [{ id: "1", type: "connect", from: { ...end("a"), index: -1 }, to: end("b") }], [{ ...click, text: "x".repeat(501) }], Array(101).fill(click)])
+  for (const bad of [null, {}, [null], [{ id: "1", type: "jump" }], [{ id: "1", type: "add", via: "menu", node: { id: "c", templateId: "t" } }], [{ ...click, node: { id: "a" } }], [{ ...click, port: { direction: "up", index: 0 } }], [{ id: "1", type: "connect", from: end("a") }], [{ id: "1", type: "connect", from: { ...end("a"), index: -1 }, to: end("b") }], [{ ...click, text: "x".repeat(501) }], Array(101).fill(click)])
     expect(() => input.toInstructions(bad)).toThrow();
 });

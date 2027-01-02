@@ -12,7 +12,7 @@ const sections = computed(() => {
   return [
     { title: "Your courses", courses: list.filter((course) => course.isEnrolled) },
     { title: can.manage.value ? "All courses" : "Courses you teach", courses: list.filter((course) => (course.isTaught || course.isAssisted) && !course.isEnrolled) },
-    { title: can.learn.value ? "Courses you can join" : "Other courses", courses: list.filter((course) => !course.isTaught && !course.isAssisted && !course.isEnrolled) },
+    { title: can.learn.value ? "Courses you can join" : "Other courses", courses: list.filter((course) => !course.isPublic && !course.isTaught && !course.isAssisted && !course.isEnrolled) },
   ].filter((section) => section.courses.length);
 });
 </script>
@@ -21,7 +21,10 @@ const sections = computed(() => {
   <div class="space-y-8">
     <div class="flex items-center justify-between gap-4">
       <h1 class="text-2xl font-semibold text-highlighted">Courses</h1>
-      <UButton v-if="canCreate" label="New course" icon="i-lucide-plus" @click="isCreating = true" />
+      <div class="flex gap-2">
+        <UButton to="/library" label="Find a course" icon="i-lucide-library" color="neutral" variant="outline" />
+        <UButton v-if="canCreate" label="New course" icon="i-lucide-plus" @click="isCreating = true" />
+      </div>
     </div>
     <CourseForm v-model:open="isCreating" @saved="(id) => navigateTo(`/courses/${id}`)" />
     <UAlert v-if="error" color="error" variant="subtle" title="Couldn't load the courses" :description="errorText(error)" />
@@ -44,6 +47,6 @@ const sections = computed(() => {
         </li>
       </ul>
     </section>
-    <p v-if="status === 'success' && !sections.length && !waiting?.length" class="node-card px-6 py-16 text-center text-muted">{{ canCreate ? "Make a course, add lessons, and publish it when it's ready." : "There are no courses yet." }}</p>
+    <p v-if="status === 'success' && !sections.length && !waiting?.length" class="node-card px-6 py-16 text-center text-muted">{{ canCreate ? "Find a course in the library, or make your own and publish it when it's ready." : "Find a course in the library." }}</p>
   </div>
 </template>

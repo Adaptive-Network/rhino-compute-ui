@@ -1,6 +1,6 @@
 <script setup lang="ts">
 useAppTheme();
-useHead({ titleTemplate: (title) => (title ? `${title} · Rhino Compute` : "Rhino Compute") });
+useHead({ titleTemplate: (title) => (title ? `${title} · Nodal` : "Nodal") });
 </script>
 
 <template>

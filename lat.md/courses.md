@@ -12,9 +12,33 @@ Only the instructor of a course can choose the starting definitions of its steps
 
 ## Joining
 
-Every signed-in student sees published courses with the titles of what is in them, and can join any of them, unless the course is only for [[cohorts]]. A course of an organisation is only there for its members and its cohorts. Steps open after that, as [[server/utils/courses.ts#openStep]] checks.
+A published course is open to anyone, or only to people who are invited. Steps open after joining, as [[server/utils/courses.ts#openStep]] checks.
+
+A course that is open to anyone is in the [[courses#Courses#Library]]. One of an organisation is open to its members instead, who find it under Courses. Every course can also have an [[courses#Courses#Invite link]], and can be taught in [[cohorts]], which an instructor turns on for the courses that need them.
+
+When a course stops being open, whoever can take it at that moment keeps it ([[server/utils/joining.ts#keepStudents]]). That and coming by the link is noted on the enrolment as `isInvited`, which only the server itself can set, and OpenFGA knows them as students of the course. Leaving an organisation ends it for that organisation's courses.
+
+An instructor can take out a student who isn't in a cohort. Their work and progress wait in case they come back.
 
 A course starts as a draft, which only its instructor and admins see. Unpublishing closes it for its students too: their work and progress stay, but they can't open or run anything until it is published again.
+
+## Library
+
+The library lists the published courses of the global organisation that are open to anyone. Visitors see it without an account.
+
+[[server/utils/joining.ts#library]] and [[server/utils/joining.ts#publicCourse]] read as the server itself, because a visitor has no access to ask OpenFGA about. So they name each column that is public: title, description, included runs, and the titles of what is inside. Texts of steps, ids of steps and who teaches it stay out.
+
+## Invite link
+
+A course has one link with a random code, which an instructor makes, replaces or turns off under **Invite**. Whoever has it can join, also if the course isn't open and they aren't in its organisation.
+
+It leads to the same page as the link of a cohort, and [[server/utils/joining.ts#joinByCode]] finds out which of the two it is. A new link ends the old one, and who joined already stays. It works once the course is published.
+
+## Registering
+
+The page of a course, from the library or a link, shows what is in it and asks a visitor for their address. After the emailed code they are registered, signed in and in the course, in one go.
+
+[[app/components/JoinCourse.vue]] does this for both, with the form of the sign-in page. Who may register is decided by [[accounts#Accounts#Who may sign in]], for every page alike.
 
 ## Chapters, lessons and steps
 
@@ -30,11 +54,15 @@ The instructor arranges them in one tree, [[app/components/CourseTree.vue]]. Dra
 
 A step is text in Markdown, and optionally an editor: a starting definition, whose components it offers. Without a starting definition the step is only for reading.
 
-The starting definition is one of the instructor's own, or in a workspace of the organisation that the course belongs to. They make and change it in the normal editor. Its workspace comes with it, including plugins and the sandbox snapshot. Changes to it reach students who haven't started, and those who start over.
+The starting definition is one of the instructor's own, or in a workspace of the organisation that the course belongs to. They make and change it in the normal editor.
+
+They choose an existing one or make a new one from the step, empty unless they say otherwise, in one of those workspaces. That saves the step with it chosen and opens it, and the back button leads to the step again.
+
+Its workspace comes with it, including plugins and the sandbox snapshot. Changes to it reach students who haven't started, and those who start over.
 
 [[server/utils/courses.ts#stepTemplates]] limits the components to those in the starting definition and the finished version. It reads them from the scripts each time, so the list follows when the instructor changes one, also for students who started already. While both are empty there is nothing to limit to, so the step offers all of the workspace's.
 
-The finished version is optional: a second definition in the same workspace, with what the instructor left out of the first. Students never see it or hear of it, but they get its components, so that they can work out the rest.
+The finished version is optional: a second definition in the same workspace, with what the instructor left out of the first. A new one starts as a copy of the starting definition, or empty. Students never see it or hear of it, but they get its components, so that they can work out the rest.
 
 The limit is only for steps. Instructors make both scripts in the normal editor, with every component, before and after they publish. **Try it** shows the step as students get it, limit included.
 
@@ -46,7 +74,7 @@ The step text is shown with Nuxt UI's editor in its read-only state. It builds t
 
 A step can have instructions for the editor, such as "drag a wire from the slider to Addition". A pointer demonstrates each one on the student's own canvas, in place of a video, and the next one comes once the student has done it.
 
-NodePen's `<NodePenInstructions>` shows them, in the `overlay` slot of the editor ([[editors#Editors#Over the canvas]]). A demonstration changes nothing in the student's script. Students can skip one, close them all, and open them again with the button in the header. Following them doesn't mark the step as done.
+NodePen's `<NodePenInstructions>` shows them, in the `overlay` slot of the editor ([[editors#Editors#Over the canvas]]). A demonstration changes nothing in the student's script. **Next** does an instruction for the student and keeps its result, so that the following ones can build on it, and it counts as their own work. Students can also close them all, and open them again with the button in the header. Following them doesn't mark the step as done.
 
 They are in the step as a list. [[server/utils/input.ts#toInstructions]] checks it and keeps only what an instruction has. Where a student is isn't stored, because it follows from their script. Nodes of the starting definition keep their ids in a student's copy, so the page also gets those ids, to tell what the student added.
 
@@ -56,7 +84,9 @@ They are in the step as a list. [[server/utils/input.ts#toInstructions]] checks 
 
 The instructor makes them by doing them, on [[app/pages/steps/[id]/instructions.vue]]. It opens a copy of the starting definition, and every component and wire that they add there becomes an instruction. Nothing in the definition itself changes.
 
-[[shared/instructions.ts#recordInstructions]] compares the script before and after each edit. Undoing an edit takes its instruction back. A click leaves nothing in the script, so the instructor presses **Add a click** first. Each instruction can get their own words, and a finished version can fill in the whole list.
+[[shared/instructions.ts#recordInstructions]] compares the script before and after each edit. Undoing an edit takes its instruction back. There are two ways to add a component: dragging it from the sidebar, and double-clicking the canvas to search for it. The editor tells which one the instructor used, and the demonstration shows that one. They can switch it in the list, and students may use either.
+
+A click leaves nothing in the script, so the instructor presses **Add a click** first. Each instruction can get their own words, and a finished version can fill in the whole list.
 
 The order can change. When a wire ends up before the component that it goes to, [[shared/instructions.ts#isPossible]] notices, and the page says so, and [[shared/instructions.ts#removeInstruction]] also removes what depended on the instruction.
 

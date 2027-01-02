@@ -56,14 +56,22 @@ export async function saveLibrary(workspaceId: string, library: LibraryTemplate[
   await countTemplates(workspaceId);
 }
 
-/** Deletes the snapshots that a workspace had before its contents changed, or all of them without `current`. */
+/** Deletes the snapshots that a workspace had before its contents changed, or all of them without `current`, half-built ones too. */
 export async function removeOldImages(workspaceId: string, current?: string, remove: (name: string) => Promise<unknown> = retireSandbox) {
   const db = await useDb();
-  const old = await db.select().from(images).where(and(eq(images.workspaceId, workspaceId), isNotNull(images.readyAt), current ? ne(images.name, current) : undefined));
+  const old = await db.select().from(images).where(and(eq(images.workspaceId, workspaceId), current ? and(isNotNull(images.readyAt), ne(images.name, current)) : undefined));
   for (const { name } of old) {
     await remove(name);
     await db.delete(images).where(eq(images.name, name));
   }
+}
+
+/** Notes which workflow does a run, unless the run is over already, such as cancelled while its workflow was starting. */
+// @lat: [[runs#Runs#Starting and cancelling]]
+export async function beginRun(runId: string, workflowRunId: string) {
+  const db = await useDb();
+  const [run] = await db.update(runs).set({ workflowRunId }).where(and(eq(runs.id, runId), eq(runs.status, "running"))).returning({ id: runs.id });
+  return !!run;
 }
 
 /** Only a running run can finish, so a cancelled one stays cancelled. */
@@ -93,6 +101,12 @@ export async function claimImage(name: string, runId: string, workspaceId: strin
     })
     .returning({ name: images.name });
   return claimed ? ("mine" as const) : ("busy" as const);
+}
+
+/** Whether a snapshot can be used, without asking to build it. */
+export async function isImageReady(name: string, exists: (name: string) => Promise<unknown> = findSnapshot) {
+  const [row] = await (await useDb()).select().from(images).where(eq(images.name, name));
+  return !!row?.readyAt && !!(await exists(name));
 }
 
 export async function markReady(name: string, runId: string) {

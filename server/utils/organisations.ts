@@ -1,10 +1,10 @@
 // Organisations, their members and invitations. All of it works as the server itself, because `app_user` may only read
 // these tables. So each function first asks OpenFGA whether this user may do it.
-import { and, asc, count, eq, sql } from "drizzle-orm";
+import { and, asc, count, eq, inArray, sql } from "drizzle-orm";
 import type { H3Event } from "h3";
 import { type OrganisationRole, type OrganisationType, organisationRoleOf } from "#shared/roles";
 import { type Db, useDb } from "../db/index";
-import { cohorts, courses, invitations, members, organisations, streams, users, workspaces } from "../db/schema";
+import { cohorts, courses, enrolments, invitations, members, organisations, streams, users, workspaces } from "../db/schema";
 
 
 /** Refuses without telling whether the organisation exists, unless the user can see it. */
@@ -140,7 +140,11 @@ export async function setMember(event: H3Event, organisationId: string, userId: 
     if (owner.was && owner.isLast && !roles?.includes("owner")) throw conflict("Make someone else an owner first");
     const which = and(eq(members.organisationId, organisationId), eq(members.userId, userId));
     if (roles) await tx.update(members).set({ roles }).where(which);
-    else await tx.delete(members).where(which);
+    else {
+      await tx.delete(members).where(which);
+      // What they could only keep as a member. With a link or a cohort they can come back.
+      await tx.update(enrolments).set({ isInvited: false }).where(and(eq(enrolments.userId, userId), inArray(enrolments.courseId, tx.select({ id: courses.id }).from(courses).where(eq(courses.organisationId, organisationId)))));
+    }
   });
   forgetAccess(event);
 }

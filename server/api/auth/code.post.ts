@@ -4,7 +4,7 @@ export default defineEventHandler(async (event) => {
   const settings = authSettings();
   if (!settings) throw invalid("This app runs without accounts");
   if (typeof email !== "string" || !email.includes("@")) throw invalid("Enter an email address");
-  if (!isAllowed(email)) throw createError({ statusCode: 403, statusMessage: "This address isn't on the list of people who can use this app" });
+  await checkMayEnter(email);
   await askNeonAuth(event, settings, "email-otp/send-verification-otp", { email: email.trim(), type: "sign-in" });
   return { sent: true };
 });

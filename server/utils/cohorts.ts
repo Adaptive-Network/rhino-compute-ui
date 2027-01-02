@@ -6,7 +6,8 @@ import { type Classmate, MAX_CLASS } from "#shared/class-list";
 import { type CohortDates, cohortState } from "#shared/cohorts";
 import { type Db, useDb } from "../db/index";
 import { allowed, classList, cohortInstructors, cohorts, courses, enrolments, organisations, streams, users } from "../db/schema";
-import { isAllowed, isSwitchedOn } from "./access";
+import { isSwitchedOn } from "./access";
+import { whoCanSignIn } from "./beta";
 import { taughtBy, taughtCourse } from "./courses";
 
 const emailOf = (event: H3Event) => requireUser(event).email?.toLowerCase();
@@ -72,7 +73,7 @@ const checkDates = ({ startsAt, endsAt }: Omit<Values, "name">) => {
 };
 
 export async function addCohort(event: H3Event, courseId: string, values: Values) {
-  await taughtCourse(event, courseId);
+  if (!(await taughtCourse(event, courseId)).hasCohorts) throw conflict("Turn on cohorts for this course first");
   checkDates(values);
   const [cohort] = await (await useDb()).insert(cohorts).values({ ...values, courseId }).returning({ id: cohorts.id });
   return cohort!;
@@ -114,7 +115,11 @@ const takesCourse = async (db: Db, courseId: string, userId: string) => {
   return !!row && (!row.cohortId || cohortState(row) !== "ended");
 };
 /** One change at a time to who tutors or takes a course, so that nobody becomes both at once. */
-const lockPerson = (db: Db, courseId: string, userId: string) => db.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`tutor${courseId}${userId}`}, 0))`);
+export const lockPerson = (db: Db, courseId: string, userId: string) => db.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`tutor${courseId}${userId}`}, 0))`);
+
+/** Whether someone tutors a stream in a course, which they then can't take. */
+export const tutorsCourse = async (db: Db, courseId: string, userId: string) =>
+  (await db.select({ id: streams.id }).from(streams).innerJoin(cohorts, eq(cohorts.id, streams.cohortId)).where(and(eq(cohorts.courseId, courseId), eq(streams.tutorId, userId))).limit(1)).length > 0;
 
 /** Adds a stream, or changes `streamId`. It always has one tutor, who can be any member of the organisation. */
 // @lat: [[cohorts#Cohorts#Streams]]
@@ -207,11 +212,14 @@ export async function removeFromClassList(event: H3Event, id: string, email: str
   });
 }
 
+/** Nobody can guess it. */
+export const newJoinCode = () => Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString("base64url");
+
 /** Turns the link on with a new code, so that an old link stops working, or off. */
 // @lat: [[cohorts#Cohorts#Join link]]
 export async function setJoinLink(event: H3Event, id: string, isOn: boolean) {
   await taughtCohort(event, id);
-  const joinCode = isOn ? Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString("base64url") : null;
+  const joinCode = isOn ? newJoinCode() : null;
   await (await useDb()).update(cohorts).set({ joinCode }).where(eq(cohorts.id, id));
   return { joinCode };
 }
@@ -219,18 +227,20 @@ export async function setJoinLink(event: H3Event, id: string, isOn: boolean) {
 /** All about a cohort, for who teaches it. */
 export async function cohortDetails(event: H3Event, id: string) {
   const cohort = await taughtCohort(event, id);
+  const listed = await asUser(event, (db) => db.select({ email: classList.email }).from(classList).where(eq(classList.cohortId, id)));
+  const canSignIn = await whoCanSignIn(listed.map((person) => person.email));
   return asUser(event, async (db) => {
     const instructors = await db.select({ id: users.id, email: users.email }).from(cohortInstructors).innerJoin(users, eq(users.id, cohortInstructors.userId)).where(eq(cohortInstructors.cohortId, id)).orderBy(asc(users.email));
     const joined = await db.select({ email: lowerEmail.mapWith(String), joinedAt: enrolments.createdAt }).from(enrolments).innerJoin(users, eq(users.id, enrolments.userId)).where(eq(enrolments.cohortId, id));
     const groups = await db.select({ id: streams.id, name: streams.name, tutor: users.email }).from(streams).innerJoin(users, eq(users.id, streams.tutorId)).where(eq(streams.cohortId, id)).orderBy(asc(streams.name));
     const people = await db.select({ email: classList.email, name: classList.name, streamId: classList.streamId }).from(classList).where(eq(classList.cohortId, id)).orderBy(asc(sql`coalesce(nullif(${classList.name}, ''), ${classList.email})`));
-    return { ...cohort, instructors, streams: groups, people: people.map((person) => ({ ...person, hasJoined: joined.some((row) => row.email === person.email), canSignIn: isAllowed(person.email) })) };
+    return { ...cohort, instructors, streams: groups, people: people.map((person) => ({ ...person, hasJoined: joined.some((row) => row.email === person.email), canSignIn: canSignIn(person.email) })) };
   });
 }
 
 // ---- Joining -----------------------------------------------------------------------------------------------
 
-const offer = { id: cohorts.id, name: cohorts.name, startsAt: cohorts.startsAt, endsAt: cohorts.endsAt, courseId: cohorts.courseId, course: courses.title, description: courses.description, isPublished: courses.isPublished };
+const offer = { id: cohorts.id, name: cohorts.name, startsAt: cohorts.startsAt, endsAt: cohorts.endsAt, courseId: cohorts.courseId, course: courses.title, description: courses.description, includedRuns: courses.includedRuns, isPublished: courses.isPublished };
 type Offer = CohortDates & { id: string; name: string; courseId: string; isPublished: boolean };
 
 /** Cohorts whose class list has the user, and which they haven't joined. They can't see the course yet, so the server looks. */
@@ -240,12 +250,13 @@ export async function waitingCohorts(event: H3Event) {
   const rows = await (await useDb()).select(offer).from(classList).innerJoin(cohorts, eq(cohorts.id, classList.cohortId)).innerJoin(courses, eq(courses.id, cohorts.courseId))
     .leftJoin(enrolments, and(eq(enrolments.cohortId, cohorts.id), eq(enrolments.userId, requireUser(event).id)))
     .where(and(eq(classList.email, email), eq(courses.isPublished, true), isNull(enrolments.userId), isSwitchedOn(courses.organisationId))).orderBy(asc(cohorts.startsAt));
-  return rows.filter((row) => cohortState(row) !== "ended").map(({ isPublished: _, ...row }) => row);
+  return rows.filter((row) => cohortState(row) !== "ended").map(({ isPublished: _, includedRuns: __, ...row }) => row);
 }
 
 /** The cohort of a join link. Whoever has the link may know its name and course. */
 export async function cohortByCode(event: H3Event, code: string) {
-  const { id: userId } = requireUser(event);
+  // A visitor can look before signing in, and is nobody yet.
+  const userId = event.context.user?.id ?? "";
   const [cohort] = await (await useDb()).select({ ...offer, hasJoined: sql<boolean>`${enrolments.userId} is not null` }).from(cohorts).innerJoin(courses, eq(courses.id, cohorts.courseId))
     .leftJoin(enrolments, and(eq(enrolments.cohortId, cohorts.id), eq(enrolments.userId, userId))).where(and(eq(cohorts.joinCode, code), isSwitchedOn(courses.organisationId)));
   if (!cohort) throw createError({ statusCode: 404, statusMessage: "This link doesn't work any more. Ask your instructor for a new one" });
@@ -261,8 +272,7 @@ async function enter(event: H3Event, tx: Db, cohort: Offer) {
   if (!cohort.isPublished) throw conflict("This course isn't open yet");
   if (cohortState(cohort) === "ended") throw conflict(`${cohort.name} has ended`);
   await lockPerson(tx, cohort.courseId, userId);
-  const [tutored] = await tx.select({ id: streams.id }).from(streams).innerJoin(cohorts, eq(cohorts.id, streams.cohortId)).where(and(eq(cohorts.courseId, cohort.courseId), eq(streams.tutorId, userId)));
-  if (tutored) throw conflict("You are a tutor in this course, so you can't take it as well");
+  if (await tutorsCourse(tx, cohort.courseId, userId)) throw conflict("You are a tutor in this course, so you can't take it as well");
   // Also makes a second request at the same moment wait for the first.
   await tx.insert(enrolments).values({ courseId: cohort.courseId, userId, cohortId: cohort.id, includedRuns: sql`(select ${courses.includedRuns} from ${courses} where ${courses.id} = ${cohort.courseId})` }).onConflictDoNothing();
   const mine = and(eq(enrolments.courseId, cohort.courseId), eq(enrolments.userId, userId));

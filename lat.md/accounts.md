@@ -12,11 +12,27 @@ The browser only talks to this app. [[server/utils/neon-auth.ts#askNeonAuth]] pa
 
 The app has a route for each of the three things it needs, instead of passing on everything that Neon Auth can do.
 
+## One account per address
+
+An address belongs to one account, whatever its case. A unique index in [[server/db/schema.ts#users]] makes sure of it, because class lists, invitations and the beta know people by address.
+
+Someone can still get a second account in Neon Auth, for example after the first was deleted there. Whoever signs in has just proved that the address is theirs, so [[server/utils/access.ts#ensureUser]] takes it from the other account, which keeps the rest. People then shows that one as unknown until it signs in again.
+
 ## Who may sign in
 
-Neon Auth lets anyone make an account, but runs cost money. So `ALLOWED_EMAILS` lists who may use the app, and [[server/utils/access.ts#isAllowed]] checks it.
+Neon Auth lets anyone make an account, but runs cost money. So the app itself decides who gets in: `ALLOWED_EMAILS` lists people, and others can register for the [[accounts#Accounts#Beta]]. [[server/utils/beta.ts#hasAccess]] checks both.
 
-It takes addresses, `@example.com` for a whole domain, or `*` for anyone. Without a list nobody gets in. No code is sent to other addresses, but the check that counts is in [[server/middleware/auth.ts]]: on every request, and only for verified addresses, because anyone can reach Neon's sign-up without this app. Taking someone off the list therefore works at once.
+The setting takes addresses, `@example.com` for a whole domain, or `*` for anyone. Without a list and a beta nobody gets in. No code is sent to other addresses, but the check that counts is in [[server/middleware/auth.ts]]: on every request, and only for verified addresses, because anyone can reach Neon's sign-up without this app. Taking someone's access away therefore works at once.
+
+Visitors see only the library, the pages for joining a course, and the beta page. The routes behind those are named in the middleware, and read nothing but what is public.
+
+## Beta
+
+An admin says under People how many people can register without being in `ALLOWED_EMAILS`. It starts at 0, which is closed.
+
+People register at `/beta`, or while they join a course ([[courses#Courses#Registering]]). [[server/utils/beta.ts#register]] gives them a place only after their emailed code was right, so nobody can use up places with addresses that aren't theirs. It works on one person at a time, so the last place goes to one.
+
+Fewer places than people closes the beta and takes nobody's access away. An admin can do that for one person, who then can't register again and no longer takes a place. People in `ALLOWED_EMAILS` take none either, and can't be blocked here.
 
 ## A workspace for each user
 

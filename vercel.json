@@ -10,14 +10,20 @@
     "openfga": { "root": "openfga/", "runtime": "container", "entrypoint": "Dockerfile" }
   },
   "rewrites": [{ "source": "/(.*)", "destination": { "service": "app" } }],
+  "schedules": {
+    "clean-up": { "schedule": "0 15 * * *", "path": "/api/clean-up", "requestMethod": "GET" }
+  },
   "git": {
     "deploymentEnabled": {
+      "claude/course-signup": false,
       "claude/organisation-kinds": false,
       "claude/streams-1798829974": false,
       "claude/project-thread-25k1oj": false,
       "claude/project-thread-9keph7": false,
       "claude/project-thread-egu0mx": false,
+      "claude/project-thread-hqoymb": false,
       "claude/project-thread-j75nli": false,
+      "claude/project-thread-mmro5b": false,
       "claude/project-thread-rs76py": false,
       "claude/project-thread-t2rq1y": false,
       "claude/project-thread-vcgl23": false,

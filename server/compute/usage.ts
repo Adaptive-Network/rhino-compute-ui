@@ -4,8 +4,9 @@ import { rhinoUsd, sandboxUsd, snapshotUsd } from "../../shared/prices.ts";
 import type { Spend, WorkspaceUsage } from "../../shared/runs.ts";
 import { type Db, useDb } from "../db/index.ts";
 import { definitions, rhinoStarts, runs, sandboxes, snapshots, workspaces } from "../db/schema.ts";
+import { settleRuns } from "./credit.ts";
 import { folderSize, workspaceFolder } from "./files.ts";
-import { type SandboxRecord, endSandbox, findSnapshot, listSandboxes, removeSandbox } from "./sandbox.ts";
+import { type SandboxRecord, endSandbox, findSnapshot, listSandboxes, removeSandbox, snapshotGoneAt } from "./sandbox.ts";
 import { computeTarget } from "./target.ts";
 
 type List = (workspaceId: string) => AsyncIterable<SandboxRecord>;
@@ -50,6 +51,7 @@ async function saveRecords(records: SandboxRecord[]) {
     target: [sandboxes.name, sandboxes.createdAt],
     set: { durationMs: sql`excluded.duration_ms`, activeCpuMs: sql`excluded.active_cpu_ms`, isFinal: sql`excluded.is_final`, vercelUsd: sql`excluded.vercel_usd`, rhinoUsd: sql`excluded.rhino_usd` },
   });
+  await settleRuns(records.flatMap(({ runId }) => runId ?? []));
 }
 
 /** Call it just before Rhino starts. A repeated step keeps the first time, because Rhino may be running since then. */
@@ -62,16 +64,28 @@ export async function recordSnapshot(sandbox: string, workspaceId: string, find:
   if (snapshot) await (await useDb()).insert(snapshots).values({ ...snapshot, sandbox, workspaceId }).onConflictDoNothing();
 }
 
+/** Snapshots also expire by themselves. This stops counting their storage. */
+// @lat: [[workspaces#Workspaces#Spend]]
+export async function recordExpired(id: string, goneAt: typeof snapshotGoneAt = snapshotGoneAt) {
+  const removedAt = await goneAt(id);
+  if (removedAt) await (await useDb()).update(snapshots).set({ removedAt }).where(and(eq(snapshots.id, id), isNull(snapshots.removedAt)));
+}
+
 type Remover = { end: typeof endSandbox; remove: typeof removeSandbox; list: List };
 
-/** Deletes a sandbox and its snapshot. Vercel then forgets it at once, so this first keeps what it used. */
-export async function retireSandbox(name: string, { end, remove, list }: Remover = { end: endSandbox, remove: removeSandbox, list: listSandboxes }) {
+/** Stops a sandbox if it still runs, and keeps what it used. */
+export async function recordSandbox(name: string, { end, list }: Omit<Remover, "remove"> = { end: endSandbox, list: listSandboxes }) {
   const record = await end(name);
   if (record) {
     // The list first: a newer record would make the next sync skip older ones that it hasn't seen.
     await syncSandboxes(record.workspaceId, list).catch((error) => console.warn(`Vercel didn't list the sandboxes: ${(error as Error).message}`));
     await saveRecords([record]);
   }
+}
+
+/** Deletes a sandbox and its snapshot. Vercel then forgets it at once, so this first keeps what it used. */
+export async function retireSandbox(name: string, { end, remove, list }: Remover = { end: endSandbox, remove: removeSandbox, list: listSandboxes }) {
+  await recordSandbox(name, { end, list });
   await remove(name);
   const db = await useDb();
   await db.update(snapshots).set({ removedAt: new Date() }).where(and(eq(snapshots.sandbox, name), isNull(snapshots.removedAt)));

@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { and, eq, inArray } from "drizzle-orm";
 import { PluginError, toYak } from "../../../compute/plugin";
-import { pluginPath, putFile } from "../../../compute/files";
+import { pluginPath, putFile, removeFiles } from "../../../compute/files";
 import { joinParts } from "../../../compute/store";
 
 /** Checks the file. One that can't be used is deleted right away. */
@@ -20,10 +20,16 @@ export default defineEventHandler(async (event) => {
     throw error instanceof PluginError ? invalid(error.message) : error;
   }
   await putFile(pluginPath(plugin.workspaceId, id), content);
-  await asUser(event, async (db) => {
+  const isFinished = await asUser(event, async (db) => {
     const [finished] = await db.update(tables.plugins).set({ sha256: createHash("sha256").update(content).digest("hex") }).where(eq(tables.plugins.id, id)).returning({ id: tables.plugins.id });
-    if (!finished) throw notFound("Upload");
+    if (!finished) return false;
     await db.delete(tables.pluginParts).where(eq(tables.pluginParts.pluginId, id));
+    return true;
   });
+  if (!isFinished) {
+    // Deleted meanwhile, maybe before its file was there.
+    await removeFiles([pluginPath(plugin.workspaceId, id)]);
+    throw notFound("Upload");
+  }
   return { id };
 });

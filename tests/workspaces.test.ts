@@ -4,9 +4,9 @@ import { folderSize, putFile, readFile, removeFolder, workspaceFolder } from "..
 import { PluginError, toYak } from "../server/compute/plugin";
 import type { SandboxRecord } from "../server/compute/sandbox";
 import { SHARED } from "../server/compute/sandbox";
-import { recordRhinoStart, recordSnapshot, retireSandbox, spendByWorkspace, usageOf } from "../server/compute/usage";
+import { recordExpired, recordRhinoStart, recordSnapshot, retireSandbox, spendByWorkspace, usageOf } from "../server/compute/usage";
 import { useDb } from "../server/db/index";
-import { rhinoStarts, runs, workspaces } from "../server/db/schema";
+import { rhinoStarts, runs, snapshots, workspaces } from "../server/db/schema";
 import { selectRuns } from "../server/utils/runs";
 import { rhinoUsd, sandboxUsd, snapshotUsd } from "../shared/prices";
 import type { LibraryTemplate } from "../shared/nodepen";
@@ -87,6 +87,19 @@ describe("spend", () => {
     expect(rhinoUsd(2, hour)).toBeCloseTo(0.2);
     expect(rhinoUsd(1, 61_000)).toBeCloseTo((2 / 60) * 0.1);
     expect(snapshotUsd(5e9, 30 * 24 * hour)).toBeCloseTo(0.4);
+  });
+
+  // @lat: [[tests#Tests#Workspaces#Expired snapshots cost nothing more]]
+  it("counts a snapshot's storage until it expired", async () => {
+    const day = 24 * 3_600_000;
+    const madeAt = Date.now() - 60 * day;
+    const ids = ["expired", "kept"];
+    await (await useDb()).insert(snapshots).values(ids.map((id) => ({ id, sandbox: id, workspaceId: id, sizeBytes: 5e9, createdAt: new Date(madeAt) })));
+    await recordExpired("expired", async () => new Date(madeAt + 30 * day));
+    await recordExpired("kept", async () => null);
+    const spend = await spendByWorkspace(ids, null);
+    expect(spend.expired!.vercelUsd).toBeCloseTo(0.4);
+    expect(spend.kept!.vercelUsd).toBeCloseTo(0.8);
   });
 
   // @lat: [[tests#Tests#Workspaces#Spend outlives sandboxes]]

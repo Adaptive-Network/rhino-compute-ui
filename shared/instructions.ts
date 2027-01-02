@@ -16,10 +16,11 @@ const isSameWire = (a: Instruction, b: Instruction) =>
 
 /**
  * The list after an edit in the builder: what the instructor added becomes new instructions, and what they took away
- * takes its own along. A wire that another one replaced stays, because students can do both in turn.
+ * takes its own along. A wire that another one replaced stays, because students can do both in turn. `searched` are the
+ * nodes that they added with a double click on the canvas, which the script itself doesn't tell.
  */
 // @lat: [[courses#Courses#Instructions#Builder]]
-export function recordInstructions(list: Instruction[], before: Document, after: Document): Instruction[] {
+export function recordInstructions(list: Instruction[], before: Document, after: Document, searched?: ReadonlySet<string>): Instruction[] {
   const isGone = (id: string) => !!before.nodes[id] && !after.nodes[id];
   const kept = list.filter((item) => {
     if (item.type === "add" ? isGone(item.node.id) : getInstructionNodes(item).some(({ id }) => isGone(id))) return false;
@@ -30,7 +31,8 @@ export function recordInstructions(list: Instruction[], before: Document, after:
     const position = item.type === "add" && after.nodes[item.node.id]?.position;
     return position ? { ...item, position: { ...position } } : item;
   });
-  return [...kept, ...getInstructionsBetween(before, after).filter((item) => !kept.some((other) => isSameWire(item, other)))];
+  return [...kept, ...getInstructionsBetween(before, after).filter((item) => !kept.some((other) => isSameWire(item, other)))
+    .map((item) => (item.type === "add" && searched?.has(item.node.id) ? { ...item, via: "search" as const } : item))];
 }
 
 /** Without one instruction, and without those about the component that it adds. */

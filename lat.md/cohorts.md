@@ -2,6 +2,8 @@
 
 A cohort is one run of a course, such as a term, with its own dates, class list and instructors. The course itself stays one, so a fix to a step reaches every cohort.
 
+They are optional: an instructor turns them on for a course, and can only turn them off again once it has none. Without them, students join the course itself ([[courses#Courses#Joining]]).
+
 A student takes a course in at most one cohort, which is noted on their enrolment. Progress and work belong to the student and the step, not to the cohort.
 
 ## Who teaches one
@@ -34,7 +36,7 @@ The class list has the addresses of who may join, with an optional name. Instruc
 
 The page shows who was found and which lines had no address before anything is saved. A cohort can have 1000 students.
 
-Being on the list doesn't let anyone sign in: `ALLOWED_EMAILS` still decides that ([[accounts#Accounts#Who may sign in]]), since every run costs something. The list marks who can't sign in yet.
+Being on the list doesn't let anyone sign in: `ALLOWED_EMAILS` and the beta still decide that ([[accounts#Accounts#Who may sign in]]), since every run costs something. The list marks who can't sign in yet.
 
 Taking someone off also takes them out of the course. Their work and progress stay, and are there again if they come back.
 
@@ -46,11 +48,11 @@ A course has to be published for that. Members of a cohort can open their course
 
 Someone who joined the course on their own, or in a cohort that has ended, moves to the new cohort with their work. While their cohort runs, [[server/utils/cohorts.ts#joinAsListed]] refuses another one.
 
-With **Students can join on their own** turned off for a course, a cohort is the only way in. Otherwise cohorts exist beside open joining.
+In a course for invited people only, a cohort and the course's own link are the ways in. Otherwise cohorts exist beside open joining.
 
 ## Join link
 
-A link with a random code lets anyone who can sign in join the cohort, and puts them on its class list. It is off until an instructor makes one. A new link ends the old one, and who joined already stays.
+A link with a random code lets anyone who can sign in or register join the cohort, and puts them on its class list. It is off until an instructor makes one. A new link ends the old one, and who joined already stays.
 
 ## Dates
 
@@ -60,4 +62,4 @@ The days are those of the instructor who sets them: the page sends the moments a
 
 ## Deleting
 
-Deleting a cohort deletes its class list and link. Its students stay in the course if they could join it on their own, and lose it otherwise. Their work and progress stay either way.
+Deleting a cohort deletes its class list and link. Its students stay in the course if they could join it on their own or were invited to the course itself, and lose it otherwise. Their work and progress stay either way.

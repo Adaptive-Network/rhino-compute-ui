@@ -1,7 +1,8 @@
 import { type SQL, sql } from "drizzle-orm";
-import { type AnyPgColumn, bigint, bigserial, boolean, customType, doublePrecision, index, integer, jsonb, pgPolicy, pgRole, pgTable, primaryKey, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
+import { type AnyPgColumn, bigint, bigserial, boolean, check, customType, doublePrecision, index, integer, jsonb, pgPolicy, pgRole, pgTable, primaryKey, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import type { Instruction } from "@adaptive-network/nodepen-core";
 import { DEFAULT_DAILY_RUNS } from "../../shared/courses.ts";
+import type { CreditKind, PaymentStatus } from "../../shared/credit.ts";
 import type { LibraryTemplate, NodePenDocument, NodeTemplate } from "../../shared/nodepen.ts";
 import type { Theme } from "../../shared/themes.ts";
 import { FIRST_ROLES, type OrganisationRole, type OrganisationType, type Role } from "../../shared/roles.ts";
@@ -62,7 +63,7 @@ export const users = pgTable("users", {
   roles: text().array().$type<Role[]>().notNull().default(FIRST_ROLES),
   theme: jsonb().$type<Theme>().notNull().default({ preset: "default" }),
   createdAt,
-}, (table) => [own(sql`${table.id} = ${me}`), pgPolicy("taught", { for: "select", to: appUser, using: sql`${hasRole("admin")} or ${table.id} in ${taughtStudents} or ${table.id} in ${myMembers} or ${table.id} in (select "user_id" from "cohort_instructors") or ${table.id} in (select "tutor_id" from "streams" where "cohort_id" in ${taughtCohorts} or "course_of_cohort"("cohort_id") in ${taughtCourses})` })]);
+}, (table) => [uniqueIndex("users_email_unique").on(sql`lower(${table.email})`), own(sql`${table.id} = ${me}`), pgPolicy("taught", { for: "select", to: appUser, using: sql`${hasRole("admin")} or ${table.id} in ${taughtStudents} or ${table.id} in ${myMembers} or ${table.id} in (select "user_id" from "cohort_instructors") or ${table.id} in (select "tutor_id" from "streams" where "cohort_id" in ${taughtCohorts} or "course_of_cohort"("cohort_id") in ${taughtCourses})` })]);
 
 /** A school or office, whose members share workspaces and courses. Only the server itself changes these three tables. */
 // @lat: [[organisations#Organisations]]
@@ -218,8 +219,12 @@ export const courses = pgTable("courses", {
   description: text().notNull().default(""),
   /** Students only see published courses. */
   isPublished: boolean().notNull().default(false),
-  /** Whether students can join on their own. Otherwise they only come through a cohort. */
+  /** Whether students can join on their own. Outside an organisation, the course is then in the public library. Otherwise they need an invitation. */
   isOpen: boolean().notNull().default(true),
+  /** Of the link that lets people register and join. Without it, there is none. */
+  joinCode: text().unique(),
+  /** Whether it is taught in cohorts. They are extra work that most courses don't need. */
+  hasCohorts: boolean().notNull().default(false),
   /** How many runs a student can start here in a day, because someone pays for each. */
   dailyRuns: integer().notNull().default(DEFAULT_DAILY_RUNS),
   /** How many runs each new student gets with the course, on the spend of its instructor. Without it, students pay for all of theirs. */
@@ -360,6 +365,8 @@ export const enrolments = pgTable("enrolments", {
   userId: text().notNull().references(() => users.id),
   /** The cohort that they take it in, if any. */
   cohortId: uuid().references(() => cohorts.id, { onDelete: "set null" }),
+  /** They keep the course when it isn't open to everyone, because they came by its link or were in it before. Only the server itself sets this. */
+  isInvited: boolean().notNull().default(false),
   /** The same as on the class list, here for the policies. See `syncStreams` in server/utils/cohorts.ts. */
   streamId: uuid().references(() => streams.id, { onDelete: "set null" }),
   /** The runs that they got with the course. Their own copy, so that a change to the course takes nothing away. */
@@ -370,7 +377,7 @@ export const enrolments = pgTable("enrolments", {
   index().on(table.userId),
   index().on(table.cohortId),
   index().on(table.streamId),
-  pgPolicy("own", { for: "all", to: appUser, using: sql`${table.userId} = ${me}`, withCheck: sql`${table.userId} = ${me} and ${table.courseId} in ${allowed("courses_join")} and ${table.cohortId} is null and ${table.streamId} is null and (${table.includedRuns} is null or (${table.courseId}, ${table.includedRuns}) in (select "id", "included_runs" from "courses"))` }),
+  pgPolicy("own", { for: "all", to: appUser, using: sql`${table.userId} = ${me}`, withCheck: sql`${table.userId} = ${me} and ${table.courseId} in ${allowed("courses_join")} and ${table.cohortId} is null and not ${table.isInvited} and ${table.streamId} is null and (${table.includedRuns} is null or (${table.courseId}, ${table.includedRuns}) in (select "id", "included_runs" from "courses"))` }),
   pgPolicy("taught", { for: "select", to: appUser, using: sql`${table.courseId} in ${taughtCourses} or ${table.cohortId} in ${taughtCohorts} or ${table.streamId} in ${taughtStreams}` }),
 ]);
 
@@ -480,6 +487,20 @@ export const images = pgTable("images", {
   readyAt: timestamp({ withTimezone: true }),
 }, (table) => [readable(sql`${table.workspaceId} is null or ${table.workspaceId} in ${myWorkspaces}`)]);
 
+/** What deleted rows left in Blob and Vercel. Triggers add to it, see the migration. Only for the server itself. */
+// @lat: [[storage#Storage#Cleaning up]]
+export const cleanups = pgTable("cleanups", {
+  id: bigserial({ mode: "number" }).primaryKey(),
+  /** The path of a file, or the id of a workspace, for its folder and snapshots. */
+  kind: text().$type<"file" | "workspace">().notNull(),
+  target: text().notNull(),
+  /** Not before this: later for files that a run may still write, and for what is being done or has just failed. */
+  dueAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  /** Why it failed the last time. */
+  error: text(),
+  createdAt,
+}, (table) => [index().on(table.dueAt)]).enableRLS();
+
 /** Stands in for a blob store while there is none. Only the server itself may read it: no policy means no rows. */
 export const files = pgTable("files", {
   path: text().primaryKey(),
@@ -529,3 +550,63 @@ export const snapshots = pgTable("snapshots", {
   createdAt,
   removedAt: timestamp({ withTimezone: true }),
 }, (table) => [readable(ofMySpace(table.workspaceId))]);
+
+/** A top-up that someone started at Stripe. Only the server itself changes this and the next table, see server/compute/credit.ts. */
+// @lat: [[credit#Credit#Top-ups]]
+export const payments = pgTable("payments", {
+  id: uuid().primaryKey().defaultRandom(),
+  userId: text().notNull().references(() => users.id),
+  /** US cents. */
+  cents: integer().notNull(),
+  /** Paid with real money, and not in Stripe's test mode. */
+  isLive: boolean().notNull(),
+  status: text().$type<PaymentStatus>().notNull().default("open"),
+  /** Of Stripe's checkout page. */
+  sessionId: text().unique(),
+  /** Of the payment itself, which refunds and disputes name. */
+  paymentIntentId: text().unique(),
+  createdAt,
+  paidAt: timestamp({ withTimezone: true }),
+}, (table) => [index().on(table.userId), readable(sql`${table.userId} = ${me}`)]);
+
+/** What was added to and taken from someone's credit. The balance is the sum, and isn't stored. */
+// @lat: [[credit#Credit#Balance]]
+export const creditEntries = pgTable("credit_entries", {
+  id: uuid().primaryKey().defaultRandom(),
+  userId: text().notNull().references(() => users.id),
+  kind: text().$type<CreditKind>().notNull(),
+  /** Millionths of a dollar: positive for what was added. */
+  micros: bigint({ mode: "number" }).notNull(),
+  /** Credit from test payments is worth nothing once real ones are on, so each has its own balance. */
+  isLive: boolean().notNull(),
+  /** No foreign key, so that it stays when the run is deleted. */
+  runId: uuid(),
+  /** What came on top of a run's cost, as it was when the run started. */
+  marginPercent: doublePrecision().notNull().default(0),
+  /** The run has ended, and `micros` is its cost. Until then it is a hold. */
+  isSettled: boolean().notNull().default(true),
+  paymentId: uuid().references(() => payments.id),
+  createdAt,
+}, (table) => [
+  index().on(table.userId, table.createdAt),
+  // Stripe and the workflow may both say the same thing twice.
+  unique().on(table.runId, table.kind),
+  unique().on(table.paymentId, table.kind),
+  readable(sql`${table.userId} = ${me}`),
+]);
+
+/** The beta, as one row: how many people may register without being in `ALLOWED_EMAILS`. With 0 it is closed. Only for the server itself, like the next table. */
+// @lat: [[accounts#Accounts#Beta]]
+export const beta = pgTable("beta", {
+  id: integer().primaryKey().default(1),
+  places: integer().notNull().default(0),
+}, (table) => [check("one_row", sql`${table.id} = 1`), check("places_positive", sql`${table.places} >= 0`)]).enableRLS();
+
+/** Who registered for the beta, by the address that they proved to be theirs. */
+export const betaPeople = pgTable("beta_people", {
+  /** In lower case. */
+  email: text().primaryKey(),
+  createdAt,
+  /** An admin took their access away, so they can't register again either. They take no place. */
+  isBlocked: boolean().notNull().default(false),
+}).enableRLS();

@@ -46,6 +46,10 @@ The order of the packages doesn't matter, but another version, plugin or workspa
 
 When two runs claim the same missing snapshot, one gets it and the other waits.
 
+### Used without its base
+
+A workspace's snapshot counts as ready only when it was finished and Vercel still has it. Asking claims nothing.
+
 ### Lost snapshots are rebuilt
 
 A snapshot that the database calls ready but Vercel no longer has is claimed again.
@@ -62,9 +66,41 @@ States of a run that depend on more than one writer or on settings.
 
 A workflow that finishes after its run was cancelled doesn't change the status.
 
+### Cancelling can be repeated
+
+When stopping fails, the run is still running, so it can be cancelled again. One that has ended can't.
+
+### Cancelled while starting
+
+A cancel stops the workflow, whether that begins just before the run is marked, in between, or only afterwards.
+
 ### Missing settings
 
 The app names the settings that are missing before it starts anything.
+
+## Cleaning up
+
+What a delete or a server that stopped halfway leaves in other services.
+
+### Noted with the delete
+
+Deleting a definition or workspace notes the files of its runs and plugins in the same transaction, so a delete that is rolled back notes nothing.
+
+### Tried again
+
+What fails stays for later with its error and doesn't hold up the rest. What one server has taken, another doesn't see for an hour.
+
+### A run that still writes
+
+A run can write its results after its definition was deleted, so those files are only removed once it must be over.
+
+### Snapshots of a deleted workspace
+
+A build removes only older snapshots that are ready. With its workspace, a half-built one goes too.
+
+### Every day
+
+The daily job ends runs that died, releases credit held by runs that are over, and deletes uploads that never finished. One failure doesn't keep it from the rest.
 
 ## Workspaces
 
@@ -85,6 +121,10 @@ Sandboxes that Vercel no longer lists still count, and one that was running gets
 ### Prices
 
 Started minutes, active CPU and stored gigabytes give the amounts that the price lists do, with the prices of the sandbox's region.
+
+### Expired snapshots cost nothing more
+
+A snapshot that Vercel deleted by itself stops counting from then on, and one that it still has goes on.
 
 ### Spend outlives sandboxes
 
@@ -110,9 +150,13 @@ Without Neon's settings the app runs only on your own machine. Half of the setti
 
 Requests that arrive together still create one user with one workspace. Workspaces without an owner go to the admin and nobody else.
 
+### One account per address
+
+An address moves to the account that signed in with it last, in any case. The migration also works on a database where accounts share one, and then the newest keeps it.
+
 ### Every route asks whose it is
 
-A check of the source: every API route uses the user or their workspace, except for signing in and out and the status. A new route that forgets it fails here.
+A check of the source: every API route uses the user or their workspace, except for signing in and out, the status, and Stripe's webhook, which checks a signature. A new route that forgets it fails here.
 
 ### Own themes
 
@@ -121,6 +165,46 @@ A user's colours win over the preset's, in light and dark apart, and input that 
 ### Themes inside themes
 
 A swatch with another theme than the page resets every variable that it doesn't set itself.
+
+## Credit
+
+Mistakes here take money from people, or let them run for free. [[scripts/fake-stripe.mjs]] stands in for Stripe.
+
+### Off without a key
+
+Without a key for Stripe, runs need no credit, and setting one later doesn't charge for them. A margin that isn't a sensible number is an error.
+
+### Hold, then cost
+
+A run without credit is refused. Otherwise an amount is set aside, and the cost with the margin of that time replaces it once the sandbox has stopped. A run without a sandbox gives all of it back when it ends.
+
+### Charged by the sync
+
+Recording what a sandbox used charges its run, without the workflow having to do it.
+
+### Many runs at once
+
+Eight runs started at the same moment with credit for three: three start.
+
+### Who pays
+
+A build is taken from the workspace's owner also when someone else's run caused it, the shared base from nobody, and nothing from admins.
+
+### Paid once
+
+Coming back from Stripe without paying adds nothing, and neither does an event with a wrong signature or someone else's payment. The webhook twice and the page at the same time add it once.
+
+### Money that goes back
+
+Partial and full refunds, also in the wrong order or before the payment was noticed, and disputes that are lost or won, leave the right balance.
+
+### Test money stays test money
+
+Credit from test mode can't pay for runs once the real key is set.
+
+### Nobody gives themselves credit
+
+Users see only their own credit and payments, and can't add, change or delete any.
 
 ## Courses
 
@@ -280,6 +364,34 @@ Streams are refused in a business and in one's own course. Only an admin of the 
 
 While teaching institutions are off, their class lists and links let nobody in and their cohorts are hidden. Afterwards both work again, and give the runs that come with the course.
 
+## Joining
+
+Getting into a course without a class list, and into the app during the beta.
+
+### Library
+
+Visitors see courses that are published, open and global, without the texts or ids of steps, and no others.
+
+### Invite link
+
+The link works for a closed course and for visitors to look at. A new one ends the old one, and a student who was taken out needs it again.
+
+### Closing a course
+
+Students keep a course that stops being open to everyone. Former members of its organisation don't.
+
+### Cohorts are optional
+
+A course has none until they are turned on. Its own link and those of its cohorts lead to the same page, and each puts people where it belongs.
+
+### Beta places
+
+Places go to people who proved their address, and never to more than there are. Closing takes no access away, and blocking does.
+
+### The beta is for admins
+
+Every route that changes the beta or shows its people asks OpenFGA for an admin first.
+
 ## Live sessions
 
 An instructor and a student with the same work, each request as its own user.
@@ -355,6 +467,10 @@ Drafts are for who teaches and manages them. A published course is for students 
 ### Streams
 
 A tutor has their own stream and a look at its course, and nobody who isn't a member of the organisation is one. The cohort's instructor doesn't change that.
+
+### Invited to a course
+
+Who was invited can take the course without a role there, and only while it is published.
 
 ### Losing a role
 

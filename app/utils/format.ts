@@ -1,4 +1,5 @@
 import type { CohortDates } from "#shared/cohorts";
+import { MICROS } from "#shared/credit";
 import type { RunStatus } from "#shared/runs";
 
 export const formatMs = (ms: number | null | undefined) =>
@@ -40,6 +41,11 @@ const [cents, fine] = [usd(2), usd(4)];
 /** With more decimals below 10 cents, because one run costs about that. */
 export const formatUsd = (amount: number | null | undefined) =>
   amount == null ? "–" : amount > 0 && amount < 0.0001 ? "< $0.0001" : amount > 0 && amount < 0.1 ? fine.format(amount) : cents.format(amount);
+
+/** Rounded down, so that it never shows more than there is. */
+export const formatCredit = (micros: number) => cents.format(Math.floor(micros / (MICROS / 100)) / 100);
+/** With a sign, for what changed it. */
+export const formatChange = (micros: number) => `${micros < 0 ? "−" : micros > 0 ? "+" : ""}${formatUsd(Math.abs(micros) / MICROS)}`;
 
 export const formatLessons = (count: number) => `${count} ${count === 1 ? "lesson" : "lessons"}`;
 export const formatRuns = (count: number) => `${count} ${count === 1 ? "run" : "runs"}`;

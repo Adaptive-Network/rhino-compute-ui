@@ -292,11 +292,3 @@ export async function startWork(stepId: string, learnerId: string) {
   const [work] = await db.select({ id: definitions.id }).from(definitions).where(and(eq(definitions.stepId, stepId), eq(definitions.learnerId, learnerId)));
   return work!.id;
 }
-
-/** The files of all work on these steps. The rows go with their step, but files don't. */
-export async function workFiles(stepIds: string[]) {
-  if (!stepIds.length) return [];
-  const db = await useDb();
-  const rows = await db.select({ id: runs.id, workspaceId: runs.workspaceId }).from(runs).innerJoin(definitions, eq(definitions.id, runs.definitionId)).where(inArray(definitions.stepId, stepIds));
-  return rows.flatMap((run) => [runPath(run, "output.json"), runPath(run, "definition.ghx")]);
-}

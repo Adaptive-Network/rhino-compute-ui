@@ -6,12 +6,15 @@ export default defineEventHandler(async (event) => {
   const body = await readObject(event);
   const { courses } = tables;
   const order = body.order === undefined ? null : toOrder(body.order);
+  if (body.isOpen === false) await keepStudents(id);
   await asUser(event, async (db) => {
+    if (body.hasCohorts === false && (await db.$count(tables.cohorts, eq(tables.cohorts.courseId, id)))) throw conflict("Delete the cohorts of this course first");
     await db.update(courses).set({
       ...(body.title !== undefined && { title: toName(body.title) }),
       ...(body.description !== undefined && { description: toText(body.description, 2000) }),
       ...(body.isPublished !== undefined && { isPublished: toBoolean(body.isPublished) }),
       ...(body.isOpen !== undefined && { isOpen: toBoolean(body.isOpen) }),
+      ...(body.hasCohorts !== undefined && { hasCohorts: toBoolean(body.hasCohorts) }),
       ...(body.dailyRuns !== undefined && { dailyRuns: toDailyRuns(body.dailyRuns) }),
       ...(body.includedRuns !== undefined && { includedRuns: toIncludedRuns(body.includedRuns) }),
       updatedAt: new Date(),

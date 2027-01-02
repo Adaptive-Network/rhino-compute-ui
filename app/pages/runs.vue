@@ -1,5 +1,5 @@
 <script setup lang="ts">
-usePage("Runs");
+usePage("Runs and spend");
 const { data: spend, refresh: refreshSpend } = useFetch("/api/spend", { key: "spend", getCachedData: () => undefined });
 const table = useTemplateRef("table");
 const isRefreshing = ref(false);

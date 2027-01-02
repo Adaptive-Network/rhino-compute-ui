@@ -6,5 +6,5 @@ export default defineEventHandler(async (event) => {
   const body = await readObject(event);
   const email = toEmail(body.email);
   const invitation = await invite(event, uuidParam(event), email, toOrganisationRoles(body.role));
-  return { ...invitation, canSignIn: isAllowed(email) };
+  return { ...invitation, canSignIn: (await whoCanSignIn([email]))(email) };
 });

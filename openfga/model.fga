@@ -50,6 +50,8 @@ type course
     define published: [user:*]
     # Who can join on their own once it is published. Nobody, if students only come through a cohort.
     define audience: [user:*, organisation#member]
+    # Who keeps the course when it isn't open to them, such as who came by its link. They need no role there.
+    define student: [user]
 
     # Whoever loses the role of instructor there loses their courses and cohorts too.
     define instructor_there: instructor from app or can_add_content from organisation
@@ -59,8 +61,8 @@ type course
 
     define can_edit: active_teacher or admin from app or can_manage from organisation
     define can_view: audience or can_edit or can_teach from cohort or has_tutor from cohort or can_join
-    # Taking it: joining, and everything after that. A cohort's students need no role there.
-    define can_join: (audience and student_there) or (student from cohort and published)
+    # Taking it: joining, and everything after that.
+    define can_join: (audience and student_there) or ((student or student from cohort) and published)
 
 # One run of a course, such as a term, with its own students.
 type cohort

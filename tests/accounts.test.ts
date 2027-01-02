@@ -1,8 +1,8 @@
 import { readFileSync, readdirSync } from "node:fs";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeAll, expect, it, vi } from "vitest";
 import { useDb } from "../server/db/index";
-import { workspaces } from "../server/db/schema";
+import { users, workspaces } from "../server/db/schema";
 import type { H3Event } from "h3";
 import { LOCAL_USER, asUser, authSettings, ensureUser, isAllowed, usableWorkspaces } from "../server/utils/access";
 import { toTheme } from "../server/utils/input";
@@ -64,9 +64,32 @@ it("gives each user a workspace once, and the admin what was there before", asyn
   await expect(reachable(guest)).rejects.toThrow("OPENFGA_URL");
 });
 
+// @lat: [[tests#Tests#Accounts#One account per address]]
+it("gives an address to who signed in with it last, also where a database has it twice", async () => {
+  vi.stubEnv("ALLOWED_EMAILS", "*");
+  const db = await useDb();
+  const emailOf = async (id: string) => (await db.select({ email: users.email }).from(users).where(eq(users.id, id)))[0]?.email;
+  await ensureUser({ id: "before", email: "Sam@example.com" });
+  await Promise.all([ensureUser({ id: "after", email: "sam@example.com" }), ensureUser({ id: "after", email: "sam@example.com" })]);
+  expect([await emailOf("before"), await emailOf("after")]).toEqual([null, "sam@example.com"]);
+  await expect(db.update(users).set({ email: "SAM@example.com" }).where(eq(users.id, "before"))).rejects.toThrow();
+
+  // The same migration again, on a database that has duplicates.
+  await db.execute(sql`drop index "users_email_unique"`);
+  await db.insert(users).values([
+    { id: "twice-old", email: "Kim@example.com", createdAt: new Date("2026-01-01") },
+    { id: "twice-new", email: "kim@example.com", createdAt: new Date("2026-01-02") },
+    { id: "nameless", email: null },
+  ]);
+  const migration = readFileSync("server/db/migrations/0018_one_account_per_address.sql", "utf8");
+  await db.transaction(async (tx) => { for (const statement of migration.split("--> statement-breakpoint")) await tx.execute(sql.raw(statement)); });
+  expect([await emailOf("twice-old"), await emailOf("twice-new"), await emailOf("after")]).toEqual([null, "kim@example.com", "sam@example.com"]);
+  await expect(db.insert(users).values({ id: "third", email: "KIM@example.com" })).rejects.toThrow();
+});
+
 // @lat: [[tests#Tests#Accounts#Every route asks whose it is]]
 it("has no route that answers without looking at the user", () => {
-  const open = ["auth/code.post.ts", "auth/sign-in.post.ts", "auth/sign-out.post.ts", "status.get.ts"];
+  const open = ["auth/code.post.ts", "auth/sign-in.post.ts", "auth/sign-out.post.ts", "beta/index.get.ts", "clean-up.get.ts", "join/[code].get.ts", "library/[id].get.ts", "library/index.get.ts", "status.get.ts", "stripe/webhook.post.ts"];
   const routes = readdirSync("server/api", { recursive: true, encoding: "utf8" }).filter((file) => file.endsWith(".ts"));
   const careless = routes.filter((file) => !/(requireUser|ownWorkspace|managedWorkspace|taughtCourse|taughtStep|openStep)\(event/.test(readFileSync(`server/api/${file}`, "utf8")));
   expect(careless.map((file) => file.replaceAll("\\", "/")).sort()).toEqual(open);
