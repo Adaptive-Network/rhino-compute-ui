@@ -7,6 +7,7 @@ export default defineEventHandler(async (event) => {
   const values = {
     id, organisationId, instructorId: user.id, title: toName(body.title), description: toText(body.description ?? "", 2000),
     ...(body.isOpen !== undefined && { isOpen: toBoolean(body.isOpen) }),
+    ...(body.hasCohorts !== undefined && { hasCohorts: toBoolean(body.hasCohorts) }),
     ...(body.dailyRuns !== undefined && { dailyRuns: toDailyRuns(body.dailyRuns) }),
     ...(body.includedRuns !== undefined && { includedRuns: toIncludedRuns(body.includedRuns) }),
   };

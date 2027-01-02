@@ -1,8 +1,9 @@
 <script setup lang="ts">
+import { ConfirmDelete } from "#components";
 import { type CourseItem, isQuiet, lessonsIn } from "#shared/courses";
 
 /** How far each student is, what they used, and links to what they made. */
-const props = defineProps<{ courseId: string; tree: CourseItem[]; dailyRuns: number; cohortId?: string; streamId?: string }>();
+const props = defineProps<{ courseId: string; tree: CourseItem[]; dailyRuns: number; canRemove?: boolean; cohortId?: string; streamId?: string }>();
 const { data: students, error, refresh } = useFetch(`/api/courses/${props.courseId}/students`, { query: { cohortId: props.cohortId, streamId: props.streamId }, key: `students-${props.courseId}-${props.streamId ?? props.cohortId ?? "all"}`, getCachedData: () => undefined });
 // Who is working now changes while an instructor looks.
 const timer = setInterval(() => document.hidden || refresh(), 20_000);
@@ -35,6 +36,17 @@ const detailsOf = (row: { name: string | null; email: string | null; cohort: str
 /** Whether anyone here got runs with the course. */
 const hasQuota = computed(() => !!rows.value?.some((row) => row.includedRuns !== null));
 const open = ref<string | null>(null);
+const toast = useToast();
+const confirm = useOverlay().create(ConfirmDelete);
+async function remove(row: { id: string; name: string | null; email: string | null }) {
+  if (!(await confirm.open({ name: row.name || (row.email ?? "this student"), action: "Remove", description: "They lose the course. Their work and progress come back if they join again. Make a new link if they shouldn't." }).result)) return;
+  try {
+    await $fetch(`/api/courses/${props.courseId}/students`, { method: "DELETE", body: { userId: row.id } });
+  } catch (e) {
+    toast.add({ title: "Couldn't remove them", description: errorText(e), color: "error" });
+  }
+  await refresh();
+}
 const icons = { new: "i-lucide-circle", started: "i-lucide-circle-dot", done: "i-lucide-circle-check" };
 const states = { new: "not started", started: "started", done: "done" };
 </script>
@@ -78,6 +90,7 @@ const states = { new: "not started", started: "started", done: "done" };
                       </dd>
                     </div>
                   </dl>
+                  <UButton v-if="canRemove && !row.cohort" label="Remove from the course" icon="i-lucide-user-minus" size="sm" color="error" variant="ghost" class="mt-3 -ml-2" @click="remove(row)" />
                 </td>
               </tr>
             </template>

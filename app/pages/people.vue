@@ -32,5 +32,6 @@ async function setRole(id: string, role: RoleChoice) {
         </UTooltip>
       </li>
     </ul>
+    <BetaPlaces />
   </div>
 </template>

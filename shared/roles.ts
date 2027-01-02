@@ -45,3 +45,6 @@ export type OrganisationRoleChoice = keyof typeof ORGANISATION_ROLES;
 
 export const organisationRoleOf = (roles: OrganisationRole[]): OrganisationRoleChoice =>
   roles.includes("owner") ? "owner" : roles.includes("admin") ? "admin" : roles.includes("instructor") ? (roles.includes("student") ? "both" : "instructor") : "student";
+
+/** The most people that an admin can let register for the beta. */
+export const MAX_PLACES = 100_000;

@@ -12,9 +12,33 @@ Only the instructor of a course can choose the starting definitions of its steps
 
 ## Joining
 
-Every signed-in student sees published courses with the titles of what is in them, and can join any of them, unless the course is only for [[cohorts]]. A course of an organisation is only there for its members and its cohorts. Steps open after that, as [[server/utils/courses.ts#openStep]] checks.
+A published course is open to anyone, or only to people who are invited. Steps open after joining, as [[server/utils/courses.ts#openStep]] checks.
+
+A course that is open to anyone is in the [[courses#Courses#Library]]. One of an organisation is open to its members instead, who find it under Courses. Every course can also have an [[courses#Courses#Invite link]], and can be taught in [[cohorts]], which an instructor turns on for the courses that need them.
+
+When a course stops being open, whoever can take it at that moment keeps it ([[server/utils/joining.ts#keepStudents]]). That and coming by the link is noted on the enrolment as `isInvited`, which only the server itself can set, and OpenFGA knows them as students of the course. Leaving an organisation ends it for that organisation's courses.
+
+An instructor can take out a student who isn't in a cohort. Their work and progress wait in case they come back.
 
 A course starts as a draft, which only its instructor and admins see. Unpublishing closes it for its students too: their work and progress stay, but they can't open or run anything until it is published again.
+
+## Library
+
+The library lists the published courses of the global organisation that are open to anyone. Visitors see it without an account.
+
+[[server/utils/joining.ts#library]] and [[server/utils/joining.ts#publicCourse]] read as the server itself, because a visitor has no access to ask OpenFGA about. So they name each column that is public: title, description, included runs, and the titles of what is inside. Texts of steps, ids of steps and who teaches it stay out.
+
+## Invite link
+
+A course has one link with a random code, which an instructor makes, replaces or turns off under **Invite**. Whoever has it can join, also if the course isn't open and they aren't in its organisation.
+
+It leads to the same page as the link of a cohort, and [[server/utils/joining.ts#joinByCode]] finds out which of the two it is. A new link ends the old one, and who joined already stays. It works once the course is published.
+
+## Registering
+
+The page of a course, from the library or a link, shows what is in it and asks a visitor for their address. After the emailed code they are registered, signed in and in the course, in one go.
+
+[[app/components/JoinCourse.vue]] does this for both, with the form of the sign-in page. Who may register is decided by [[accounts#Accounts#Who may sign in]], for every page alike.
 
 ## Chapters, lessons and steps
 

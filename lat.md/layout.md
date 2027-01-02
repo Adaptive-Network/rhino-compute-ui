@@ -2,11 +2,13 @@
 
 What surrounds every page after signing in: a sidebar to get around, and a footer that says where you are. The editor has them too.
 
+Visitors only have a bar at the top, [[app/layouts/public.vue]], on the few pages that they can see.
+
 [[app/layouts/default.vue]] puts them together. Pages scroll in the window, so that going back finds the same place. The editor instead fills the room between sidebar and footer and never scrolls the window.
 
 ## Sidebar
 
-The sidebar has the app's pages, the user's courses and their account. It collapses to icons, and the browser remembers that.
+The sidebar has the app's pages, such as the library, the user's courses and their account. It collapses to icons, and the browser remembers that.
 
 Organisations are there for members, whoever was invited, and admins of the app while there can be any besides the global one. A number shows the open invitations. **Credit** is there with the balance once runs need it ([[credit]]).
 

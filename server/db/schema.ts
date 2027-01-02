@@ -1,5 +1,5 @@
 import { type SQL, sql } from "drizzle-orm";
-import { type AnyPgColumn, bigint, bigserial, boolean, customType, doublePrecision, index, integer, jsonb, pgPolicy, pgRole, pgTable, primaryKey, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
+import { type AnyPgColumn, bigint, bigserial, boolean, check, customType, doublePrecision, index, integer, jsonb, pgPolicy, pgRole, pgTable, primaryKey, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
 import type { Instruction } from "@adaptive-network/nodepen-core";
 import { DEFAULT_DAILY_RUNS } from "../../shared/courses.ts";
 import type { CreditKind, PaymentStatus } from "../../shared/credit.ts";
@@ -219,8 +219,12 @@ export const courses = pgTable("courses", {
   description: text().notNull().default(""),
   /** Students only see published courses. */
   isPublished: boolean().notNull().default(false),
-  /** Whether students can join on their own. Otherwise they only come through a cohort. */
+  /** Whether students can join on their own. Outside an organisation, the course is then in the public library. Otherwise they need an invitation. */
   isOpen: boolean().notNull().default(true),
+  /** Of the link that lets people register and join. Without it, there is none. */
+  joinCode: text().unique(),
+  /** Whether it is taught in cohorts. They are extra work that most courses don't need. */
+  hasCohorts: boolean().notNull().default(false),
   /** How many runs a student can start here in a day, because someone pays for each. */
   dailyRuns: integer().notNull().default(DEFAULT_DAILY_RUNS),
   /** How many runs each new student gets with the course, on the spend of its instructor. Without it, students pay for all of theirs. */
@@ -361,6 +365,8 @@ export const enrolments = pgTable("enrolments", {
   userId: text().notNull().references(() => users.id),
   /** The cohort that they take it in, if any. */
   cohortId: uuid().references(() => cohorts.id, { onDelete: "set null" }),
+  /** They keep the course when it isn't open to everyone, because they came by its link or were in it before. Only the server itself sets this. */
+  isInvited: boolean().notNull().default(false),
   /** The same as on the class list, here for the policies. See `syncStreams` in server/utils/cohorts.ts. */
   streamId: uuid().references(() => streams.id, { onDelete: "set null" }),
   /** The runs that they got with the course. Their own copy, so that a change to the course takes nothing away. */
@@ -371,7 +377,7 @@ export const enrolments = pgTable("enrolments", {
   index().on(table.userId),
   index().on(table.cohortId),
   index().on(table.streamId),
-  pgPolicy("own", { for: "all", to: appUser, using: sql`${table.userId} = ${me}`, withCheck: sql`${table.userId} = ${me} and ${table.courseId} in ${allowed("courses_join")} and ${table.cohortId} is null and ${table.streamId} is null and (${table.includedRuns} is null or (${table.courseId}, ${table.includedRuns}) in (select "id", "included_runs" from "courses"))` }),
+  pgPolicy("own", { for: "all", to: appUser, using: sql`${table.userId} = ${me}`, withCheck: sql`${table.userId} = ${me} and ${table.courseId} in ${allowed("courses_join")} and ${table.cohortId} is null and not ${table.isInvited} and ${table.streamId} is null and (${table.includedRuns} is null or (${table.courseId}, ${table.includedRuns}) in (select "id", "included_runs" from "courses"))` }),
   pgPolicy("taught", { for: "select", to: appUser, using: sql`${table.courseId} in ${taughtCourses} or ${table.cohortId} in ${taughtCohorts} or ${table.streamId} in ${taughtStreams}` }),
 ]);
 
@@ -588,3 +594,19 @@ export const creditEntries = pgTable("credit_entries", {
   unique().on(table.paymentId, table.kind),
   readable(sql`${table.userId} = ${me}`),
 ]);
+
+/** The beta, as one row: how many people may register without being in `ALLOWED_EMAILS`. With 0 it is closed. Only for the server itself, like the next table. */
+// @lat: [[accounts#Accounts#Beta]]
+export const beta = pgTable("beta", {
+  id: integer().primaryKey().default(1),
+  places: integer().notNull().default(0),
+}, (table) => [check("one_row", sql`${table.id} = 1`), check("places_positive", sql`${table.places} >= 0`)]).enableRLS();
+
+/** Who registered for the beta, by the address that they proved to be theirs. */
+export const betaPeople = pgTable("beta_people", {
+  /** In lower case. */
+  email: text().primaryKey(),
+  createdAt,
+  /** An admin took their access away, so they can't register again either. They take no place. */
+  isBlocked: boolean().notNull().default(false),
+}).enableRLS();

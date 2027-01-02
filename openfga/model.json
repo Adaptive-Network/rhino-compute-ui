@@ -347,6 +347,9 @@
     "audience": {
      "this": {}
     },
+    "student": {
+     "this": {}
+    },
     "instructor_there": {
      "union": {
       "child": [
@@ -520,13 +523,24 @@
         "intersection": {
          "child": [
           {
-           "tupleToUserset": {
-            "computedUserset": {
-             "relation": "student"
-            },
-            "tupleset": {
-             "relation": "cohort"
-            }
+           "union": {
+            "child": [
+             {
+              "computedUserset": {
+               "relation": "student"
+              }
+             },
+             {
+              "tupleToUserset": {
+               "computedUserset": {
+                "relation": "student"
+               },
+               "tupleset": {
+                "relation": "cohort"
+               }
+              }
+             }
+            ]
            }
           },
           {
@@ -588,6 +602,13 @@
        {
         "type": "organisation",
         "relation": "member"
+       }
+      ]
+     },
+     "student": {
+      "directly_related_user_types": [
+       {
+        "type": "user"
        }
       ]
      },

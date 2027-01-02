@@ -62,7 +62,7 @@ async function remove() {
     await navigateTo("/");
   });
 }
-const tabs = computed(() => [{ label: "Contents", slot: "contents" as const, icon: "i-lucide-list-tree" }, ...(course.value?.isTaught || taught.value.length ? [{ label: "Cohorts", slot: "cohorts" as const, icon: "i-lucide-school" }] : []), { label: "Students", slot: "students" as const, icon: "i-lucide-users" }, { label: "Insights", slot: "insights" as const, icon: "i-lucide-chart-column" }]);
+const tabs = computed(() => [{ label: "Contents", slot: "contents" as const, icon: "i-lucide-list-tree" }, ...((course.value?.isTaught && course.value.hasCohorts) || taught.value.length ? [{ label: "Cohorts", slot: "cohorts" as const, icon: "i-lucide-school" }] : []), { label: "Students", slot: "students" as const, icon: "i-lucide-users" }, { label: "Insights", slot: "insights" as const, icon: "i-lucide-chart-column" }]);
 </script>
 
 <template>
@@ -74,6 +74,7 @@ const tabs = computed(() => [{ label: "Contents", slot: "contents" as const, ico
         <p v-if="course.description" class="whitespace-pre-line text-muted">{{ course.description }}</p>
       </div>
       <div v-if="course.isTaught" class="flex items-center gap-2">
+        <CourseInvite :course="course" @changed="refresh()" />
         <UButton :label="course.isPublished ? 'Unpublish' : 'Publish'" :color="course.isPublished ? 'neutral' : 'primary'" :variant="course.isPublished ? 'outline' : 'solid'" :disabled="isBusy || (!course.isPublished && !steps.length)" @click="put({ isPublished: !course.isPublished })" />
         <UButton icon="i-lucide-pencil" color="neutral" variant="ghost" aria-label="Edit title and description" @click="isEditing = true" />
         <UButton icon="i-lucide-trash-2" color="error" variant="ghost" aria-label="Delete course" @click="remove" />
@@ -101,7 +102,7 @@ const tabs = computed(() => [{ label: "Contents", slot: "contents" as const, ico
       <template #cohorts><CourseCohorts :course-id="id" :cohorts="taught" :can-manage="course.isTaught" /></template>
       <template #students>
         <USelect v-if="cohorts.length" v-model="shown" :items="choices" class="mb-4 w-64" aria-label="Whose students to show" />
-        <CourseStudents :key="shown" :course-id="id" v-bind="group" :tree="tree" :daily-runs="course.dailyRuns" />
+        <CourseStudents :key="shown" :course-id="id" v-bind="group" :tree="tree" :daily-runs="course.dailyRuns" :can-remove="course.isTaught" />
       </template>
       <template #insights>
         <USelect v-if="cohorts.length" v-model="shown" :items="choices" class="mb-4 w-64" aria-label="Whose students to show" />

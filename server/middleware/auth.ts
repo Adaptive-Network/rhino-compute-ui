@@ -2,6 +2,9 @@
 // requests are signed, and the daily clean-up, which checks the secret that Vercel sends along.
 const PUBLIC = ["/api/auth/", "/api/_nuxt_icon/", "/api/stripe/webhook", "/api/clean-up"];
 
+/** These answer visitors too, and know who is asking if they have signed in: see server/utils/joining.ts and beta.ts. */
+const FOR_VISITORS = ["/api/library", "/api/join/", "/api/beta"];
+
 /** Finds out who is asking. Pages and scripts are public, because they hold no data. */
 // @lat: [[architecture#Architecture#Access]]
 export default defineEventHandler(async (event) => {
@@ -20,7 +23,7 @@ export default defineEventHandler(async (event) => {
   else {
     const session = await readSession(event, settings);
     // Neon lets anyone sign up, with addresses that aren't theirs too. So check both here, on every request.
-    if (session?.emailVerified && isAllowed(session.email)) event.context.user = await ensureUser({ id: session.id, email: session.email });
+    if (session?.emailVerified && (await hasAccess(session.email))) event.context.user = await ensureUser({ id: session.id, email: session.email });
   }
-  requireUser(event);
+  if (!FOR_VISITORS.some((path) => event.path.startsWith(path))) requireUser(event);
 });

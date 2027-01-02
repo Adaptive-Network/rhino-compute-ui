@@ -120,6 +120,13 @@
       "when": 1798867802200,
       "tag": "0016_cleanups",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1798872580092,
+      "tag": "0017_course_links",
+      "breakpoints": true
     }
   ]
 }

@@ -360,6 +360,34 @@ Streams are refused in a business and in one's own course. Only an admin of the 
 
 While teaching institutions are off, their class lists and links let nobody in and their cohorts are hidden. Afterwards both work again, and give the runs that come with the course.
 
+## Joining
+
+Getting into a course without a class list, and into the app during the beta.
+
+### Library
+
+Visitors see courses that are published, open and global, without the texts or ids of steps, and no others.
+
+### Invite link
+
+The link works for a closed course and for visitors to look at. A new one ends the old one, and a student who was taken out needs it again.
+
+### Closing a course
+
+Students keep a course that stops being open to everyone. Former members of its organisation don't.
+
+### Cohorts are optional
+
+A course has none until they are turned on. Its own link and those of its cohorts lead to the same page, and each puts people where it belongs.
+
+### Beta places
+
+Places go to people who proved their address, and never to more than there are. Closing takes no access away, and blocking does.
+
+### The beta is for admins
+
+Every route that changes the beta or shows its people asks OpenFGA for an admin first.
+
 ## Live sessions
 
 An instructor and a student with the same work, each request as its own user.
@@ -435,6 +463,10 @@ Drafts are for who teaches and manages them. A published course is for students 
 ### Streams
 
 A tutor has their own stream and a look at its course, and nobody who isn't a member of the organisation is one. The cohort's instructor doesn't change that.
+
+### Invited to a course
+
+Who was invited can take the course without a role there, and only while it is published.
 
 ### Losing a role
 

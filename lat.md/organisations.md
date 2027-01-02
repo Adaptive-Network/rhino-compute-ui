@@ -40,7 +40,7 @@ An admin of the app makes an organisation and is its first owner. Owners and adm
 | Admin | Also manage members, workspaces, plugins and every course |
 | Owner | Also make others owners, and delete the organisation |
 
-An invitation waits in the app until the person with that address signs in and accepts it. No email is sent, and `ALLOWED_EMAILS` still decides who can sign in ([[accounts#Accounts#Who may sign in]]). There is always an owner: the last one can't leave.
+An invitation waits in the app until the person with that address signs in and accepts it. No email is sent, and `ALLOWED_EMAILS` and the beta still decide who can sign in ([[accounts#Accounts#Who may sign in]]). There is always an owner: the last one can't leave.
 
 [[server/utils/organisations.ts]] makes these changes as the owner of the tables, after asking OpenFGA, because users have no grant to change members themselves.
 

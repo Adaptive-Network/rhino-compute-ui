@@ -42,7 +42,7 @@ async function invite() {
     const { canSignIn } = await $fetch<{ canSignIn: boolean }>(`${url}/invitations`, { method: "POST", body: { email: email.value, role: role.value } });
     toast.add(canSignIn
       ? { title: `Invited ${email.value}`, description: "No email is sent. Tell them to sign in and open Organisations.", color: "success" }
-      : { title: "They can't sign in yet", description: `The invitation is ready, but ${email.value} isn't in ALLOWED_EMAILS.`, color: "warning" });
+      : { title: "They can't sign in yet", description: `The invitation is ready, but ${email.value} isn't in ALLOWED_EMAILS and the beta has no places.`, color: "warning" });
     email.value = "";
   });
   isInviting.value = false;

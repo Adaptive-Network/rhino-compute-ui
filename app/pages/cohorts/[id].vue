@@ -55,16 +55,7 @@ const streamChoices = computed(() => [{ value: NONE, label: "No stream" }, ...st
 const setStream = (person: { email: string }, value: string) => attempt("Couldn't change the stream", () => send("/people", "PUT", { email: person.email, streamId: value === NONE ? null : value }));
 
 // ---- The link -------------------------------------------------------------------------------------------
-const link = computed(() => (cohort.value?.joinCode ? `${window.location.origin}/join/${cohort.value.joinCode}` : ""));
 const setLink = (isOn: boolean) => attempt("Couldn't change the link", () => send("/link", "PUT", { isOn }));
-async function copy() {
-  try {
-    await navigator.clipboard.writeText(link.value);
-    toast.add({ title: "Copied the link", color: "success" });
-  } catch {
-    toast.add({ title: "Couldn't copy it", description: "Select the link and copy it yourself.", color: "error" });
-  }
-}
 
 // ---- Instructors ----------------------------------------------------------------------------------------
 const email = ref("");
@@ -95,7 +86,7 @@ const addInstructor = async () => { if (await attempt("Couldn't add them", () =>
         <UButton label="Add students" icon="i-lucide-user-plus" @click="isAdding = true" />
       </div>
       <ClassListForm v-model:open="isAdding" :cohort-id="id" :streams="streams" @saved="refresh()" />
-      <UAlert v-if="blocked" color="warning" variant="subtle" :title="blocked === 1 ? '1 student can\'t sign in yet' : `${blocked} students can't sign in yet`" description="Ask who runs this app to add their addresses, or your school's whole domain, to ALLOWED_EMAILS." />
+      <UAlert v-if="blocked" color="warning" variant="subtle" :title="blocked === 1 ? '1 student can\'t sign in yet' : `${blocked} students can't sign in yet`" description="Ask who runs this app to add their addresses, or your school's whole domain, to ALLOWED_EMAILS, or to open the beta." />
       <ul v-if="people.length" class="node-card divide-y divide-default">
         <li v-for="person in people" :key="person.email" class="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2">
           <div class="w-full min-w-0 sm:w-auto sm:flex-1">
@@ -117,13 +108,7 @@ const addInstructor = async () => { if (await attempt("Couldn't add them", () =>
         <h2 class="text-lg font-semibold text-highlighted">Join link</h2>
         <p class="text-muted">Anyone who has it and can sign in joins this cohort, and is on the class list from then on.</p>
       </div>
-      <div v-if="link" class="flex flex-wrap gap-2">
-        <UInput :model-value="link" readonly class="min-w-56 flex-1" aria-label="Join link" />
-        <UButton label="Copy" icon="i-lucide-copy" @click="copy" />
-        <UButton label="New link" color="neutral" variant="outline" :disabled="isBusy" @click="setLink(true)" />
-        <UButton label="Turn off" color="neutral" variant="ghost" :disabled="isBusy" @click="setLink(false)" />
-      </div>
-      <UButton v-else label="Make a link" icon="i-lucide-link" color="neutral" variant="outline" :disabled="isBusy" @click="setLink(true)" />
+      <JoinLink :code="cohort.joinCode" :disabled="isBusy" @change="setLink" />
     </section>
 
     <section v-if="cohort.canManage || cohort.instructors.length" class="space-y-4">

@@ -5,7 +5,7 @@ import { MAX_DAILY_RUNS, MAX_INCLUDED_RUNS, MAX_INSTRUCTIONS } from "#shared/cou
 import { MAX_COMMENT, MAX_COMMENT_NODES, type Point } from "#shared/live";
 import type { NodePenDocument, NodeTemplate } from "#shared/nodepen";
 import { COLORS, type Colors, MAX_CORNERS, type Theme, isThemeId } from "#shared/themes";
-import { ORGANISATION_ROLES, ORGANISATION_TYPES, type OrganisationRole, type OrganisationType, ROLES, type Role } from "#shared/roles";
+import { ORGANISATION_ROLES, ORGANISATION_TYPES, type OrganisationRole, type OrganisationType, ROLES, type Role, MAX_PLACES } from "#shared/roles";
 import type { ComponentFilter, Package } from "#shared/runs";
 import { SAFE } from "../compute/policy";
 
@@ -165,6 +165,12 @@ export function toIncludedRuns(value: unknown) {
 
 export function toDailyRuns(value: unknown) {
   if (!Number.isInteger(value) || (value as number) < 1 || (value as number) > MAX_DAILY_RUNS) throw invalid(`Runs per day must be between 1 and ${MAX_DAILY_RUNS}`);
+  return value as number;
+}
+
+/** Of the beta. */
+export function toPlaces(value: unknown) {
+  if (!Number.isInteger(value) || (value as number) < 0 || (value as number) > MAX_PLACES) throw invalid(`Places must be between 0 and ${MAX_PLACES}`);
   return value as number;
 }
 

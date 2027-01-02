@@ -56,7 +56,7 @@ To use sandboxes from your own machine, run `vercel env pull .env` and leave `LO
 ## 4. Turn on accounts
 
 1. In the Neon console, open **Settings > Better Auth** and enable it for your branch. Copy its URL to `NEON_AUTH_BASE_URL`.
-2. Keep **Sign-up with Email** on. Codes need it, and `ALLOWED_EMAILS` decides who gets in.
+2. Keep **Sign-up with Email** on. Codes need it, and the app itself decides who gets in.
 3. Under **Domains**, add each address that the app runs on, such as `https://rhino-compute-ui.vercel.app`. Localhost is there already.
 4. Set `NEON_AUTH_COOKIE_SECRET` to the output of `openssl rand -base64 32`, and `ALLOWED_EMAILS` to who may use the app, **yourself first**: the first address gets the workspaces from before there were accounts.
 
@@ -65,6 +65,8 @@ To use sandboxes from your own machine, run `vercel env pull .env` and leave `LO
 | `you@example.com, friend@example.com` | These two |
 | `you@example.com, @example.com` | Everyone at example.com |
 | `you@example.com, *` | Anyone. They can start runs that you pay for |
+
+To let others register by themselves, sign in as the admin and give the **Beta** a number of places under **People**. They register at `/beta` or on the page of a course. 0 closes it. While runs are free for users, each person you let in can spend your money, so start small.
 
 **Check:** you get a code by email, and after signing in you have **My workspace**. Another address gets a workspace of its own and can't see yours.
 
@@ -125,6 +127,7 @@ Every user picks a theme under **Settings**, and sees it everywhere. To add a pr
 3. **Courses > New course**, add chapters, lessons and steps, and drag them into order. Press a step to write its text and choose the **Starting definition**, or press **New** beside it to make one from an empty canvas. The arrow in the editor leads back to the step. Students can use only the components that are in that definition. To leave something for them to work out, press **New** under **Finished version**, which starts from a copy, and complete the script there: students get its components and see how much they have to go, but never see the script itself. To see what a student has differently, open their work from the course and press **Compare**. Run the finished version once to compare results as well.
 4. To show students what to do in the editor, press **Make instructions** on the step. Do it yourself there: each component and wire that you add becomes an instruction, and a pointer demonstrates it to students until they have done it. **Next** does it for them, and what it adds stays. Press **Try them** to go through the list yourself. To show a double click on the canvas in place of a drag from the sidebar, add the component that way, or choose it in the list. Press **Add a click** before you click something that they should click.
 5. Press **Try it** to see the step like a student does, then **Publish** the course.
+6. A course for **Anyone** is in the public **Library** from then on. For a course that isn't for everyone, choose **Only people you invite** in its form. Either way, press **Invite** to get a link that you can send out.
 
 **Check:** sign in as a student in a private window, join the course, open a step and press **Run**. On the course page, the instructor sees the student's progress, runs and spend under **Students** and can open their work. **Insights** has the numbers of the whole course. The pencil beside the title changes how many runs each student gets per day.
 
@@ -136,11 +139,11 @@ Each run counts towards the spend of who started it, which everyone finds under 
 
 ### Run it for a class
 
-1. On the course page, press **Cohorts > New cohort**, and give it a name and, if you like, a first and last day.
+1. Press the pencil beside the course's title and turn on **Teach it in cohorts**. Then press **Cohorts > New cohort** on the course page, and give it a name and, if you like, a first and last day.
 2. Press **Add students** and paste addresses, or open the CSV from your student system. Students find the course after signing in. Or press **Make a link** and share that.
-3. To keep everyone else out, press the pencil beside the course's title and turn off **Students can join on their own**.
+3. To keep everyone else out, press the pencil beside the course's title and choose **Only people you invite**.
 
-**Check:** the class list shows who joined, and who can't sign in yet because `ALLOWED_EMAILS` doesn't have them. For a whole school, add its domain there, such as `@example.edu`.
+**Check:** the class list shows who joined, and who can't sign in yet because `ALLOWED_EMAILS` doesn't have them and the beta has no places. For a whole school, add its domain to the setting, such as `@example.edu`.
 
 > **Worth knowing:** `class_list` is keyed by address and `enrolments` by user, because someone can be on a list before they have an account. The two meet when that person, whose address Neon Auth has checked, presses **Join course**.
 
@@ -238,7 +241,7 @@ On your own machine: `curl -H "authorization: Bearer <secret>" localhost:3000/ap
 | `nodepen-solve gave no result. Did you run pnpm vm:build?` | `pnpm vm:build` |
 | `BASE_IMAGE` can't be found | Images belong to a project. See step 3 |
 | `Invalid origin` when you ask for a code | Add the app's address to Neon Auth's domains. See step 4 |
-| "This address isn't on the list" | Add it to `ALLOWED_EMAILS` and deploy again |
+| "This address isn't on the list" | Give the beta places under **People**, or add the address to `ALLOWED_EMAILS` and deploy again |
 | "Couldn't start the run" with an authorization error locally | `VERCEL_OIDC_TOKEN` expired: `vercel env pull .env` |
 | "Couldn't check your permissions" | OpenFGA can't be reached. Look at the logs of the `openfga` service, or start `pnpm fga` |
 | "Permissions aren't set up yet" | `OPENFGA_URL` is missing. See step 4, and on Vercel step 2 |

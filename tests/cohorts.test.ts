@@ -41,7 +41,7 @@ beforeEach(async () => {
   await db.delete(courses);
   await db.delete(definitions);
   await db.update(users).set({ roles: ["instructor"] }).where(eq(users.id, "tutor"));
-  course = (await db.insert(courses).values({ title: "Course", instructorId: "teacher", isPublished: true, isOpen: false }).returning())[0]!.id;
+  course = (await db.insert(courses).values({ title: "Course", instructorId: "teacher", isPublished: true, isOpen: false, hasCohorts: true }).returning())[0]!.id;
   const [lesson] = await db.insert(lessons).values({ courseId: course, title: "Lesson", position: 0 }).returning();
   step = (await db.insert(steps).values({ lessonId: lesson!.id, title: "Step", position: 0 }).returning())[0]!.id;
   autumn = (await addCohort(by("teacher"), course, { name: "Autumn", ...always })).id;
@@ -214,7 +214,7 @@ it("opens an organisation's course to a cohort without making its students membe
   const db = await useDb();
   const [school] = await db.insert(organisations).values({ name: "School" }).returning();
   await db.insert(members).values({ organisationId: school!.id, userId: "teacher", roles: ["instructor"] });
-  const [inside] = await db.insert(courses).values({ title: "Inside", instructorId: "teacher", organisationId: school!.id, isPublished: true }).returning();
+  const [inside] = await db.insert(courses).values({ title: "Inside", instructorId: "teacher", organisationId: school!.id, isPublished: true, hasCohorts: true }).returning();
   const { id } = await addCohort(by("teacher"), inside!.id, { name: "Guests", ...always });
   // An instructor of the app isn't one of the school.
   await expect(addCohortInstructor(by("teacher"), id, "tutor@example.com")).rejects.toThrow("no instructor with this address");
@@ -358,7 +358,7 @@ it("closes the class list and the link while teaching institutions are off, and 
   const db = await useDb();
   const { id: uni } = await createOrganisation(by("root"), "University", "education");
   await db.insert(members).values({ organisationId: uni, userId: "teacher", roles: ["instructor"] });
-  const [inside] = await db.insert(courses).values({ title: "Inside", instructorId: "teacher", organisationId: uni, isPublished: true, includedRuns: 20 }).returning();
+  const [inside] = await db.insert(courses).values({ title: "Inside", instructorId: "teacher", organisationId: uni, isPublished: true, includedRuns: 20, hasCohorts: true }).returning();
   const { id } = await addCohort(by("teacher"), inside!.id, { name: "Autumn", startsAt: null, endsAt: null });
   await addToClassList(by("teacher"), id, [{ email: "ann@example.com", name: "", stream: "" }]);
   const { joinCode } = await setJoinLink(by("teacher"), id, true);

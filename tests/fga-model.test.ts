@@ -71,6 +71,14 @@ it("lets a course be changed by its instructor and admins, and taken by those it
   expect(await who("can_join", "course:draft")).toEqual([]);
 });
 
+// @lat: [[tests#Tests#Permissions#Invited to a course]]
+it("lets in who was invited, without a role there, once the course is published", async () => {
+  await writeTuples(store, [tuple("app:main", "app", "course:closed"), tuple("stranger", "student", "course:closed"), tuple("stranger", "student", "course:draft"), tuple("user:*", "published", "course:closed")], []);
+  expect(await who("can_join", "course:closed")).toEqual(["stranger"]);
+  expect(await who("can_view", "course:closed")).toEqual(["root", "stranger"]);
+  expect(await may("stranger", "can_join", "course:draft")).toBe(false);
+});
+
 // @lat: [[tests#Tests#Permissions#Streams]]
 it("gives a tutor only their stream, and lets them see its course", async () => {
   await writeTuples(store, [

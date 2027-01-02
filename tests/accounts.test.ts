@@ -66,7 +66,7 @@ it("gives each user a workspace once, and the admin what was there before", asyn
 
 // @lat: [[tests#Tests#Accounts#Every route asks whose it is]]
 it("has no route that answers without looking at the user", () => {
-  const open = ["auth/code.post.ts", "auth/sign-in.post.ts", "auth/sign-out.post.ts", "clean-up.get.ts", "status.get.ts", "stripe/webhook.post.ts"];
+  const open = ["auth/code.post.ts", "auth/sign-in.post.ts", "auth/sign-out.post.ts", "beta/index.get.ts", "clean-up.get.ts", "join/[code].get.ts", "library/[id].get.ts", "library/index.get.ts", "status.get.ts", "stripe/webhook.post.ts"];
   const routes = readdirSync("server/api", { recursive: true, encoding: "utf8" }).filter((file) => file.endsWith(".ts"));
   const careless = routes.filter((file) => !/(requireUser|ownWorkspace|managedWorkspace|taughtCourse|taughtStep|openStep)\(event/.test(readFileSync(`server/api/${file}`, "utf8")));
   expect(careless.map((file) => file.replaceAll("\\", "/")).sort()).toEqual(open);

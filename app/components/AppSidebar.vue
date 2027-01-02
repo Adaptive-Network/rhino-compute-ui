@@ -23,6 +23,7 @@ const items = computed<NavigationMenuItem[]>(() => [
     label: "Courses", icon: "i-lucide-graduation-cap", to: "/", exact: true, defaultOpen: true, value: "courses",
     children: mine.value.length ? mine.value.map((course) => ({ label: course.title, to: `/courses/${course.id}`, active: page.value.courseId === course.id })) : undefined,
   },
+  { label: "Library", icon: "i-lucide-library", to: "/library" },
   { label: "Definitions", icon: "i-lucide-workflow", to: "/definitions", active: route.path.startsWith("/definitions") && !page.value.courseId },
   { label: "Workspaces", icon: "i-lucide-blocks", to: "/workspaces" },
   { label: "Runs", icon: "i-lucide-activity", to: "/runs" },
