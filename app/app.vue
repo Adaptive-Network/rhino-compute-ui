@@ -1,6 +1,6 @@
 <script setup lang="ts">
 useAppTheme();
-useHead({ titleTemplate: (title) => (title ? `${title} · Learn Computational Design` : "Learn Computational Design") });
+useHead({ titleTemplate: (title) => (title ? `${title} · Nodal` : "Nodal") });
 </script>
 
 <template>

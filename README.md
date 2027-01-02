@@ -1,4 +1,4 @@
-# Learn Computational Design
+# Nodal
 
 Courses on computational design, with Grasshopper in the browser. Instructors make courses of chapters, lessons and steps, whose steps have a NodePen editor set up for them, and students work in it and keep track of their progress. Each run is solved by Rhino.Compute in a Vercel Sandbox of its own. Each user signs in with an emailed code and has their own workspaces and theme.
 

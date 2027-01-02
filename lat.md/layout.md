@@ -2,6 +2,8 @@
 
 What surrounds every page after signing in: a sidebar to get around, and a footer that says where you are. The editor has them too.
 
+The app is called Nodal. [[app/components/AppLogo.vue]] is its wordmark, whose N has a node's wire as its diagonal. On small screens only that N shows, which is the tab's icon too. It takes the text color, so it fits every theme. "Rhino Compute" in the app always means McNeel's service.
+
 Visitors only have a bar at the top, [[app/layouts/public.vue]], on the few pages that they can see.
 
 [[app/layouts/default.vue]] puts them together. Pages scroll in the window, so that going back finds the same place. The editor instead fills the room between sidebar and footer and never scrolls the window.
