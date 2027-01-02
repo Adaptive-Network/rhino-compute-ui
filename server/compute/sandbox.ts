@@ -6,6 +6,8 @@ import { BASE_HOSTS, SOLVE_HOSTS, YAK_HOSTS, allow, baseName } from "./policy.ts
 import { vmAssets, vmVersion } from "./vm-assets.gen.ts";
 
 const MINUTE = 60_000;
+/** Counted from when a sandbox last started from the snapshot. A run builds an expired one again. */
+const SNAPSHOT_UNUSED_FOR = 30 * 24 * 60 * MINUTE;
 const VM_SOURCE = "/opt/nodepen-vm";
 const HOME = "/home/solver";
 export const RUN_DIR = `${HOME}/run`;
@@ -53,6 +55,17 @@ export async function findSnapshot(name: string) {
     return snapshot?.status === "created" ? { id: snapshot.snapshotId, sizeBytes: snapshot.sizeBytes } : null;
   } catch (error) {
     if (isMissing(error)) return null;
+    throw error;
+  }
+}
+
+/** Since when a snapshot is gone, or null while Vercel still has it. */
+export async function snapshotGoneAt(id: string) {
+  try {
+    const snapshot = await Snapshot.get({ snapshotId: id });
+    return snapshot.status === "created" ? null : snapshot.updatedAt;
+  } catch (error) {
+    if (isMissing(error)) return new Date();
     throw error;
   }
 }
@@ -136,9 +149,9 @@ async function settled(name: string) {
 
 /** A persistent sandbox: stopping it saves its snapshot. An older one of that name has to be gone. */
 async function createStage(name: string, owner: Owner, networkPolicy: NetworkPolicy, minutes: number, from: { image: string } | { stage: string }) {
-  const options = { name, tags: tagsFor(owner), networkPolicy, timeout: minutes * MINUTE, resources: { vcpus: vcpus() }, persistent: true, keepLastSnapshots: { count: 1 } };
+  const options = { name, tags: tagsFor(owner), networkPolicy, timeout: minutes * MINUTE, resources: { vcpus: vcpus() }, persistent: true, snapshotExpiration: SNAPSHOT_UNUSED_FOR, keepLastSnapshots: { count: 1 } };
   return "image" in from
-    ? Sandbox.create({ ...options, image: from.image, snapshotExpiration: 0 })
+    ? Sandbox.create({ ...options, image: from.image })
     : Sandbox.create({ ...options, source: { type: "snapshot", snapshotId: await snapshotOf(from.stage) } });
 }
 

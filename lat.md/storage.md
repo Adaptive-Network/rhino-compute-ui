@@ -38,6 +38,6 @@ A workspace with a build running is deleted only after that was cancelled, since
 
 Vercel calls `/api/clean-up` once a day, with `CRON_SECRET` as proof. [[server/utils/daily-clean-up.ts#dailyCleanUp]] repairs what no request will come back to.
 
-It ends runs that have been going for longer than any can, and settles those that are over but whose cost isn't known, before Vercel forgets their sandboxes. It deletes uploads that weren't finished within a day, and tries again what couldn't be removed.
+It ends runs that have been going for longer than any can, and settles those that are over but whose cost isn't known, before Vercel forgets their sandboxes. It notes which snapshots have expired, so that their storage stops counting. It deletes uploads that weren't finished within a day, and tries again what couldn't be removed.
 
 Each part goes on when another fails, and the answer is then an error, so that Vercel shows it. Previews only run it when someone asks, because Vercel leaves their schedules off.

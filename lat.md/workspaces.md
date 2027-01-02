@@ -46,7 +46,7 @@ Each workspace shows what its owner has spent in it on Vercel and on Rhino Compu
 
 Vercel does report the CPU time, memory and duration of each, and [[shared/prices.ts#sandboxUsd]] applies its list prices. Sandboxes also have their run as a tag, so a run is charged for a snapshot that it had to build. [[shared/prices.ts#rhinoUsd]] charges every vCPU from the start of Rhino until the sandbox stopped. McNeel bills by core and doesn't define one for virtual machines.
 
-Snapshots cost storage until they are deleted, which only the workspace's total has. The base snapshot is for everyone, so its cost is kept apart and shown next to the total of each user. Blob storage, hosting and any credit of the Vercel plan are left out.
+Snapshots cost storage until they are deleted or expire, which only the workspace's total has. The daily clean-up asks Vercel which have expired. The base snapshot is for everyone, so its cost is kept apart and shown next to the total of each user. Blob storage, hosting and any credit of the Vercel plan are left out.
 
 The amounts are stored with each sandbox, so new prices don't change old numbers, and they stay when a run or workspace is deleted. Deleting a sandbox also removes it from Vercel's list, so [[server/compute/usage.ts#retireSandbox]] reads it a last time first.
 

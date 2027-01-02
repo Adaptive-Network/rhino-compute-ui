@@ -103,6 +103,12 @@ export async function claimImage(name: string, runId: string, workspaceId: strin
   return claimed ? ("mine" as const) : ("busy" as const);
 }
 
+/** Whether a snapshot can be used, without asking to build it. */
+export async function isImageReady(name: string, exists: (name: string) => Promise<unknown> = findSnapshot) {
+  const [row] = await (await useDb()).select().from(images).where(eq(images.name, name));
+  return !!row?.readyAt && !!(await exists(name));
+}
+
 export async function markReady(name: string, runId: string) {
   await (await useDb()).update(images).set({ readyAt: new Date() }).where(and(eq(images.name, name), eq(images.runId, runId)));
 }

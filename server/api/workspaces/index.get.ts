@@ -1,5 +1,5 @@
 import { and, asc, eq, getTableColumns, inArray, isNotNull } from "drizzle-orm";
-import { baseName, imageName } from "../../compute/policy";
+import { imageName } from "../../compute/policy";
 import { computeTarget } from "../../compute/target";
 import { vmVersion } from "../../compute/vm-assets.gen";
 
@@ -27,7 +27,7 @@ export default defineEventHandler(async (event) => {
       canManage: managed.has(workspace.id),
       plugins: own.map(({ id, fileName, size }) => ({ id, fileName, size })),
       // As far as this database knows: a run still checks that the snapshot is there.
-      isSnapshotReady: !isLocal && ready.has(baseName(vmVersion)) && ready.has(image),
+      isSnapshotReady: !isLocal && ready.has(image),
       /** Whether the components are from the packages and plugins that it has now. */
       isLibraryCurrent: libraryImage === (isLocal ? "local" : image),
     };

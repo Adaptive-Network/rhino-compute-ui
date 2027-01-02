@@ -9,7 +9,7 @@ import { baseName, imageName, runName } from "../compute/policy.ts";
 import { toYak } from "../compute/plugin.ts";
 import { settleRuns } from "../compute/credit.ts";
 import * as sandbox from "../compute/sandbox.ts";
-import { beginRun, claimImage, finishRun, loadPlugins, loadRun, markReady, readPlugin, releaseImages, removeOldImages, saveLibrary, templatesOf } from "../compute/store.ts";
+import { beginRun, claimImage, finishRun, isImageReady, loadPlugins, loadRun, markReady, readPlugin, releaseImages, removeOldImages, saveLibrary, templatesOf } from "../compute/store.ts";
 import { computeTarget } from "../compute/target.ts";
 import { putFile, runPath } from "../compute/files.ts";
 import { recordRhinoStart, recordSnapshot, retireSandbox, syncSandboxes } from "../compute/usage.ts";
@@ -94,6 +94,8 @@ async function endSteps(runId: string, plan: Plan | null) {
 // ---- Snapshots: the base, then the workspace's packages on top -----------------------------------------
 
 async function ensureImage(runId: string, plan: Plan) {
+  // A workspace's snapshot holds everything, so its base may have expired since.
+  if (plan.image !== plan.base && (await isReadyStep(plan.image))) return;
   await ensureStage(runId, plan.base, null, "base", async () => {
     const command = await startBaseStep(plan.base, runId);
     const exitCode = await follow(plan.base, command, [{ path: sandbox.LOGS.install, source: "install", offset: 0 }]);
@@ -177,6 +179,11 @@ async function planStep(runId: string): Promise<Plan | null> {
     image: imageName(vmVersion, { ...workspace, plugins }),
     box: runName(runId),
   };
+}
+
+async function isReadyStep(name: string) {
+  "use step";
+  return isImageReady(name);
 }
 
 async function claimStep(name: string, runId: string, workspaceId: string | null, hasWaited: boolean) {

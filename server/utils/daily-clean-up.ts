@@ -4,9 +4,9 @@ import { cleanUp } from "../compute/cleanup";
 import { settleRuns } from "../compute/credit";
 import { runName } from "../compute/policy";
 import { computeTarget } from "../compute/target";
-import { recordSandbox } from "../compute/usage";
+import { recordExpired, recordSandbox } from "../compute/usage";
 import { useDb } from "../db/index";
-import { creditEntries, plugins, runs, sandboxes } from "../db/schema";
+import { creditEntries, plugins, runs, sandboxes, snapshots } from "../db/schema";
 import { type ActiveRun, endRun } from "./end-run";
 
 /** More than a run can take, with its snapshots to build first. The trigger of `runs` counts on it too. */
@@ -17,15 +17,16 @@ const UPLOAD_GIVEN_UP_AFTER = sql`now() - interval '1 day'`;
 /** Each takes a few requests to Vercel, so the rest waits for the next day. In any order, so none waits forever. */
 const MOST = 200;
 
-type Work = { end: (run: ActiveRun) => Promise<unknown>; record: (sandbox: string) => Promise<unknown>; remove: () => Promise<number> };
+type Work = { end: (run: ActiveRun) => Promise<unknown>; record: (sandbox: string) => Promise<unknown>; expire: (snapshot: string) => Promise<unknown>; remove: () => Promise<number> };
 const work: Work = {
   end: (run) => endRun(run, { status: "failed", error: "This run stopped halfway. Start it again" }),
   record: (sandbox) => recordSandbox(sandbox),
+  expire: (snapshot) => recordExpired(snapshot),
   remove: () => cleanUp(),
 };
 
 // @lat: [[storage#Storage#Cleaning up#Every day]]
-export async function dailyCleanUp({ end, record, remove }: Work = work) {
+export async function dailyCleanUp({ end, record, expire, remove }: Work = work) {
   const db = await useDb();
   const failed: string[] = [];
   const attempt = async (what: string, run: () => Promise<unknown>) => {
@@ -57,6 +58,11 @@ export async function dailyCleanUp({ end, record, remove }: Work = work) {
       await settleRuns([id], true);
     });
   }
+
+  const stored = computeTarget() === "vercel"
+    ? await db.select({ id: snapshots.id }).from(snapshots).where(isNull(snapshots.removedAt)).orderBy(sql`random()`).limit(MOST)
+    : [];
+  for (const { id } of stored) await attempt(`check snapshot ${id}`, () => expire(id));
 
   let givenUpUploads = 0;
   await attempt("delete unfinished uploads", async () => {

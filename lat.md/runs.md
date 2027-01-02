@@ -42,6 +42,8 @@ Installing Rhino takes minutes, so runs start from snapshots: one base, and one 
 
 Names contain a hash of `vm/`, the packages and the uploaded files ([[server/compute/policy.ts#imageName]]), so a change leads to a new snapshot without a version number. A successful build deletes the workspace's older snapshots.
 
+Vercel deletes a snapshot that nothing has started from for 30 days, so a base that a new `vm/` replaced goes by itself. A workspace's snapshot holds all of its base, so runs there go on when the base has expired. Whatever is missing is built again, which takes the next run a few minutes.
+
 ### One builder at a time
 
 Runs that need the same missing snapshot must not build it twice. The first claims its name in the database, and the others wait until it is ready.

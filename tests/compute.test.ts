@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { baseName, imageName } from "../server/compute/policy";
-import { claimImage, finishRun, markReady, releaseImages } from "../server/compute/store";
+import { claimImage, finishRun, isImageReady, markReady, releaseImages } from "../server/compute/store";
 import { missingSettings } from "../server/compute/target";
 import { useDb } from "../server/db/index";
 import { images, runs, workspaces } from "../server/db/schema";
@@ -37,6 +37,17 @@ describe("building snapshots", () => {
     expect(await claimImage("one", first, null, gone)).toBe("mine"); // A retried step still owns it.
     await markReady("one", first);
     expect(await claimImage("one", second, null, exists)).toBe("ready");
+  });
+
+  // @lat: [[tests#Tests#Snapshots#Used without its base]]
+  it("knows whether a snapshot can be used, without claiming it", async () => {
+    const run = randomUUID();
+    expect(await isImageReady("own", exists)).toBe(false);
+    await claimImage("own", run, "ws", gone);
+    expect(await isImageReady("own", exists)).toBe(false);
+    await markReady("own", run);
+    expect(await isImageReady("own", exists)).toBe(true);
+    expect(await isImageReady("own", gone)).toBe(false);
   });
 
   // @lat: [[tests#Tests#Snapshots#Lost snapshots are rebuilt]]

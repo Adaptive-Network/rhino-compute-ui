@@ -46,6 +46,10 @@ The order of the packages doesn't matter, but another version, plugin or workspa
 
 When two runs claim the same missing snapshot, one gets it and the other waits.
 
+### Used without its base
+
+A workspace's snapshot counts as ready only when it was finished and Vercel still has it. Asking claims nothing.
+
 ### Lost snapshots are rebuilt
 
 A snapshot that the database calls ready but Vercel no longer has is claimed again.
@@ -117,6 +121,10 @@ Sandboxes that Vercel no longer lists still count, and one that was running gets
 ### Prices
 
 Started minutes, active CPU and stored gigabytes give the amounts that the price lists do, with the prices of the sandbox's region.
+
+### Expired snapshots cost nothing more
+
+A snapshot that Vercel deleted by itself stops counting from then on, and one that it still has goes on.
 
 ### Spend outlives sandboxes
 

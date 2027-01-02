@@ -6,7 +6,7 @@ import { type Db, useDb } from "../db/index.ts";
 import { definitions, rhinoStarts, runs, sandboxes, snapshots, workspaces } from "../db/schema.ts";
 import { settleRuns } from "./credit.ts";
 import { folderSize, workspaceFolder } from "./files.ts";
-import { type SandboxRecord, endSandbox, findSnapshot, listSandboxes, removeSandbox } from "./sandbox.ts";
+import { type SandboxRecord, endSandbox, findSnapshot, listSandboxes, removeSandbox, snapshotGoneAt } from "./sandbox.ts";
 import { computeTarget } from "./target.ts";
 
 type List = (workspaceId: string) => AsyncIterable<SandboxRecord>;
@@ -62,6 +62,13 @@ export async function recordRhinoStart(sandbox: string) {
 export async function recordSnapshot(sandbox: string, workspaceId: string, find: typeof findSnapshot = findSnapshot) {
   const snapshot = await find(sandbox);
   if (snapshot) await (await useDb()).insert(snapshots).values({ ...snapshot, sandbox, workspaceId }).onConflictDoNothing();
+}
+
+/** Snapshots also expire by themselves. This stops counting their storage. */
+// @lat: [[workspaces#Workspaces#Spend]]
+export async function recordExpired(id: string, goneAt: typeof snapshotGoneAt = snapshotGoneAt) {
+  const removedAt = await goneAt(id);
+  if (removedAt) await (await useDb()).update(snapshots).set({ removedAt }).where(and(eq(snapshots.id, id), isNull(snapshots.removedAt)));
 }
 
 type Remover = { end: typeof endSandbox; remove: typeof removeSandbox; list: List };

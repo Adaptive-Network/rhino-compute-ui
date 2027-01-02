@@ -139,6 +139,7 @@ it("ends dead runs, releases their credit and deletes unfinished uploads, whatev
   const result = await dailyCleanUp({
     end: (run) => endRun(run, { status: "failed", error: "stopped" }, async () => { if (run.id === stuck.id) throw new Error("offline"); }),
     record: async () => {},
+    expire: async () => {},
     remove: () => cleanUp(),
   });
   expect(result).toEqual({ endedRuns: 1, settledRuns: 2, givenUpUploads: 1, failed: [`end run ${stuck.id}`] });
