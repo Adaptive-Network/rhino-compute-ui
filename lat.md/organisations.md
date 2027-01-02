@@ -6,15 +6,28 @@ An organisation is a school or office whose members share workspaces and courses
 
 Members, workspaces and courses. A workspace or course belongs to an organisation or to one person, which is chosen when it is made and doesn't change after that.
 
-Someone can be in several organisations, with other roles in each. Their own workspace and the app's public courses are apart from all of them. An organisation that still has courses or workspaces can't be deleted, so nobody loses the work of others by accident.
+Someone can be in several organisations, with other roles in each. Their own workspace is apart from all of them. An organisation that still has courses or workspaces can't be deleted, so nobody loses the work of others by accident.
 
-## Type
+## Kinds
 
-An organisation is general or educational ([[shared/roles.ts#ORGANISATION_TYPES]]). Only an educational one, such as a university, has streams with tutors in its cohorts ([[cohorts#Cohorts#Streams]]).
+There are three: the global organisation, teaching institutions and businesses. Everyone is in the global one, where anyone can make courses and join them.
 
-Admins of the app choose it, because it decides what an organisation can use. It can't go back to general while there are streams, so that no tutor loses students unnoticed.
+The global one is the app itself and not a row ([[shared/roles.ts#GLOBAL_ORGANISATION]]). A course without an organisation is in it, and its roles are those that [[shared/roles.ts#FIRST_ROLES]] gives to new people ([[accounts#Accounts#Roles]]). So nobody has to be added to it, and OpenFGA knows it as `app:main`.
 
-It is a column of our own table, and not a setting of whoever handles sign-in.
+The others have members of their own, and nobody else sees their courses ([[shared/roles.ts#ORGANISATION_TYPES]]):
+
+- **A teaching institution**, such as a university, runs courses with streams and tutors in its cohorts ([[cohorts#Cohorts#Streams]]).
+- **A business** teaches its staff Grasshopper and its own processes. Its plugins are in its shared workspaces ([[organisations#Organisations#What one holds]]). It has no streams.
+
+Admins of the app choose the kind, because it decides what an organisation can use. An institution can't become a business while there are streams, so that no tutor loses students unnoticed. The kind is a column of our own table, and not a setting of whoever handles sign-in.
+
+## Switched off
+
+`ORGANISATION_KINDS` names the kinds that are on: `education`, `business` or both. Without it only the global organisation is there, and nobody can make another.
+
+What belongs to a kind that is off is hidden from everyone, admins included, and nothing is deleted. It is back once the kind is on again.
+
+[[server/utils/access.ts#accessOf]] leaves it out of the lists of what a user can reach, so no route and no policy lets it through. Invitations, class lists and join links are looked up before someone is in, so those ask [[server/utils/access.ts#isSwitchedOn]] themselves.
 
 ## Members
 
@@ -39,9 +52,17 @@ An invitation waits in the app until the person with that address signs in and a
 
 Chapters, lessons, steps, definitions and runs aren't in OpenFGA. They follow their course or workspace, which the database knows already. That a student joined is a row too: OpenFGA says who may join.
 
-An answer is never kept for the next request, so losing a role works at once. OpenFGA lists at most 1000 things of a kind for one person.
+OpenFGA lists at most 1000 things of a kind for one person.
 
 Without accounts there is one user, who may do everything, and no OpenFGA is needed.
+
+## At once
+
+Once a change is saved, the next request of anyone, on any server, goes by it. No answer is kept for a later request, and the questions ask OpenFGA to skip its own caches too.
+
+A request that lasts, such as a slow upload, asks again when what it was told is older than two seconds. The events of a run do the same before sending more ([[server/utils/access.ts#stillFinds]]). Live sessions need nothing extra, because each round is a request of its own.
+
+A run that has started goes on after its user loses access. They can't see its result any more, and it counts as any other run.
 
 ## Keeping OpenFGA in step
 
@@ -49,7 +70,7 @@ Postgres is where roles, members and owners are stored. OpenFGA has a copy of th
 
 Triggers therefore note each change in `fga_changes`, in the same transaction. [[server/fga/sync.ts#syncedStore]] sends what is there before the next question, in order and one sender at a time. Sending something twice does no harm. If OpenFGA can't be reached, requests get a 503 instead of an old answer, and the changes wait.
 
-The model is found by a hash of its content in `fga_models`. A new version gets a store of its own, filled by the function `fga_resend` from the tables, while an older deployment goes on with the old one. Deleting the rows of `fga_models` does the same for an OpenFGA that lost its data.
+The model is found by a hash of its content in `fga_models`. A new version adds its model to the same store, and everything is sent again by the function `fga_resend`, in front of changes that are waiting, so that it can't bring back what was just removed. An older deployment goes on with its own model. Deleting the rows of `fga_models` does the same for an OpenFGA that lost its data.
 
 After a change to `openfga/model.fga`, `pnpm fga:model` writes the JSON that the server sends. A new kind of relation also needs a line in the function `fga_tuples`, in a migration.
 

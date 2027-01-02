@@ -3,7 +3,8 @@ model
 
 type user
 
-# The app itself. There is one, `app:main`, and these are the roles that an admin gives under People.
+# The app itself, which is the global organisation that everyone is in. There is one, `app:main`. Everyone starts as
+# student and instructor, and an admin can change that under People.
 type app
   relations
     define admin: [user]
@@ -74,7 +75,7 @@ type cohort
     define has_tutor: can_teach from stream
     define member_there: member_there from course
 
-# A group of a cohort's students with one tutor. Only educational organisations have them.
+# A group of a cohort's students with one tutor. Only teaching institutions have them.
 type stream
   relations
     define cohort: [cohort]

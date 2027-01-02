@@ -26,7 +26,7 @@ The first address in `ALLOWED_EMAILS` is the admin. Workspaces from before there
 
 ## Roles
 
-Everyone starts as a student. An admin can make them an instructor, both, or an admin under People. [[shared/roles.ts#ROLES]] has the combinations that exist.
+Everyone starts as a student and an instructor, because anyone can teach in the global organisation ([[organisations#Organisations#Kinds]]). An admin can take one of those away or make them an admin under People. [[shared/roles.ts#ROLES]] has the combinations that exist.
 
 The first address in `ALLOWED_EMAILS` is always an admin, so there is always someone who can change roles. These roles are for the app itself; an organisation gives its own ([[organisations#Organisations#Members]]). Roles are read on every request, which makes a change work at once.
 

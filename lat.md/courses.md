@@ -64,7 +64,7 @@ The order can change. When a wire ends up before the component that it goes to, 
 
 Opening a step with an editor gives the student their own copy of the starting definition, made once by [[server/utils/courses.ts#startWork]]. It opens on the same page as any definition, with the step beside it.
 
-Work is a definition with a step and a learner. It is in the workspace of the instructor, so it runs with the right plugins. The student pays for its runs, see [[workspaces#Workspaces#Who pays]]. When the step or its starting definition moves to another workspace, [[server/utils/courses.ts#moveWork]] moves the work too. It can only move within the same organisation, and not by someone who doesn't teach the course ([[server/utils/courses.ts#usesOf]]).
+Work is a definition with a step and a learner. It is in the workspace of the instructor, so it runs with the right plugins. Who pays for its runs is up to the course ([[courses#Courses#Who pays for runs]]). When the step or its starting definition moves to another workspace, [[server/utils/courses.ts#moveWork]] moves the work too. It can only move within the same organisation, and not by someone who doesn't teach the course ([[server/utils/courses.ts#usesOf]]).
 
 Only the student can change or run their work. The instructor can open it to look and comment ([[live]]), and so can those of the student's cohort ([[cohorts#Cohorts#Who teaches one]]) and the tutor of their stream ([[cohorts#Cohorts#Streams]]). Colleagues who share the workspace can't. It isn't among anyone's own definitions, since it belongs with the course. Instructors can try their own step the same way, without being counted as a student.
 
@@ -131,6 +131,16 @@ Each student can start a number of runs per day in a course, 50 unless the instr
 [[server/utils/courses.ts#checkDailyRuns]] counts and refuses in the transaction that adds the run, under a lock, so that several at once can't pass it. Failed runs count, as they used compute too, but not one that never started. Days are in UTC, and the page shows the reset in the student's own time.
 
 The limit is only for students of the course. Its instructor isn't held to it, and neither is what a student runs in their own workspaces.
+
+## Who pays for runs
+
+Students pay for their own runs, unless the instructor lets some come with the course. Each student then has a number of runs on the instructor's spend, and pays for the ones after that.
+
+A student gets their own copy of that number on joining, so a later change to the course takes nothing from them. It is for the whole course, while the limit per day still holds for all runs.
+
+[[server/utils/courses.ts#payerOf]] decides in the transaction that adds the run, under the lock of [[server/utils/courses.ts#checkDailyRuns]], and writes the instructor on the run as its payer. `app_user` can't change that afterwards, and a policy allows no other payer. The same runs count as for a day: failed ones too, but not one that never started.
+
+Students see how many are left on the course page and in the footer. Under **Students** the instructor sees how many each used, and in the insights what those cost.
 
 ## Active time
 

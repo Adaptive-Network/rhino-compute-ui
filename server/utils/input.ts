@@ -1,7 +1,7 @@
 import type { H3Event } from "h3";
 import type { Instruction } from "@adaptive-network/nodepen-core";
 import { type Classmate, MAX_CLASS, MAX_NAME } from "#shared/class-list";
-import { MAX_DAILY_RUNS, MAX_INSTRUCTIONS } from "#shared/courses";
+import { MAX_DAILY_RUNS, MAX_INCLUDED_RUNS, MAX_INSTRUCTIONS } from "#shared/courses";
 import { MAX_COMMENT, MAX_COMMENT_NODES, type Point } from "#shared/live";
 import type { NodePenDocument, NodeTemplate } from "#shared/nodepen";
 import { COLORS, type Colors, MAX_CORNERS, type Theme, isThemeId } from "#shared/themes";
@@ -154,6 +154,12 @@ export function toClassmates(value: unknown): (Classmate & { streamId: string | 
     return { email: toEmail(item.email), name: toText(item.name ?? "", MAX_NAME).trim(), streamId: item.streamId ? toUuid(item.streamId, "The stream") : null };
   });
   return [...new Map(people.map((person) => [person.email, person])).values()];
+}
+
+/** Null when students pay for their own runs. */
+export function toIncludedRuns(value: unknown) {
+  if (value !== null && (!Number.isInteger(value) || (value as number) < 1 || (value as number) > MAX_INCLUDED_RUNS)) throw invalid(`Runs that come with a course must be between 1 and ${MAX_INCLUDED_RUNS}`);
+  return value as number | null;
 }
 
 export function toDailyRuns(value: unknown) {

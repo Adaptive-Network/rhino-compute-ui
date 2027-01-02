@@ -6,7 +6,7 @@ const id = useRoute().params.id as string;
 const url = `/api/organisations/${id}` as string;
 const toast = useToast();
 const confirm = useOverlay().create(ConfirmDelete);
-const { refresh: refreshList } = useOrganisations();
+const { types, refresh: refreshList } = useOrganisations();
 const { data: organisation, error, refresh } = await useFetch(`/api/organisations/${id}`, { key: `organisation-${id}`, getCachedData: () => undefined });
 if (!organisation.value) throw createError({ statusCode: error.value?.status ?? 404, statusMessage: error.value ? errorText(error.value) : "Organisation not found", fatal: true });
 usePage(() => ({ title: organisation.value?.name ?? "Organisation", parent: { label: "Organisations", to: "/organisations" } }));
@@ -49,7 +49,6 @@ async function invite() {
 }
 const withdraw = (invitation: string) => attempt("Couldn't take it back", () => $fetch<unknown>(`/api/invitations/${invitation}` as string, { method: "DELETE" }));
 
-const types = Object.entries(ORGANISATION_TYPES).map(([value, rest]) => ({ value: value as OrganisationType, ...rest }));
 const setType = (type: OrganisationType) => attempt("Couldn't change the type", () => $fetch<unknown>(url, { method: "PUT", body: { type } }));
 
 const isRenaming = ref(false);
@@ -76,7 +75,7 @@ async function leaveFor(action: "Leave" | "Delete") {
   <div v-if="organisation" class="space-y-10">
     <header class="flex flex-wrap items-center gap-2">
       <div class="mr-auto">
-        <h1 class="flex items-center gap-3 text-2xl font-semibold text-highlighted">{{ organisation.name }} <UBadge v-if="organisation.type === 'education'" :label="ORGANISATION_TYPES.education.label" color="neutral" variant="subtle" /></h1>
+        <h1 class="flex items-center gap-3 text-2xl font-semibold text-highlighted">{{ organisation.name }} <UBadge :label="ORGANISATION_TYPES[organisation.type].label" color="neutral" variant="subtle" /></h1>
         <p class="text-muted">{{ organisation.role ? `You are ${/^[aeiou]/i.test(organisation.role) ? "an" : "a"} ${ORGANISATION_ROLES[organisation.role].label.toLowerCase()} here` : "You aren't a member, but manage it as an admin of the app" }}</p>
       </div>
       <UButton v-if="organisation.canManage" label="Rename" icon="i-lucide-pencil" color="neutral" variant="ghost" @click="((name = organisation.name), (isRenaming = true))" />

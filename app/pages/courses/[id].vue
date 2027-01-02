@@ -29,6 +29,14 @@ const choices = computed(() => [...(course.value?.isTaught ? [{ value: ALL, labe
 ])]);
 const shown = ref(choices.value[0]?.value ?? ALL);
 const group = computed(() => (shown.value === ALL ? {} : choices.value.some((choice) => "isStream" in choice && choice.value === shown.value) ? { streamId: shown.value } : { cohortId: shown.value }));
+/** Who pays for a student's runs, if that isn't simply the student. */
+const runsText = computed(() => {
+  const { quota, includedRuns, isEnrolled } = course.value!;
+  if (isStaff.value) return "";
+  if (!isEnrolled) return includedRuns === null ? "" : `${formatRuns(includedRuns)} included. After those, you pay for your own.`;
+  if (!quota) return "";
+  return quota.used < quota.runs ? `${quota.runs - quota.used} of ${quota.runs} included runs left. After those, you pay for your own.` : `You have used the ${formatRuns(quota.runs)} that came with this course, so you pay for your own now.`;
+});
 const isEditing = ref(false);
 const isBusy = ref(false);
 
@@ -70,7 +78,7 @@ const tabs = computed(() => [{ label: "Contents", slot: "contents" as const, ico
         <UButton icon="i-lucide-pencil" color="neutral" variant="ghost" aria-label="Edit title and description" @click="isEditing = true" />
         <UButton icon="i-lucide-trash-2" color="error" variant="ghost" aria-label="Delete course" @click="remove" />
       </div>
-      <UButton v-if="!course.isEnrolled && course.canJoin" label="Join course" size="lg" :loading="isBusy" @click="join" />
+      <UButton v-if="!course.isEnrolled && course.canJoin && !isStaff" label="Join course" size="lg" :loading="isBusy" @click="join" />
       <UButton v-else-if="course.isEnrolled && next && canOpen" :to="`/steps/${next.id}`" :label="doneCount === steps.length ? 'Look again' : doneCount || next.state === 'started' ? 'Continue' : 'Start'" trailing-icon="i-lucide-arrow-right" size="lg" />
     </div>
     <CourseForm v-if="course.isTaught" v-model:open="isEditing" :course="course" @saved="refresh()" />
@@ -83,6 +91,7 @@ const tabs = computed(() => [{ label: "Contents", slot: "contents" as const, ico
       <p>{{ doneCount }} of {{ formatSteps(steps.length) }} done</p>
       <UProgress :model-value="doneCount" :max="steps.length" aria-label="Your progress" />
     </div>
+    <p v-if="runsText" class="text-sm text-muted">{{ runsText }}</p>
 
     <UTabs v-if="isStaff" :items="tabs" variant="link" color="primary" :ui="{ content: 'pt-4' }">
       <template #contents>

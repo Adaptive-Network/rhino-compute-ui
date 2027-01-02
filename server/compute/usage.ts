@@ -1,6 +1,5 @@
 // What a workspace has used and spent. Sandboxes carry their workspace and run as tags, so Vercel's list can be split.
-import { and, count, eq, inArray, isNotNull, isNull, max, min, notInArray, or, sql } from "drizzle-orm";
-import type { AnyPgColumn } from "drizzle-orm/pg-core";
+import { type SQL, and, count, eq, inArray, isNotNull, isNull, max, min, notInArray, or, sql } from "drizzle-orm";
 import { rhinoUsd, sandboxUsd, snapshotUsd } from "../../shared/prices.ts";
 import type { Spend, WorkspaceUsage } from "../../shared/runs.ts";
 import { type Db, useDb } from "../db/index.ts";
@@ -79,8 +78,8 @@ export async function retireSandbox(name: string, { end, remove, list }: Remover
   await db.delete(rhinoStarts).where(eq(rhinoStarts.sandbox, name));
 }
 
-/** Of what was used in a workspace, the part that this user pays: their own runs, and the builds of what they own. */
-const paidBy = (userId: string | null, isOwner: boolean, payer: AnyPgColumn = sandboxes.userId) => or(userId ? eq(payer, userId) : undefined, isOwner ? isNull(payer) : undefined);
+/** Of what was used in a workspace, the part that this user pays: their own runs, those that came with their courses, and the builds of what they own. */
+const paidBy = (userId: string | null, isOwner: boolean, payer: SQL = sql`${sandboxes.userId}`) => or(userId ? eq(payer, userId) : undefined, isOwner ? isNull(payer) : undefined);
 const sum = (column: unknown) => sql`coalesce(sum(${column}), 0)`.mapWith(Number);
 
 /** What a user has spent in each of these workspaces, which may be deleted ones, or `SHARED`. With the `database` of `asUser`, its policies leave builds and storage only to who owns the workspace. */
@@ -120,7 +119,7 @@ export async function usageOf(workspaceId: string, userId: string | null, listed
   const [[used], [saved], storageBytes, spend] = await Promise.all([
     isVercel
       ? db.select({ count: count(), averageMs: average(sandboxes.durationMs) }).from(sandboxes).where(and(eq(sandboxes.workspaceId, workspaceId), paidBy(userId, isOwner)))
-      : db.select({ count: count(), averageMs: average(sql`(${runs.timings}->>'totalMs')::numeric`) }).from(runs).where(and(eq(runs.workspaceId, workspaceId), isNotNull(runs.finishedAt), paidBy(userId, isOwner, runs.userId))),
+      : db.select({ count: count(), averageMs: average(sql`(${runs.timings}->>'totalMs')::numeric`) }).from(runs).where(and(eq(runs.workspaceId, workspaceId), isNotNull(runs.finishedAt), paidBy(userId, isOwner, sql`coalesce(${runs.payerId}, ${runs.userId})`))),
     db.select({ count: count() }).from(definitions).where(and(eq(definitions.workspaceId, workspaceId), isNull(definitions.learnerId))),
     folderSize(workspaceFolder(workspaceId)),
     spendByWorkspace([workspaceId], userId, undefined, isOwner),

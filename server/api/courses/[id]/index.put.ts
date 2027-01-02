@@ -13,6 +13,7 @@ export default defineEventHandler(async (event) => {
       ...(body.isPublished !== undefined && { isPublished: toBoolean(body.isPublished) }),
       ...(body.isOpen !== undefined && { isOpen: toBoolean(body.isOpen) }),
       ...(body.dailyRuns !== undefined && { dailyRuns: toDailyRuns(body.dailyRuns) }),
+      ...(body.includedRuns !== undefined && { includedRuns: toIncludedRuns(body.includedRuns) }),
       updatedAt: new Date(),
     }).where(and(eq(courses.id, id), taughtBy(requireUser(event))));
     if (order) await saveOrder(db, id, order);

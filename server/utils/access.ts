@@ -1,5 +1,5 @@
 // Who is asking, and what is theirs. Definitions, runs and plugins belong to whoever owns their workspace.
-import { and, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
+import { type SQLWrapper, and, eq, inArray, isNotNull, isNull, not, or, sql } from "drizzle-orm";
 import type { H3Event } from "h3";
 import type { AnyPgColumn, PgTable } from "drizzle-orm/pg-core";
 import { type Db, useDb } from "../db/index";
@@ -7,12 +7,17 @@ import { type AccessList, appUser, cohorts, courses, definitions, organisations,
 import { defaultTemplates } from "../db/templates";
 import { check, fgaUrl, listObjects } from "../fga/client";
 import { syncedStore } from "../fga/sync";
-import type { Role } from "../../shared/roles";
+import { ORGANISATION_TYPES, type OrganisationType, type Role } from "../../shared/roles";
 
 type Account = { id: string; email: string | null };
 export type User = Account & { roles: Role[] };
 declare module "h3" {
-  interface H3EventContext { user?: User; access?: Promise<Access> }
+  interface H3EventContext {
+    user?: User;
+    access?: Promise<Access>;
+    /** When the roles in `user`, and with them `access`, were asked for. */
+    checkedAt?: number;
+  }
 }
 
 export type AuthSettings = { url: string; secret: string };
@@ -58,10 +63,14 @@ export async function ensureUser(account: Account): Promise<User> {
     });
     known.add(id);
   }
-  if (isFirst) return { ...account, roles: ["admin"] };
-  // Asked on every request, so that a role that an admin takes away is gone at once.
-  const [user] = await db.select({ roles: users.roles }).from(users).where(eq(users.id, id));
-  return { ...account, roles: user?.roles ?? [] };
+  return withRoles(account);
+}
+
+/** Asked on every request, so that a role that an admin takes away is gone at once. */
+async function withRoles({ id, email }: Account): Promise<User> {
+  if (isFirstAdmin({ id, email })) return { id, email, roles: ["admin"] };
+  const [user] = await (await useDb()).select({ roles: users.roles }).from(users).where(eq(users.id, id));
+  return { id, email, roles: user?.roles ?? [] };
 }
 
 /** Changes someone's roles, as the server itself: `app_user` has no grant for it. Callers check that an admin asks. */
@@ -80,6 +89,31 @@ export async function setRoles(id: string, roles: Role[]) {
 export function requireUser(event: H3Event): User {
   if (!event.context.user) throw createError({ statusCode: 401, statusMessage: "You're signed out. Sign in in another tab, then try again" });
   return event.context.user;
+}
+
+/** Which kinds of organisation are switched on, by `ORGANISATION_KINDS`. None by default, which leaves only the global one. */
+// @lat: [[organisations#Organisations#Switched off]]
+export function organisationKinds() {
+  const named = (process.env.ORGANISATION_KINDS ?? "").split(",").map((entry) => entry.trim().toLowerCase());
+  return (Object.keys(ORGANISATION_TYPES) as OrganisationType[]).filter((type) => named.includes(type));
+}
+/** Whether what belongs to this organisation, or to none, is there for users now. */
+export const isSwitchedOn = (organisationId: SQLWrapper) => sql`(${organisationId} is null or ${organisationId} in (select ${organisations.id} from ${organisations} where ${inArray(organisations.type, organisationKinds())}))`;
+
+/** What belongs to organisations of a kind that is off. Nothing of it is deleted. */
+async function switchedOff() {
+  if (organisationKinds().length === Object.keys(ORGANISATION_TYPES).length) return new Set<string>();
+  const db = await useDb();
+  const ofCourse = not(isSwitchedOn(courses.organisationId));
+  // One after the other, as they are few and quick.
+  const found = [
+    await db.select({ id: organisations.id }).from(organisations).where(not(isSwitchedOn(organisations.id))),
+    await db.select({ id: workspaces.id }).from(workspaces).where(not(isSwitchedOn(workspaces.organisationId))),
+    await db.select({ id: courses.id }).from(courses).where(ofCourse),
+    await db.select({ id: cohorts.id }).from(cohorts).innerJoin(courses, eq(courses.id, cohorts.courseId)).where(ofCourse),
+    await db.select({ id: streams.id }).from(streams).innerJoin(cohorts, eq(cohorts.id, streams.cohortId)).innerJoin(courses, eq(courses.id, cohorts.courseId)).where(ofCourse),
+  ];
+  return new Set(found.flat().map((row) => row.id));
 }
 
 /** What the user may reach, by the relations of openfga/model.fga. Each list is a setting that Postgres' policies read. */
@@ -112,18 +146,27 @@ function unreachable(error: unknown) {
   return createError({ statusCode: 503, statusMessage: "Couldn't check your permissions. Try again in a moment" });
 }
 
-/** Asked once per request. The answers aren't kept for the next one, so what someone loses is gone at once. */
+/** A request can last, such as one with a slow upload. What it was told longer ago than this is asked again. */
+const MAX_AGE_MS = 2000;
+
+/** Asked once per request, unless that lasts. The answers aren't kept for the next one, so what someone loses is gone at once. */
 // @lat: [[organisations#Organisations#One set of rules]]
 export function accessOf(event: H3Event): Promise<Access> {
-  const user = requireUser(event);
+  const isOld = Date.now() - (event.context.checkedAt ??= Date.now()) > MAX_AGE_MS;
+  if (isOld) Object.assign(event.context, { checkedAt: Date.now(), access: undefined });
   return (event.context.access ??= (async () => {
+    if (isOld) event.context.user = await withRoles(requireUser(event));
+    const user = requireUser(event);
     const entries = Object.entries(QUESTIONS) as [AccessList, (typeof QUESTIONS)[AccessList]][];
+    // Taken out here, so that the policies don't let any query near it either.
+    const off = await switchedOff();
+    const shown = (ids: string[]) => ids.filter((id) => !off.has(id));
     if (isAlone(user)) {
       const db = await useDb();
-      return Object.fromEntries(await Promise.all(entries.map(async ([list, [, , table]]) => [list, (await db.select({ id: table().id }).from(table())).map((row) => String(row.id))]))) as Access;
+      return Object.fromEntries(await Promise.all(entries.map(async ([list, [, , table]]) => [list, shown((await db.select({ id: table().id }).from(table())).map((row) => String(row.id)))]))) as Access;
     }
     const store = await fgaStore();
-    return Object.fromEntries(await Promise.all(entries.map(async ([list, [relation, type]]) => [list, await listObjects(store, `user:${user.id}`, relation, type)]))) as Access;
+    return Object.fromEntries(await Promise.all(entries.map(async ([list, [relation, type]]) => [list, shown(await listObjects(store, `user:${user.id}`, relation, type))]))) as Access;
   })().catch((error) => {
     throw error.statusCode ? error : unreachable(error);
   }));
@@ -148,8 +191,9 @@ export const forgetAccess = (event: H3Event) => void (event.context.access = und
  */
 // @lat: [[accounts#Accounts#Row-level security]]
 export async function asUser<T>(event: H3Event, work: (db: Db) => Promise<T>, adding: Partial<Record<AccessList, string>> = {}): Promise<T> {
-  const { id, roles } = requireUser(event);
   const access = await accessOf(event);
+  // Only now, because that may have asked for the roles again.
+  const { id, roles } = requireUser(event);
   const lists = (Object.keys(access) as AccessList[]).map((list) => sql`set_config(${`app.${list}`}, ${[...access[list], ...(adding[list] ? [adding[list]] : [])].join(",")}, true)`);
   const result = await (await useDb()).transaction(async (tx) => {
     await tx.execute(sql`select set_config('app.user_id', ${id}, true), set_config('app.roles', ${roles.join(",")}, true), ${sql.join(lists, sql`, `)}, set_config('role', ${appUser.name}, true)`);
@@ -157,6 +201,18 @@ export async function asUser<T>(event: H3Event, work: (db: Db) => Promise<T>, ad
   });
   if (Object.keys(adding).length) forgetAccess(event);
   return result;
+}
+
+/** For an answer that goes on, such as the events of a run: whether `look` still finds something for the user. */
+// @lat: [[organisations#Organisations#At once]]
+export function stillFinds(event: H3Event, look: (db: Db) => Promise<unknown[]>) {
+  let askedAt = Date.now();
+  return async () => {
+    if (Date.now() - askedAt <= MAX_AGE_MS) return true;
+    const found = await asUser(event, look);
+    askedAt = Date.now();
+    return found.length > 0;
+  };
 }
 
 /** The workspaces that the user may work in: their own, and those of organisations that they teach or manage. */

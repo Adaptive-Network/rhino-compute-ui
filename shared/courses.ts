@@ -24,6 +24,9 @@ export type CourseItem = { id: string; kind: Kind; title: string; items: CourseI
 export const HOLDS: Record<Kind | "course", Kind[]> = { course: ["chapter", "lesson"], chapter: ["lesson"], lesson: ["step"], step: [] };
 export const DEFAULT_DAILY_RUNS = 50;
 export const MAX_DAILY_RUNS = 1000;
+/** Offered when an instructor lets runs come with a course. */
+export const DEFAULT_INCLUDED_RUNS = 100;
+export const MAX_INCLUDED_RUNS = 10_000;
 export const MAX_INSTRUCTIONS = 100;
 
 /** Steps in the order that students take them, with where each one is. */

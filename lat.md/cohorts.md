@@ -16,7 +16,7 @@ OpenFGA says which cohorts someone teaches, as the list `cohorts_teach` ([[organ
 
 ## Streams
 
-A stream is a group of a cohort's students with one tutor, such as a tutorial on Monday. Only courses of an educational organisation have them ([[organisations#Organisations#Type]]).
+A stream is a group of a cohort's students with one tutor, such as a tutorial on Monday. Only courses of a teaching institution have them ([[organisations#Organisations#Kinds]]).
 
 Whoever can change the course makes streams and picks their tutors. A tutor can be any member of the organisation with any role, so an older student can be one without getting a say in shared workspaces. They lose the stream when they leave the organisation.
 

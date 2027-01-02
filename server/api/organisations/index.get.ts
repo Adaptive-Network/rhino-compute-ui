@@ -6,10 +6,12 @@ export default defineEventHandler(async (event) => {
   const user = requireUser(event);
   const { organisations, members } = tables;
   const [access, canCreate, invitations] = [await accessOf(event), await isAllowedTo(event, "admin", "app:main"), await invitationsOf(event)];
-  const list = await asUser(event, (db) => db.select({ id: organisations.id, name: organisations.name, roles: members.roles }).from(organisations)
+  const list = await asUser(event, (db) => db.select({ id: organisations.id, name: organisations.name, type: organisations.type, roles: members.roles }).from(organisations)
     .leftJoin(members, and(eq(members.organisationId, organisations.id), eq(members.userId, user.id))).orderBy(asc(organisations.name)));
   return {
-    canCreate,
+    canCreate: canCreate && organisationKinds().length > 0,
+    /** Those that are switched on. */
+    kinds: organisationKinds(),
     invitations,
     organisations: list.map(({ roles, ...organisation }) => ({
       ...organisation,

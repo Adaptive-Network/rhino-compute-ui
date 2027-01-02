@@ -128,7 +128,7 @@ Students, instructors and admins share rows here, unlike in the rest of the app.
 
 ### Roles
 
-Only the four combinations are accepted, a user can't change their own, the first admin can't be changed, and a new role counts from the next request.
+Only the four combinations are accepted, a user can't change their own, the first admin can't be changed, and a new role counts from the next request. New people can teach, until an admin takes that away.
 
 ### Who can change a course
 
@@ -187,6 +187,10 @@ Two tabs, a report of too much time and work after the step is done don't add mo
 ### Runs per day
 
 Of five runs at once only those within the limit start. Yesterday's runs and those that never started don't count, and a student can't change the limit. The footer's numbers agree, and someone without a limit gets none.
+
+### Runs that come with a course
+
+Of several runs at once, only as many as the student got go on the instructor's spend, and the others on the student's. Nobody gives themselves more or names another payer, and the instructor can't take them back.
 
 ### Insights
 
@@ -268,9 +272,13 @@ They see enrolments, progress, work, runs, names and numbers of their own stream
 
 A tutor is a member of the organisation who doesn't take the course. A student's stream is kept from the class list to joining and after, and deleting it keeps the student.
 
-### Only educational organisations
+### Only teaching institutions
 
-Streams are refused in a general organisation and in one's own course. Only an admin of the app changes the type, and not while there are streams.
+Streams are refused in a business and in one's own course. Only an admin of the app changes the type, and not while there are streams.
+
+### An institution that is switched off
+
+While teaching institutions are off, their class lists and links let nobody in and their cohorts are hidden. Afterwards both work again, and give the runs that come with the course.
 
 ## Live sessions
 
@@ -387,6 +395,26 @@ Shared workspaces are gone with the next request.
 ### When OpenFGA is away
 
 Every request is refused, and the change that was made meanwhile arrives once it is back.
+
+### A kind that is off
+
+Everything of an organisation whose kind is off is hidden, also from its owner and admins of the app, and nobody can make one or accept an invitation. Switching it on brings all of it back.
+
+### An answer that got lost
+
+A change that arrived while its answer didn't is sent again without harm, also when it was undone meanwhile.
+
+### During a long request
+
+After two seconds a request asks for roles and access again, so what was taken away meanwhile is gone in its next query.
+
+### Events of a run
+
+Someone who loses access while they follow a run gets no more events and no end, and is refused when the browser connects again.
+
+### Removed while OpenFGA is filled
+
+A removal that commits while everything is sent again comes last, so the person doesn't get their access back.
 
 ### Starting over with OpenFGA
 
