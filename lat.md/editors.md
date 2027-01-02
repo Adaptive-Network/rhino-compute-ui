@@ -10,11 +10,19 @@ An edit gives a new document, which goes back in as the prop. Results are a prop
 
 [[shared/nodepen.ts]] has loose types for what the app stores and passes along. NodePen's own types are only used at the component.
 
+The components are in a collapsible sidebar in the editor, by Grasshopper tab and plugin. It lists the templates that the page passes, so in a step it has only what the step offers ([[courses#Courses#The editor of a step]]).
+
 ## Arranging
 
 The button in the page's header lays the nodes out from left to right along their wires, and so does a right click on the canvas. With two or more nodes selected, only those move.
 
 The layout is NodePen's own, made with dagre. The button runs the action in NodePen's store, which comes back as a normal edit. It is off while the editor is locked ([[runs#Runs#Locked editor]]).
+
+## Over the canvas
+
+The editor has an `overlay` slot for the app's own components, and the definition page puts a step's instructions there ([[courses#Courses#Instructions]]). Only those components react to the pointer.
+
+Anything that belongs at a node goes in `<NodePenNodeAnchor>`, which follows the node. To outline nodes, pass `highlights` to the editor, as the comparison does ([[courses#Courses#Comparing scripts#Differences]]). NodePen's README describes all three.
 
 ## One per page
 

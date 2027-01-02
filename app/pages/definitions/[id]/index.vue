@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { store } from "@adaptive-network/nodepen-core";
-import type { Document, DocumentSolutionData, NodeTemplate as EditorTemplate } from "@adaptive-network/nodepen-core";
+import type { Document, DocumentSolutionData, NodeHighlight, NodeTemplate as EditorTemplate } from "@adaptive-network/nodepen-core";
 import { ConfirmStartOver } from "#components";
 import type { NodePenDocument, NodeTemplate } from "#shared/nodepen";
 import { highlightOf } from "#shared/themes";
@@ -27,12 +27,26 @@ if (step.value?.isEnrolled && isEditable) useActiveTime(stepId!);
 const { data: today, refresh: refreshToday } = useRunsToday();
 const isOutOfRuns = computed(() => isEditable && !!today.value?.courses.some((course) => course.id === step.value?.courseId && course.used >= course.limit));
 const isStepOpen = ref(!!stepId && window.innerWidth >= 768);
+/** Which instruction the student is at. Kept here, because the instructions make way while a run locks the editor. */
+const instructionIndex = ref<number>();
+const areInstructionsOpen = ref(isEditable && !!step.value?.instructions.length);
+function toggleInstructions() {
+  // From the first one when they were all done already. Those that are still done are passed over.
+  instructionIndex.value ??= 0;
+  areInstructionsOpen.value = !areInstructionsOpen.value;
+}
 const confirmStartOver = useOverlay().create(ConfirmStartOver);
 async function startOver() {
   if (!(await confirmStartOver.open().result)) return;
   try {
     const start = await $fetch<NodePenDocument>(`/api/steps/${stepId}/document`);
     definition.change({ ...start, id, meta: { ...start.meta, name: name.value } });
+    if (step.value?.instructions.length) {
+      areInstructionsOpen.value = false;
+      await nextTick();
+      instructionIndex.value = 0;
+      areInstructionsOpen.value = true;
+    }
   } catch (e) {
     toast.add({ title: "Couldn't start over", description: errorText(e), color: "error" });
   }
@@ -57,13 +71,14 @@ const isEquivalent = computed(() => !!match.value?.outputs.total && match.value.
 const { data: results, refresh: refreshResults } = useFetch(`/api/definitions/${id}/results`, { key: `results-${id}`, immediate: !!match.value, getCachedData: () => undefined });
 /** Selects a node and brings it to the middle of the canvas. */
 function findNode(nodeId: string) {
-  const node = document.value.nodes[nodeId];
-  if (!node) return;
+  if (!document.value.nodes[nodeId]) return;
   const { dispatch } = store.getState();
   dispatch.selectNodes([nodeId], "set");
-  // The camera's y goes up, and that of nodes down.
-  dispatch.setCameraPosition(node.position.x + node.dimensions.width / 2, -(node.position.y + node.dimensions.height / 2));
+  dispatch.revealNodes([nodeId]);
 }
+
+/** What the comparison points out on the canvas, while it is open. */
+const differences = shallowRef<NodeHighlight[]>([]);
 
 // ---- Workspace --------------------------------------------------------------------------------------------
 const { data: workspaces } = await useFetch("/api/workspaces", { key: "workspaces" });
@@ -187,6 +202,7 @@ function download() {
           <p v-if="!isEquivalent">{{ isEditable ? "Your script" : "A script" }} can differ and still be right. Extras and positions don't count.</p>
         </RingStat>
         <UButton v-if="canCompare" label="Compare" icon="i-lucide-git-compare" color="neutral" variant="ghost" active-variant="soft" :active="panel === 'compare'" :aria-expanded="panel === 'compare'" @click="toggle('compare')" />
+        <UTooltip v-if="isEditable && step?.instructions.length" text="Instructions"><UButton icon="i-lucide-mouse-pointer-click" color="neutral" variant="ghost" active-variant="soft" :active="areInstructionsOpen" aria-label="Instructions" :aria-expanded="areInstructionsOpen" @click="toggleInstructions" /></UTooltip>
         <UTooltip v-if="isEditable" text="Arrange all, or the nodes you select"><UButton icon="i-lucide-workflow" color="neutral" variant="ghost" aria-label="Arrange nodes" :disabled="isLocked || !templates" @click="arrange" /></UTooltip>
         <UTooltip text="Download as a NodePen file"><UButton icon="i-lucide-download" color="neutral" variant="ghost" aria-label="Download as a NodePen file" @click="download" /></UTooltip>
         <UTooltip text="Runs and results"><UButton icon="i-lucide-panel-right" color="neutral" variant="ghost" active-variant="soft" :active="isPanelOpen" aria-label="Runs and results" :aria-expanded="isPanelOpen" @click="isPanelOpen = !isPanelOpen" /></UTooltip>
@@ -226,12 +242,25 @@ function download() {
           :solution="(solution as unknown as DocumentSolutionData | null)"
           :panels="['info', 'controls', 'library']"
           :editable="!isLocked"
+          :highlights="panel === 'compare' ? differences : []"
           @update:document="isEditable && definition.change($event as unknown as NodePenDocument)"
           @undo="isEditable && definition.undo()"
           @redo="isEditable && definition.redo()"
           @run="run"
           @edit-script="toast.add({ title: 'There is no script editor yet', description: 'Scripts can be run, but their code can only be changed in the NodePen file.' })"
-        />
+        >
+          <template #overlay>
+            <!-- Any number of components can be here. They are over the canvas, and only they react to the pointer. -->
+            <NodePenInstructions
+              v-if="step && areInstructionsOpen && !isLocked"
+              :instructions="step.instructions"
+              :initial-node-ids="step.startNodeIds"
+              :start-at="instructionIndex"
+              @progress="instructionIndex = $event"
+              @close="areInstructionsOpen = false"
+            />
+          </template>
+        </NodePenEditor>
         <div v-if="isRunning || !isEditable" class="absolute top-4 left-1/2 flex -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-full border-2 border-(--outline) bg-default px-4 py-1.5 text-sm" role="status">
           <UIcon name="i-lucide-lock" class="size-4" /> {{ isEditable ? "Locked while it runs" : "You can look, but not change it" }}
           <UButton v-if="running && !isPanelOpen" label="Show run" size="xs" color="neutral" variant="link" class="p-0" @click="showRun" />
@@ -239,7 +268,7 @@ function download() {
       </div>
       <div v-else class="flex-1" />
       <aside v-if="panel === 'compare' && canCompare" class="w-96 shrink-0 space-y-4 overflow-y-auto border-l-2 border-(--outline) bg-default p-4 max-md:absolute max-md:inset-y-0 max-md:right-0 max-md:z-10" aria-label="Compared with the finished version">
-        <ScriptDifferences :definition-id="id" :solution-id="step!.setup?.solutionId ?? null" :revision="revision" :run-id="running" @find="findNode" @close="panel = null" />
+        <ScriptDifferences :definition-id="id" :solution-id="step!.setup?.solutionId ?? null" :revision="revision" :run-id="running" @find="findNode" @highlight="differences = $event" @close="panel = null" />
       </aside>
       <aside v-if="isPanelOpen" class="w-96 shrink-0 space-y-4 overflow-y-auto border-l-2 border-(--outline) bg-default p-4 max-md:absolute max-md:inset-y-0 max-md:right-0 max-md:z-10" aria-label="Runs and results">
         <div class="flex items-center gap-2">

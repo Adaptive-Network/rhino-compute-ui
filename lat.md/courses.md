@@ -42,6 +42,26 @@ What a student's own copy uses is included too, because NodePen can't draw a nod
 
 The step text is shown with Nuxt UI's editor in its read-only state. It builds the page from the parts that it knows, so HTML or scripts in a step don't run for its readers.
 
+## Instructions
+
+A step can have instructions for the editor, such as "drag a wire from the slider to Addition". A pointer demonstrates each one on the student's own canvas, in place of a video, and the next one comes once the student has done it.
+
+NodePen's `<NodePenInstructions>` shows them, in the `overlay` slot of the editor ([[editors#Editors#Over the canvas]]). A demonstration changes nothing in the student's script. **Next** does an instruction for the student and keeps its result, so that the following ones can build on it, and it counts as their own work. Students can also close them all, and open them again with the button in the header. Following them doesn't mark the step as done.
+
+They are in the step as a list. [[server/utils/input.ts#toInstructions]] checks it and keeps only what an instruction has. Where a student is isn't stored, because it follows from their script. Nodes of the starting definition keep their ids in a student's copy, so the page also gets those ids, to tell what the student added.
+
+[[server/utils/courses.ts#stepTemplates]] includes the components that instructions add, so that students can always follow them.
+
+### Builder
+
+The instructor makes them by doing them, on [[app/pages/steps/[id]/instructions.vue]]. It opens a copy of the starting definition, and every component and wire that they add there becomes an instruction. Nothing in the definition itself changes.
+
+[[shared/instructions.ts#recordInstructions]] compares the script before and after each edit. Undoing an edit takes its instruction back. There are two ways to add a component: dragging it from the sidebar, and double-clicking the canvas to search for it. The editor tells which one the instructor used, and the demonstration shows that one. They can switch it in the list, and students may use either.
+
+A click leaves nothing in the script, so the instructor presses **Add a click** first. Each instruction can get their own words, and a finished version can fill in the whole list.
+
+The order can change. When a wire ends up before the component that it goes to, [[shared/instructions.ts#isPossible]] notices, and the page says so, and [[shared/instructions.ts#removeInstruction]] also removes what depended on the instruction.
+
 ## Work
 
 Opening a step with an editor gives the student their own copy of the starting definition, made once by [[server/utils/courses.ts#startWork]]. It opens on the same page as any definition, with the step beside it.
@@ -100,7 +120,9 @@ An equal result can be luck, such as with one slider value, so it is shown besid
 
 ### Differences
 
-Whoever teaches the step can press **Compare** in a student's work, and sees each difference with what the student has and what the finished version has. Pressing one selects its node on the canvas.
+Whoever teaches the step can press **Compare** in a student's work, and sees each difference with what the student has and what the finished version has. Pressing one selects its node on the canvas and brings it into view.
+
+While the comparison is open, the nodes it is about have an outline, in one colour for differences, one for extra nodes and one for outputs that are worked out in the same way. These are NodePen's highlights, so they don't touch the script or the selection.
 
 [[server/api/definitions/[id]/differences.get.ts]] gives them to nobody else, because they are the answer. It includes the outputs and their results. It asks for both: seeing the work and teaching the course. An instructor who tries their own step has the button too.
 

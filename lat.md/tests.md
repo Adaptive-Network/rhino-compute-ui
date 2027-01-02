@@ -152,6 +152,14 @@ The editor offers what the instructor's two scripts use, follows their changes, 
 
 Students can't read the finished version, and it can't be someone else's.
 
+### Recording instructions
+
+Adding components and wires gives instructions that lead to the same script. Undoing takes them back, and removing one also removes what can't be done without it.
+
+### Valid instructions
+
+The server refuses a list with an unknown kind, a missing node or too many entries, and drops fields that an instruction doesn't have.
+
 ### Moving in the tree
 
 Dragging and the arrow keys put chapters, lessons and steps only where they can be, and dropping something into itself changes nothing.
